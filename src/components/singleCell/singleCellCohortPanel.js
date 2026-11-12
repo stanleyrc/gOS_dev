@@ -198,9 +198,21 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
   });
   // datasets may restrict the views (datasets.json `cohortViews`); fall back to their first view
   const shownViews = useMemo(() => datasetCohortViews(tsgDataset), [tsgDataset]);
+  // a dataset with its own view list opens on its first view, unless a ?scview= link chose one
+  const datasetDefaultDone = React.useRef(false);
   useEffect(() => {
     if (!shownViews.some((v) => v.key === view)) setView(shownViews[0].key);
-  }, [shownViews, view]);
+    else if (!datasetDefaultDone.current && Array.isArray(tsgDataset?.cohortViews)) {
+      datasetDefaultDone.current = true;
+      let linked = null;
+      try {
+        linked = new URLSearchParams(window.location.search).get("scview");
+      } catch (error) {
+        linked = null;
+      }
+      if (!linked) setView(shownViews[0].key);
+    }
+  }, [shownViews, view, tsgDataset]);
   useEffect(() => announceCohortView(view), [view]);
   useEffect(() => subscribeHelpTarget((target) => target?.scope === "cohort" && target.view && setView(resolveCohortView(target.view))), []);
   const [rnaGene, setRnaGene] = useState(null); // { gene, nonce }: opens this gene in the RNA view's expression plot
@@ -640,7 +652,7 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
             </Col>
           </>
         )}
-        {view === "overview" && (
+        {view === "overview" && !geneDataset?.overviewHeatmapOnly && (
           <>
             <Col span={24}>
               <PaperFigureLinks onView={setView} views={PAPER_FIGURE_TABS.map((n) => ({ key: `paperfig${n}`, label: `Fig ${n}` }))} />
