@@ -217,7 +217,7 @@ export async function loadCellTrack(dataset, cellId, track, chromoBins) {
       const arrow = filename.endsWith(".arrow");
       const res = await tryGet(casePath(dataset, cellId, filename), { responseType: arrow ? "arraybuffer" : "json" });
       if (res.status !== "ok") return res;
-      if (track === "total" || track === "mutations") return { status: "ok", data: res.data || { settings: {}, intervals: [], connections: [] } };
+      if (track === "total" || track === "mutations" || track === "aa") return { status: "ok", data: res.data || { settings: {}, intervals: [], connections: [] } };
       if (arrow) {
         const meta = await tryGet(casePath(dataset, cellId, "metadata.json"));
         const record = meta.status === "ok" ? (Array.isArray(meta.data) ? meta.data[0] : meta.data) || {} : {};

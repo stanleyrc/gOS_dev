@@ -1,4 +1,4 @@
-import { COHORT_VIEWS, COHORT_VIEW_GROUPS, cohortView, paperFigureLabel, resolveCohortView, startsGroup } from "./cohortViews";
+import { COHORT_VIEWS, COHORT_VIEW_GROUPS, cohortView, datasetCohortViews, groupsOfViews, paperFigureLabel, resolveCohortView, startsGroup } from "./cohortViews";
 import en from "../../translations/en/common.json";
 
 describe("cohort views", () => {
@@ -32,5 +32,17 @@ describe("cohort views", () => {
       expect([v.key, typeof c[`purpose-${v.key}`]]).toEqual([v.key, "string"]);
     });
     COHORT_VIEW_GROUPS.forEach((g) => expect(typeof c[`group-${g}`]).toBe("string"));
+  });
+});
+
+describe("dataset cohort views", () => {
+  it("keeps every view without a dataset list", () => {
+    expect(datasetCohortViews({})).toBe(COHORT_VIEWS);
+    expect(datasetCohortViews(null)).toBe(COHORT_VIEWS);
+  });
+  it("restricts to the listed known views, in order", () => {
+    const v = datasetCohortViews({ cohortViews: ["samples", "nonsense", "amplicons", "overview"] });
+    expect(v.map((x) => x.key)).toEqual(["samples", "amplicons", "overview"]);
+    expect(groupsOfViews(v)).toEqual(["findings", "genome"]);
   });
 });

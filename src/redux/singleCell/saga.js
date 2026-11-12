@@ -380,7 +380,7 @@ function* fetchPerCellTrack(action) {
       data = arrowScatter(res.data, Number(slope), Number(intercept), track === "coverage");
     } else {
       const raw = res.data || { settings: {}, intervals: [], connections: [] };
-      data = track === "hetblocks" ? dataToGenome(hetBlocksToGraph(raw), chromoBins) : dataToGenome(allelicToGenome(raw), chromoBins);
+      data = track === "aa" ? raw : track === "hetblocks" ? dataToGenome(hetBlocksToGraph(raw), chromoBins) : dataToGenome(allelicToGenome(raw), chromoBins);
     }
     yield done(actions.SC_PER_CELL_TRACK_SUCCESS, { data });
   } catch (error) {
