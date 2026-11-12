@@ -14,6 +14,16 @@ import useCellLabels from "./useCellLabels";
 
 const { Text } = Typography;
 
+// URL at page load (the app rewrites ?tab= as it navigates)
+const INITIAL_LINK = (() => {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    return { tab: q.get("tab"), report: q.get("report") };
+  } catch (error) {
+    return {};
+  }
+})();
+
 /** Shown on a single cell's report: which patient it belongs to, with a way back. */
 export default function CellContextBanner() {
   const { t } = useTranslation("common");
@@ -41,13 +51,9 @@ export default function CellContextBanner() {
   useEffect(() => {
     if (!isCell || defaultTab == null || opened.current === caseId) return;
     opened.current = caseId;
-    let linked = null;
-    try {
-      linked = new URLSearchParams(window.location.search).get("tab");
-    } catch (error) {
-      linked = null;
-    }
-    if (!linked) dispatch(settingsActions.updateTab(`${defaultTab}`));
+    // a deep link (?report=<this cell>&tab=..) at page load keeps its tab; otherwise open on the default tab
+    const linkedHere = INITIAL_LINK.tab && INITIAL_LINK.report === `${caseId}`;
+    if (!linkedHere) dispatch(settingsActions.updateTab(`${defaultTab}`));
   }, [isCell, defaultTab, caseId, dispatch]);
   if (!isCell) return null;
 
