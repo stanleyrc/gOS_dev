@@ -3,21 +3,33 @@
 import { spearman } from "./dosage";
 import { correlationP } from "./tests";
 
-/** Width-weighted mean total CN of a cell's genome-graph row over [gStart, gEnd] (global coords); null without overlap. */
+/**
+ * Width-weighted mean total CN of a cell's genome-graph row over [gStart, gEnd] (global coords); null without overlap.
+ * Bins are visited in genome order through binIndex.sorted (buildBinIndex): complex.json lists chromosomes in text order
+ * (1, 10, 11, ..., 19, 2, 20, ...), so the row's own order is not sorted by position and a binary search over it can miss the
+ * locus (the cohort CN vs expression view then silently dropped most cells of some patients, e.g. 113 of 122 BWH70 cells).
+ */
 export function locusCn(row, gStart, gEnd) {
   if (!row?.binIndex) return null;
   const { gStart: s, gEnd: e } = row.binIndex;
+  let order = row.binIndex.sorted;
+  if (!order) {
+    const idx = [];
+    for (let k = 0; k < s.length; k += 1) if (Number.isFinite(s[k])) idx.push(k);
+    order = idx.sort((a, b) => s[a] - s[b]);
+  }
   let sum = 0;
   let width = 0;
-  // bins are sorted by position: binary-search the first bin that ends after gStart, stop at the first that starts at gEnd
+  // non-overlapping bins sorted by start also have sorted ends: binary-search the first that ends after gStart, stop at the first that starts at gEnd
   let lo = 0;
-  let hi = s.length;
+  let hi = order.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (e[mid] <= gStart) lo = mid + 1;
+    if (e[order[mid]] <= gStart) lo = mid + 1;
     else hi = mid;
   }
-  for (let b = lo; b < s.length && s[b] < gEnd; b += 1) {
+  for (let k = lo; k < order.length && s[order[k]] < gEnd; k += 1) {
+    const b = order[k];
     const a = Math.max(gStart, s[b]);
     const z = Math.min(gEnd, e[b]);
     const v = row.values[b];
@@ -27,6 +39,25 @@ export function locusCn(row, gStart, gEnd) {
     }
   }
   return width > 0 ? sum / width : null;
+}
+
+/**
+ * One report per patient for cross-patient statistics: a dataset can list a patient twice (a versioned copy such as
+ * MGH302_v7d5_noMR4 beside MGH302_v7d5_c11), and pooling both counts the same cells twice. Keeps the canonical report
+ * (record.canonical true), else the first; summaries without a patient name are kept as they are.
+ */
+export function onePerPatient(summaries = []) {
+  const best = new Map();
+  summaries.forEach((s, i) => {
+    const name = s?.record?.patient || null;
+    if (!name) return;
+    const cur = best.get(name);
+    if (!cur || (s.record.canonical === true && cur.s.record.canonical !== true)) best.set(name, { s, i });
+  });
+  return summaries.filter((s) => {
+    const name = s?.record?.patient || null;
+    return !name || best.get(name).s === s;
+  });
 }
 
 /** Copy-number bins of the deck figure: 1-20, 21-40, ..., 181-200, 200+ (cells below 1 copy fall in the first). */

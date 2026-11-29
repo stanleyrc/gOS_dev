@@ -99,6 +99,7 @@ const CohortStory = React.lazy(() => import("./story/cohortStory"));
 const CohortPortraitPanel = React.lazy(() => import("./cohort/cohortPortraitPanel"));
 const CohortVignettes = React.lazy(() => import("./vignette/cohortVignettes"));
 const CohortCovariateDePanel = React.lazy(() => import("./cohort/cohortCovariateDePanel"));
+const EgfrDoseCard = React.lazy(() => import("./cohort/egfrDoseCard"));
 
 const WELCOME_SEEN_KEY = "gos-sc-welcome-seen";
 const { Text } = Typography;
@@ -778,6 +779,7 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
         {view === "cnexpr" && (
           <Col span={24}>
             <CohortCnExpressionPanel focusGene={cnFocus} summaries={summaries} files={files} datasets={datasets} cnRows={rows} />
+            <React.Suspense fallback={null}><EgfrDoseCard summaries={summaries} datasets={datasets} /></React.Suspense>
           </Col>
         )}
         {view === "treeshape" && (

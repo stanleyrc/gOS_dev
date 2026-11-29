@@ -9,7 +9,7 @@ import SvgExportButton from "../svgExportButton";
 import { loadRnaMatrix } from "../../../redux/singleCell/loaders";
 import { geneValues } from "../../../helpers/singleCell/staticRna";
 import { geneLocus } from "../../../helpers/singleCell/dosage";
-import { binOf, boxStats, cnBins, intCnBins, binOfCn, cnExpressionStats, cnFor, locusCn, scaleExpression } from "../../../helpers/singleCell/cnExpression";
+import { boxStats, cnBins, intCnBins, binOfCn, cnExpressionStats, cnFor, locusCn, onePerPatient, scaleExpression } from "../../../helpers/singleCell/cnExpression";
 import { walkGeneSet } from "../../../helpers/singleCell/figures";
 import { readViewLink } from "../../../helpers/singleCell/deepLink";
 import { formatP } from "../../../helpers/singleCell/tests";
@@ -210,7 +210,10 @@ function StoufferDots({ rows, width, title, provisional = false }) {
  * box plots (pooled or one patient), Spearman per patient and pooled, and
  * Stouffer's combination across patients.
  */
-export default function CohortCnExpressionPanel({ summaries, files, datasets, cnRows = {}, focusGene = null }) {
+export default function CohortCnExpressionPanel({ summaries: allSummaries, files, datasets, cnRows = {}, focusGene = null }) {
+  // one report per patient: a versioned copy of a patient (same cells) would otherwise enter the pooled and Stouffer statistics twice
+  const summaries = useMemo(() => onePerPatient(allSummaries), [allSummaries]);
+  const nFolded = allSummaries.length - summaries.length;
   const genesState = useSelector((s) => s.Genes);
   const geneList = useEnsureGeneList();
   const link = useMemo(() => readViewLink(), []);
@@ -407,6 +410,11 @@ export default function CohortCnExpressionPanel({ summaries, files, datasets, cn
               <Text type="secondary">{own ? "Patients:" : `Patients with ${cnGene} ecDNA:`}</Text>
               <Segmented size="small" value={shown} onChange={setShown} options={[{ value: "pooled", label: `Pooled (${records.length} cells${provisional ? ", provisional" : ""})` }, ...withData.map((p) => ({ value: p, label: `${p} (${records.filter((r) => r.patient === p).length})` }))]} />
             </Space>
+            {shown === "pooled" && (
+              <div style={{ marginBottom: 4 }} data-testid="cnexpr-pooled-note">
+                <Text type="secondary">{`Pooled boxes mix tumors: each copy-number bin holds different tumors and clades, so the pooled curve is not a dose curve. Pick a patient for one tumor, or read the per-patient rho in the table; the card below shows EGFR dose within clades.${nFolded ? ` ${nFolded} versioned copy of a patient is left out (one report per patient).` : ""}`}</Text>
+              </div>
+            )}
             <Row gutter={16}>
               <Col xs={24} xl={12}>
                 <BinnedBoxes records={shownRecords} genes={boxGenes} stats={shownStats} cnGene={cnGene} own={own} width={half} provisional={provisional} />

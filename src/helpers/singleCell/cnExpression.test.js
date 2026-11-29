@@ -1,4 +1,4 @@
-import { binOf, boxStats, cnBins, binOfCn, intCnBins, cnExpressionStats, cnFor, locusCn, normalQuantile, normalUpper, scaleExpression, stouffer } from "./cnExpression";
+import { binOf, boxStats, cnBins, binOfCn, intCnBins, cnExpressionStats, cnFor, locusCn, normalQuantile, normalUpper, onePerPatient, scaleExpression, stouffer } from "./cnExpression";
 
 const row = (segs) => ({
   binIndex: { gStart: Float64Array.from(segs.map((s) => s[0])), gEnd: Float64Array.from(segs.map((s) => s[1])) },
@@ -10,6 +10,27 @@ describe("locusCn", () => {
     const r = row([[0, 100, 2], [100, 150, 40], [150, 400, 100]]);
     expect(locusCn(r, 120, 170)).toBeCloseTo((30 * 40 + 20 * 100) / 50);
     expect(locusCn(r, 500, 600)).toBeNull();
+  });
+  it("finds the locus when the bins are not in genome order (complex.json chromosome text order)", () => {
+    // chr1 [0,100), chr10 [900,1000), chr2 [100,300), chr7 [600,700): text order, not position order
+    const segs = [[0, 100, 2], [900, 1000, 3], [100, 300, 2], [600, 700, 50]];
+    const r = row(segs);
+    expect(locusCn(r, 620, 680)).toBeCloseTo(50);
+    const sorted = Int32Array.from([0, 2, 3, 1]);
+    expect(locusCn({ ...r, binIndex: { ...r.binIndex, sorted } }, 150, 250)).toBeCloseTo(2);
+    expect(locusCn({ ...r, binIndex: { ...r.binIndex, sorted } }, 950, 960)).toBeCloseTo(3);
+  });
+});
+
+describe("onePerPatient", () => {
+  it("keeps the canonical report when a patient is listed twice", () => {
+    const s = [
+      { caseReportId: "P1_a", record: { patient: "P1" } },
+      { caseReportId: "P1_b", record: { patient: "P1", canonical: true } },
+      { caseReportId: "P2", record: { patient: "P2", canonical: true } },
+      { caseReportId: "X", record: {} },
+    ];
+    expect(onePerPatient(s).map((x) => x.caseReportId)).toEqual(["P1_b", "P2", "X"]);
   });
 });
 
