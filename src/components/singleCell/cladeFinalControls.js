@@ -28,7 +28,7 @@ export default function CladeFinalControls({ doc, settings, onChange, nShown, on
         </Checkbox>
         <Space size={4}>
           <Text type="secondary">Level</Text>
-          <Select size="small" style={{ width: 110 }} value={settings.level} onChange={(v) => onChange({ cfLevel: v })}
+          <Select size="small" virtual={false} listHeight={420} style={{ width: 110 }} value={settings.level} onChange={(v) => onChange({ cfLevel: v })}
             options={levels.map((v) => ({ value: v, label: levelLabel(v) }))} aria-label="Clade level" />
         </Space>
         <Space size={4}>
