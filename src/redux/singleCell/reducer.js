@@ -119,6 +119,7 @@ const initState = {
   rnaDnaSupport: emptySource, // rna/fusions_dna_support.json, normalised: { entries, byFusionId }
   rnaSplicing: emptySource, // rna/splicing.json, normalised: { variants, clusters, cellMap }
   walks: emptySource, // walks.json: { cells, walks: [{ id, label, circular, nodes, junctions, cells: { id: cn } }] }
+  cladesFinal: emptySource, // clades_final.json: the paper's final clades on the paper tree (optional)
   altTrees: emptySource, // trees/index.json: [{ name, label, source_path, n_tips, n_matched }] (the files are fetched by the Compare Trees tab)
   treeVariant: "gos", // which branch-length version of the tree is drawn ("gos" = tree.nwk; helpers/singleCell/treeVariants.js)
   treeVariantError: null,
@@ -224,6 +225,7 @@ export default function appReducer(state = initState, action) {
         rnaDnaSupport: action.rnaDnaSupport || emptySource,
         rnaIsoforms: action.rnaIsoforms || emptySource,
         altTrees: action.altTrees || emptySource,
+        cladesFinal: action.cladesFinal || emptySource,
         treeVariant: action.treeVariant || "gos",
         treeVariantError: null,
         precompute: action.precompute || {},

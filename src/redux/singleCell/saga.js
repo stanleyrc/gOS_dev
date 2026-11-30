@@ -42,6 +42,7 @@ import {
 } from "../../helpers/singleCell/phylogeny";
 import { allelicToGenome, dataToGenome } from "../../helpers/utility";
 import { BASE_TREE, activeTreeVariant, readTreeVariantParam, variantFile, writeTreeVariantParam } from "../../helpers/singleCell/treeVariants";
+import { isCladesFinal, withPaperTree } from "../../helpers/singleCell/cladesFinal";
 
 const getState = (state) => state;
 // Above this many cells, skip on-the-fly tree inference (O(n^2) distances).
@@ -124,7 +125,7 @@ function* fetchSingleCellData(action = {}) {
     // Per-cell complex.json + mutations.json, a few cells at a time.
     // Patient-level files: tree, optional SNV matrix (reads at every site,
     // pgv sparse format) and the static RNA summary from export_seurat.R.
-    const [treeFile, snvTableFile, rnaCellsFile, rnaGenesFile, signaturesFile, walksFile, rnaFusionsFile, rnaSplicingFile, bpTranscriptsFile, dnaSupportFile, isoformsFile, altTreesFile, siteQcFile, signaturesJointFile, signatureVersionsFile] = yield all([
+    const [treeFile, snvTableFile, rnaCellsFile, rnaGenesFile, signaturesFile, walksFile, rnaFusionsFile, rnaSplicingFile, bpTranscriptsFile, dnaSupportFile, isoformsFile, altTreesFile, siteQcFile, signaturesJointFile, signatureVersionsFile, cladesFinalFile] = yield all([
       call(tryGet, casePath(dataset, id, "tree.nwk"), { cancelToken, responseType: "text" }),
       // SNV matrix: the columnar site table first (snv_matrix.sites.json; its .cells.bin is decoded in a Web Worker while the
       // cell files load), else snv_matrix.json (skilift gos_sc_snv_columnar.py writes both from the same content)
@@ -151,6 +152,8 @@ function* fetchSingleCellData(action = {}) {
       // the same SBS96 fit under several SNV-set definitions, assignment flows and artifact diagnostics (skilift gos_sc_signature_versions.py); optional
       // preview hook: ?sigdata=<url prefix> reads <prefix><patient>/signature_versions.json instead (staged files not in the live data dir)
       call(tryGet, signatureVersionsPath(dataset, id), { cancelToken }),
+      // the paper's final clades on the paper tree (srctools fo_clade_hierarchy_261130/fp2_export_gos.py); optional
+      call(tryGet, casePath(dataset, id, "clades_final.json"), { cancelToken }),
     ]);
     // Precomputed outputs (srctools precompute pipeline); each may be missing ("not yet computed").
     const precomputeKeys = Object.keys(PRECOMPUTE_FILES);
@@ -241,7 +244,9 @@ function* fetchSingleCellData(action = {}) {
     const cloneOfCell = new Map(cells.map((c) => [`${c.cell_id}`, c.clone_id]));
     const rankOf = cloneRank.size ? (name) => cloneRank.get(cloneOfCell.get(`${name}`)) : null;
     // Branch-length version of the tree (trees/index.json `default` / ?treebl=): same topology as tree.nwk, other units
-    const altIndex = altTreesFile.status === "ok" ? altTreesFile.data : null;
+    const cladesFinal = cladesFinalFile.status === "ok" && isCladesFinal(cladesFinalFile.data) ? cladesFinalFile : missing();
+    // the paper tree of clades_final.json is offered as a drawable tree (and drawn by default)
+    const altIndex = withPaperTree(altTreesFile.status === "ok" ? altTreesFile.data : null, cladesFinal.status === "ok" ? cladesFinal.data : null);
     let treeVariant = BASE_TREE;
     let drawnTreeFile = treeFile;
     const wantVariant = activeTreeVariant(altIndex, readTreeVariantParam());
@@ -280,7 +285,8 @@ function* fetchSingleCellData(action = {}) {
       rnaBreakpoint: bpTranscriptsFile.status === "ok" ? attempt(() => normalizeBreakpointTranscripts(bpTranscriptsFile.data)) : missing(),
       rnaIsoforms: isoformsFile.status === "ok" ? attempt(() => normalizeFusionIsoforms(isoformsFile.data)) : missing(),
       rnaDnaSupport: dnaSupportFile.status === "ok" ? attempt(() => normalizeDnaSupport(dnaSupportFile.data)) : missing(),
-      altTrees: altTreesFile.status === "ok" ? altTreesFile : missing(),
+      altTrees: altIndex ? { ...(altTreesFile.status === "ok" ? altTreesFile : ok(altIndex)), data: altIndex } : missing(),
+      cladesFinal,
       treeVariant,
       cellFiles,
       selectedCellIds: [],

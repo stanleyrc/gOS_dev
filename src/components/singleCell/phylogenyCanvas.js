@@ -36,6 +36,7 @@ export default function PhylogenyCanvas({
   branchCounts = null,
   branchMarks = null,
   cladeLabels = null,
+  cladeShading = null,
   showScaleBar = true,
 }) {
   const ref = useRef(null);
@@ -115,6 +116,27 @@ export default function PhylogenyCanvas({
       const y0 = (selectedLeafRange[0] * height) / nRows;
       const y1 = ((selectedLeafRange[1] + 1) * height) / nRows;
       ctx.fillRect(0, y0, width, y1 - y0);
+    }
+
+    // Final clades (clades_final.json): a tinted box from the clade's node to the tips over its rows; nested clades
+    // stack, so deeper clades read darker. Dashed outline = the clade's cells are not contiguous on the drawn tree.
+    const shadeRowH = height / nRows;
+    if (cladeShading && cladeShading.length) {
+      cladeShading.forEach((c) => {
+        const x0 = Math.max(0, px(c.x) - 3);
+        const y0 = c.row0 * shadeRowH;
+        const h = Math.max(1, (c.row1 - c.row0 + 1) * shadeRowH);
+        ctx.save();
+        ctx.globalAlpha = c.selected ? 0.22 : 0.09;
+        ctx.fillStyle = c.color;
+        ctx.fillRect(x0, y0, width - x0, h);
+        ctx.globalAlpha = c.selected ? 1 : 0.75;
+        ctx.strokeStyle = c.selected ? pt.select : c.color;
+        ctx.lineWidth = c.selected ? 2 : 1;
+        if (!c.contiguous) ctx.setLineDash([3, 2]);
+        ctx.strokeRect(x0 + 0.5, y0 + 0.5, width - x0 - 1, h - 1);
+        ctx.restore();
+      });
     }
 
     const lineWidth = nRows > 400 ? 0.6 : 1;
@@ -219,6 +241,25 @@ export default function PhylogenyCanvas({
       ctx.textAlign = "start";
     }
 
+    // Final clade names at the top-left corner of their box, where the box is tall enough.
+    if (cladeShading && cladeShading.length) {
+      ctx.font = fontCss(TYPE.micro);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      cladeShading.forEach((c) => {
+        const h = (c.row1 - c.row0 + 1) * shadeRowH;
+        if (!c.label || (h < 10 && !c.selected)) return;
+        const x0 = Math.max(0, px(c.x) - 3) + 2;
+        const tw = ctx.measureText(c.label).width;
+        if (x0 + tw > width) return;
+        ctx.fillStyle = pt.labelBg;
+        ctx.fillRect(x0 - 1, c.row0 * shadeRowH + 1, tw + 2, 10);
+        ctx.fillStyle = c.selected ? pt.select : c.color;
+        ctx.fillText(c.label, x0, c.row0 * shadeRowH + 1);
+      });
+      ctx.textAlign = "start";
+    }
+
     if (geometry.showLabels) {
       ctx.font = fontCss(geometry.fontSize);
       ctx.textBaseline = "middle";
@@ -308,7 +349,7 @@ export default function PhylogenyCanvas({
       ctx.fillRect(0, hoverRow * rowH, width, Math.max(1, rowH));
       dot(hoverRow, pt.hover, dotR + 1);
     }
-  }, [layout, geometry, nodeClones, nodeSelected, cloneColors, width, height, nRows, selectedLeafRange, selectedRows, hoverRow, hoverRange, pixelRatio, branchCounts, branchMarks, cladeLabels, pt, showScaleBar, marks, cellLabel]);
+  }, [layout, geometry, nodeClones, nodeSelected, cloneColors, width, height, nRows, selectedLeafRange, selectedRows, hoverRow, hoverRange, pixelRatio, branchCounts, branchMarks, cladeLabels, cladeShading, pt, showScaleBar, marks, cellLabel]);
 
   const nodeAt = (event) => {
     const canvas = ref.current;
