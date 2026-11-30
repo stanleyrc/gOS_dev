@@ -17,6 +17,7 @@ import { fieldLabel } from "../../../helpers/singleCell/fieldLabels";
 import { linkAppliesTo, readDeepLink, readViewLink } from "../../../helpers/singleCell/deepLink";
 import { selectionGroupMap, TREE_REST, TREE_SELECTION, TREE_SISTER } from "../../../helpers/singleCell/cladeCompare";
 import useTreeView from "../useTreeView";
+import useCfFieldColors from "../useCfFieldColors";
 
 const { Text } = Typography;
 const HEIGHT = 260;
@@ -41,6 +42,7 @@ export default function CompositionCard({ summary }) {
   const { t } = useTranslation("common");
   const dispatch = useDispatch();
   const { cells, cloneColors, layout, patient, selectedCellIds } = useSelector((s) => s.SingleCell);
+  const cfColors = useCfFieldColors(); // shared final-clade color map (same colors as the tree / strip)
   const { treeLayout } = useTreeView();
   const [ref, width] = useContainerWidth(900);
   const fields = (summary?.fields || []).filter((f) => !f.numeric).map((f) => f.name);
@@ -106,7 +108,7 @@ export default function CompositionCard({ summary }) {
   if (!summary || !fields.length || !data) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />;
   // distinct colour per level (fixed annotation colours can collide, e.g. two "Non-Enhancing" regions)
   const levelColors = (() => {
-    const base = annotationColors(data.levels, themePalette(layout.theme));
+    const base = cfColors(field) || annotationColors(data.levels, themePalette(layout.theme));
     const spare = themePalette(layout.theme).filter((c) => !Object.values(base).includes(c));
     const used = new Set();
     const out = {};
@@ -116,7 +118,7 @@ export default function CompositionCard({ summary }) {
     });
     return out;
   })();
-  const groupColors = groupBy === "clone" ? cloneColors : treeMode ? { [TREE_SELECTION]: INK.danger, [TREE_REST]: INK.faint, [TREE_SISTER]: INK.muted } : annotationColors(data.keys, themePalette(layout.theme));
+  const groupColors = groupBy === "clone" ? cloneColors : treeMode ? { [TREE_SELECTION]: INK.danger, [TREE_REST]: INK.faint, [TREE_SISTER]: INK.muted } : cfColors(groupBy) || annotationColors(data.keys, themePalette(layout.theme));
   const maxTotal = Math.max(1, ...data.keys.map((k) => data.groups.get(k).total));
   const rotateLabels = data.keys.length > 8;
   const M = { top: 14, right: 12, bottom: rotateLabels ? 60 : 32, left: 44 };

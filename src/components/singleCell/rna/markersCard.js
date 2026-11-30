@@ -18,6 +18,7 @@ import { Provenance } from "../hintLine";
 import ColorTag from "../colorTag";
 import { fieldLabel } from "../../../helpers/singleCell/fieldLabels";
 import { GeneInfo } from "../geneInfoPopover";
+import useCfFieldColors from "../useCfFieldColors";
 
 const { Text } = Typography;
 const fmtP = (p) => (p == null ? "" : p < 1e-3 ? Number(p).toExponential(1) : Number(p).toFixed(3));
@@ -79,6 +80,7 @@ export default function MarkersCard({ summary, matrix }) {
   const { t } = useTranslation("common");
   const dispatch = useDispatch();
   const { cells, cloneColors, layout, patient } = useSelector((s) => s.SingleCell);
+  const cfColors = useCfFieldColors(); // shared final-clade color map (same colors as the tree / strip)
   const dataset = useSelector((s) => s.Settings.dataset);
   const [ref, width] = useContainerWidth(1000);
   const [backend, setBackend] = useState(null);
@@ -113,9 +115,9 @@ export default function MarkersCard({ summary, matrix }) {
       by.get(`${v}`).push(k);
     });
     const keys = [...by.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    const colors = chosen === "clone" ? cloneColors : annotationColors(keys, themePalette(layout.theme));
+    const colors = chosen === "clone" ? cloneColors : cfColors(chosen) || annotationColors(keys, themePalette(layout.theme));
     return keys.filter((k) => by.get(k).length >= 5).map((k) => ({ key: k, label: k, rows: by.get(k), color: colors[k] || INK.faint }));
-  }, [summary, chosen, cloneOf, cloneColors, layout.theme]);
+  }, [summary, chosen, cloneOf, cloneColors, layout.theme, cfColors]);
 
   // backend markers exist for Seurat metadata columns (state, Clone_Annotation, seurat_clusters); DNA clones are computed here
   const backendField = backend?.fields?.[chosen] || null;

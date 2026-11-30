@@ -29,6 +29,7 @@ import { stateScores } from "../../../helpers/singleCell/stateScores";
 import { themePalette } from "../../../helpers/singleCell/themes";
 import { clusteredGeneOrder, scaledExpression } from "../../../helpers/singleCell/rnaStats";
 import { fieldLabel } from "../../../helpers/singleCell/fieldLabels";
+import useCfFieldColors from "../useCfFieldColors";
 
 const { Text } = Typography;
 const HEIGHT = 440;
@@ -50,6 +51,7 @@ export default function PhyloExpressionCard({ summary, matrix }) {
   const { t } = useTranslation("common");
   const dispatch = useDispatch();
   const { cloneColors, selectedCellIds, hoveredCellId, layout } = useSelector((state) => state.SingleCell);
+  const cfColors = useCfFieldColors(); // shared final-clade color map (same colors as the tree / strip)
   const { geneList, deTop } = useSelector((state) => state.ScAnalysis);
   const [cardGene, setCardGene] = useState(null);
   const { order, treeLayout, cellById } = useTreeView();
@@ -174,9 +176,9 @@ export default function PhyloExpressionCard({ summary, matrix }) {
       Object.fromEntries(
         annotationFields
           .filter((f) => !f.numeric)
-          .map((f) => [f.name, annotationColors(f.levels, themePalette(layout.theme))])
+          .map((f) => [f.name, cfColors(f.name) || annotationColors(f.levels, themePalette(layout.theme))])
       ),
-    [annotationFields, layout.theme]
+    [annotationFields, layout.theme, cfColors]
   );
   const ranges = useMemo(() => {
     const out = {};

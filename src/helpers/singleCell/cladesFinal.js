@@ -19,10 +19,10 @@ export const CF_FIELDS = {
   lineage: "Lineages (all)",
 };
 export const CF_FIELD_NAMES = new Set(Object.values(CF_FIELDS));
-export const CF_COLOR_BY = ["clade", "flat_clade_B", "flat_clade_A", "lineage_main", "partition", "deepest", "none"];
+export const CF_COLOR_BY = ["flat_clade_B", "clade", "flat_clade_A", "lineage_main", "partition", "deepest", "none"];
 export const CF_COLOR_BY_LABEL = {
-  clade: "Clade (terminal paper clade)",
-  flat_clade_B: "Flat clades B (TBE ≥ 0.9)",
+  flat_clade_B: "Clades (flat, TBE ≥ 0.9)",
+  clade: "Smallest paper clade (terminal)",
   flat_clade_A: "Flat clades A (collaborator settings)",
   lineage_main: "Lineage",
   partition: "Old: clade group (partition)",
@@ -43,8 +43,9 @@ export const STEM_BINS = [
   { min: 250, label: "≥ 250" },
 ];
 export const STEM_COLORS = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"];
-const GROUP_PALETTE = ["#4E79A7", "#F28E2B", "#59A14F", "#E15759", "#B07AA1", "#76B7B2", "#EDC948", "#9C755F", "#FF9DA7", "#1B9E77", "#7570B3", "#D95F02", "#66A61E", "#E7298A", "#A6761D", "#17BECF"];
-const UNASSIGNED = "#d9d9d9";
+const UNASSIGNED = "#cfcfcf";
+// clade palette of the paper figure (12 colors, assigned in tree order top to bottom, cycling)
+export const CLADE_PALETTE = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#17becf", "#bcbd22", "#393b79", "#e6550d", "#31a354"];
 const NOT_ON_TREE = "#f0f0f0";
 const LINEAGE_PALETTE = ["#1b7837", "#762a83", "#b35806", "#2166ac", "#c51b7d", "#35978f", "#8c510a", "#4d4d4d"];
 
@@ -116,9 +117,10 @@ export function withCladeFinalFields(cells, doc) {
 export function cfSettings(layout = {}, doc = null) {
   const flat = hasFlatLabels(doc);
   const nested = Boolean(layout.cfNested);
-  const colorBy = CF_COLOR_BY.includes(layout.cfColorBy) ? layout.cfColorBy : flat ? "clade" : "partition";
+  const colorBy = CF_COLOR_BY.includes(layout.cfColorBy) ? layout.cfColorBy : flat ? "flat_clade_B" : "partition";
   return {
     nested,
+    treeColor: layout.cfTreeColor !== false && colorBy !== "none",
     overlay: nested && layout.cfOverlay !== false,
     icicle: nested && layout.cfIcicle !== false,
     lineages: nested && layout.cfLineages !== false,
@@ -177,7 +179,8 @@ export function stripValue(key, id, patient = "") {
 }
 
 /**
- * Colors for a final-clade field: groups get palette colors in tree (row) order so neighbors differ; "unassigned" grey,
+ * Colors for a final-clade field, the ONE map shared by the tree, the strip, the CN heat map and the RNA panels (call it with
+ * the store's cells and full tree order): groups get CLADE_PALETTE colors in tree (row) order so neighbors differ; "unassigned" grey,
  * "not available (not on the paper tree)" near-white, "_rest" groups a pale grey-blue. The lineage strip uses its own palette.
  */
 export function cladeFieldColors(cells, field, order = []) {
@@ -188,7 +191,7 @@ export function cladeFieldColors(cells, field, order = []) {
   };
   order.forEach((id) => add(byId.get(id)?.[field]));
   cells.forEach((c) => add(c[field]));
-  const palette = field === CF_FIELDS.lineage_main || field === CF_FIELDS.lineage ? LINEAGE_PALETTE : GROUP_PALETTE;
+  const palette = field === CF_FIELDS.lineage_main || field === CF_FIELDS.lineage ? LINEAGE_PALETTE : CLADE_PALETTE;
   const out = {};
   let k = 0;
   seen.forEach((v) => {
@@ -313,4 +316,29 @@ export function icicleModel(doc, order, { minStem = 5 } = {}) {
 export function drawnMembers(clade, order) {
   const set = new Set((clade?.members || []).map(String));
   return order.filter((id) => set.has(`${id}`));
+}
+
+/** Muted labels: drawn grey on the strip and left in the default branch color on the tree. */
+export function isMutedLabel(v) {
+  return v == null || v === "" || v === "unassigned" || v === NA_TREE || v === "tumor root (no clade)";
+}
+
+/**
+ * Per-node group of a drawn tree: a node takes a label when every leaf below it carries that same (non-muted) label, so a
+ * clade's whole subtree (its stem branch down to its tips) is colored. leafLabels[row] = label of the leaf drawn on that row.
+ */
+export function subtreeGroups(layout, leafLabels) {
+  if (!layout || !Array.isArray(layout.nodes)) return [];
+  const out = new Array(layout.nodes.length).fill(null);
+  for (let k = layout.nodes.length - 1; k >= 0; k -= 1) {
+    const n = layout.nodes[k];
+    if (n.isLeaf) {
+      const v = leafLabels[n.firstLeaf];
+      out[k] = isMutedLabel(v) ? null : `${v}`;
+    } else {
+      const kids = (n.children || []).map((c) => out[c]);
+      out[k] = kids.length && kids[0] != null && kids.every((v) => v === kids[0]) ? kids[0] : null;
+    }
+  }
+  return out;
 }

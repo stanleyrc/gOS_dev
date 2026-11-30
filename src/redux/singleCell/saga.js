@@ -42,7 +42,7 @@ import {
 } from "../../helpers/singleCell/phylogeny";
 import { allelicToGenome, dataToGenome } from "../../helpers/utility";
 import { BASE_TREE, activeTreeVariant, readTreeVariantParam, variantFile, writeTreeVariantParam } from "../../helpers/singleCell/treeVariants";
-import { isCladesFinal, withPaperTree } from "../../helpers/singleCell/cladesFinal";
+import { isCladesFinal, withCladeFinalFields, withPaperTree } from "../../helpers/singleCell/cladesFinal";
 
 const getState = (state) => state;
 // Above this many cells, skip on-the-fly tree inference (O(n^2) distances).
@@ -267,7 +267,8 @@ function* fetchSingleCellData(action = {}) {
     yield put({
       type: actions.FETCH_SINGLE_CELL_DATA_SUCCESS,
       patient: { caseReportId: `${id}`, patientKey, datasetId: `${dataset.id}` },
-      cells: cellsWithPrecompute,
+      // + per-cell final-clade labels (clade, flat clades, lineage) so every panel can group / color by them
+      cells: withCladeFinalFields(cellsWithPrecompute, cladesFinal.status === "ok" ? cladesFinal.data : null),
       precompute,
       cloneColors: cloneColorMap(cells, metadata?.clones || own.clones || []),
       order,

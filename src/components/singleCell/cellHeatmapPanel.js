@@ -10,9 +10,10 @@ import { ApartmentOutlined, ColumnWidthOutlined, CloseOutlined, ExpandOutlined, 
 import { AiOutlineDownload, AiOutlineZoomIn, AiOutlineZoomOut } from "react-icons/ai";
 import { FOCUS_STORAGE_KEY, focusHeatmapHeight, initialFocus, isFocusToggleKey, searchWithFocus } from "../../helpers/singleCell/focusMode";
 import HeatmapCanvas from "./heatmapCanvas";
-import { CF_FIELDS, CF_FIELD_NAMES, cfSettings, cfStripFields, groupMembers, stripLegend, cladeAtNode, cladeFieldColors, cladeOverlay, cladeTooltip, drawnMembers, icicleModel, visibleClades, withCladeFinalFields } from "../../helpers/singleCell/cladesFinal";
+import { CF_FIELDS, CF_FIELD_NAMES, cfSettings, cfStripFields, groupMembers, stripLegend, subtreeGroups, cladeAtNode, cladeOverlay, cladeTooltip, drawnMembers, icicleModel, visibleClades, withCladeFinalFields } from "../../helpers/singleCell/cladesFinal";
 import CladeIcicleCanvas, { ICICLE_COL, ICICLE_GAP, LINEAGE_COL, icicleWidth } from "./cladeIcicleCanvas";
 import CladeFinalControls from "./cladeFinalControls";
+import useCfFieldColors from "./useCfFieldColors";
 import StripLabels from "./stripLabels";
 import HintLine, { Provenance } from "./hintLine";
 import PhylogenyCanvas from "./phylogenyCanvas";
@@ -255,6 +256,7 @@ export default function CellHeatmapPanel() {
   const ecdnaForTracks = useEcdnaStatus();
   // the paper's final clades (clades_final.json): per-cell group / deepest clade / lineage strips, tree overlay, icicle
   const cfDoc = sc.cladesFinal?.status === "ok" ? sc.cladesFinal.data : null;
+  const cfFieldColors = useCfFieldColors(); // one color map per clade label, shared with the RNA panels
   const cf = cfSettings(layout, cfDoc); // one label per cell by default; nested clades only when switched on
   const cells = useMemo(
     () => withCladeFinalFields(withCladeEcdnaFields(qcCells, cladesForTracks.status === "ok" ? cladesForTracks.data : null, ecdnaForTracks.status === "ok" ? ecdnaForTracks.data : null), cfDoc),
@@ -388,9 +390,9 @@ export default function CellHeatmapPanel() {
   const annotationFields = [...metadataFields, ...(showSignature ? [SIGNATURE_FIELD] : [])];
   const signatureColumn = showSignature ? 2 + metadataFields.length : -1;
   const annotationLevels = useMemo(
-    () => Object.fromEntries(metadataFields.map((f) => [f, CF_FIELD_NAMES.has(f) ? cladeFieldColors(cells, f, order) : annotationColors(cells.map((c) => c[f]).filter((v) => v != null && v !== ""), themePalette(layout.theme))])),
+    () => Object.fromEntries(metadataFields.map((f) => [f, CF_FIELD_NAMES.has(f) ? cfFieldColors(f) : annotationColors(cells.map((c) => c[f]).filter((v) => v != null && v !== ""), themePalette(layout.theme))])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [layout.theme, cells, annotationFields.join("|"), order]
+    [layout.theme, cells, annotationFields.join("|"), cfFieldColors]
   );
   const nAnnotation = 2 + annotationFields.length + (showExpression ? 1 : 0);
   const ANNOTATION_COLUMN = normaliseAnnotationWidth(layout.stripWidth);
@@ -671,6 +673,13 @@ export default function CellHeatmapPanel() {
     () => (hasTree ? treeLayout.leaves.map((id) => cellById.get(id)?.clone_id ?? null) : []),
     [hasTree, treeLayout, cellById]
   );
+  // final clades: each clade's whole subtree drawn in the clade's color (the "Color cells by" label; shared color map)
+  const cfNodeColors = useMemo(() => {
+    if (!cfDoc || !hasTree || !cf.treeColor || !CF_FIELDS[cf.colorBy]) return null;
+    const field = CF_FIELDS[cf.colorBy];
+    const colors = cfFieldColors(field) || {};
+    return subtreeGroups(treeLayout, treeLayout.leaves.map((id) => cellById.get(id)?.[field] ?? null)).map((g) => (g != null ? colors[g] || null : null));
+  }, [cfDoc, hasTree, cf.treeColor, cf.colorBy, treeLayout, cellById, cfFieldColors]);
   const selectedLeafRange = useMemo(() => {
     if (!hasTree || !selectedRows.size) return null;
     const rows = [...selectedRows];
@@ -2113,6 +2122,7 @@ export default function CellHeatmapPanel() {
                 pixelRatio={pixelRatio}
                 leafClones={leafClones}
                 cloneColors={cloneColors}
+                nodeColors={cfNodeColors}
                 selectedLeafRange={selectedLeafRange}
                 selectedRows={selectedRows}
                 hoverRow={hoverRow}

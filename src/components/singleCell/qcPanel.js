@@ -23,6 +23,7 @@ import { SC_GUTTER, SC_GUTTER_INNER } from "./density";
 import { INK } from "../../helpers/singleCell/plotTheme";
 import ColorTag from "./colorTag";
 import useCellLabels from "./useCellLabels";
+import useCfFieldColors from "./useCfFieldColors";
 
 const { Text } = Typography;
 
@@ -67,6 +68,7 @@ export default function QcPanel() {
   const plotsRef = useRef(null);
   const txt = useChartText();
   const { cells, cn, cloneColors, layout, patient } = useSelector((state) => state.SingleCell);
+  const cfColors = useCfFieldColors(); // shared final-clade color map (same colors as the tree / strip)
   const { summary: rna } = useRnaData();
   const [groupBy, setGroupBy] = useState("clone_id");
   const [tumorOnly, setTumorOnly] = useState(true);
@@ -105,7 +107,7 @@ export default function QcPanel() {
   const shownMetrics = metrics.filter(([, , , , sec]) => section === "all" || sec === section);
   const groupFields = useMemo(() => ["clone_id", "region", "state", "Region_Annotation", "Phase"].filter((f) => cells.some((c) => c[f] != null && c[f] !== "")), [cells]);
   const levels = useMemo(() => [...new Set(rows.map((r) => `${r[groupBy] ?? "NA"}`))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [rows, groupBy]);
-  const colors = useMemo(() => (groupBy === "clone_id" ? cloneColors : annotationColors(levels, themePalette(layout.theme))), [groupBy, cloneColors, levels, layout.theme]);
+  const colors = useMemo(() => (groupBy === "clone_id" ? cloneColors : cfColors(groupBy) || annotationColors(levels, themePalette(layout.theme))), [groupBy, cloneColors, levels, layout.theme, cfColors]);
 
   const flags = useMemo(() => {
     const byCell = new Map();

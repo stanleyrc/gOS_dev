@@ -1,5 +1,5 @@
 import {
-  CF_FIELDS, NA_TREE, cfSettings, cfStripFields, flatGroups, groupMembers, groupOptionLabel, hasFlatLabels, shortGroup, stripLegend, cladeAtNode, cladeFieldColors, cladeOverlay, drawnMembers, icicleModel, isCladesFinal, levelOptions,
+  CF_FIELDS, CLADE_PALETTE, NA_TREE, cfSettings, isMutedLabel, subtreeGroups, cfStripFields, flatGroups, groupMembers, groupOptionLabel, hasFlatLabels, shortGroup, stripLegend, cladeAtNode, cladeFieldColors, cladeOverlay, drawnMembers, icicleModel, isCladesFinal, levelOptions,
   lineageText, stemBin, stemColor, visibleClades, withCladeFinalFields, withPaperTree,
 } from "./cladesFinal";
 
@@ -79,7 +79,7 @@ describe("cladesFinal", () => {
     const col = cladeFieldColors(cells, CF_FIELDS.partition, order);
     expect(col["P1_K1.1"]).not.toBe(col.P1_K2);
     expect(col.P1_K1_rest).toBe("#b8c4d6");
-    expect(col.unassigned).toBe("#d9d9d9");
+    expect(col.unassigned).toBe("#cfcfcf");
   });
 
   it("filters clades by level and stem", () => {
@@ -136,13 +136,15 @@ describe("cladesFinal", () => {
     expect(hasFlatLabels(flat)).toBe(true);
     expect(hasFlatLabels(doc)).toBe(false);
     const s = cfSettings({}, flat);
-    expect([s.colorBy, s.nested, s.overlay, s.icicle, s.lineages]).toEqual(["clade", false, false, false, false]);
+    expect([s.colorBy, s.treeColor, s.nested, s.overlay, s.icicle, s.lineages]).toEqual(["flat_clade_B", true, false, false, false, false]);
+    expect(cfSettings({ cfTreeColor: false }, flat).treeColor).toBe(false);
+    expect(cfSettings({ cfColorBy: "none" }, flat).treeColor).toBe(false);
     expect(cfSettings({}, doc).colorBy).toBe("partition");
     // the old overlay / icicle switches only apply once nested clades are on
     expect(cfSettings({ cfOverlay: true, cfIcicle: true }, flat).overlay).toBe(false);
     const on = cfSettings({ cfNested: true }, flat);
     expect([on.overlay, on.icicle, on.lineages]).toEqual([true, true, true]);
-    expect(cfSettings({ cfColorBy: "bogus" }, flat).colorBy).toBe("clade");
+    expect(cfSettings({ cfColorBy: "bogus" }, flat).colorBy).toBe("flat_clade_B");
   });
 
   it("shows the color-by strip and one lineage strip", () => {
@@ -162,7 +164,7 @@ describe("cladesFinal", () => {
     expect(cells[3][CF_FIELDS.flat_clade_A]).toBe("P1_A02");
     expect(cells[6][CF_FIELDS.clade]).toBeUndefined();
     const col = cladeFieldColors(cells, CF_FIELDS.clade, order);
-    expect(col.unassigned).toBe("#d9d9d9");
+    expect(col.unassigned).toBe("#cfcfcf");
     expect(col[NA_TREE]).toBe("#f0f0f0");
     expect(col["P1_K1.1"]).not.toBe(col.P1_K2);
     const leg = stripLegend(col, cells, CF_FIELDS.clade, "P1");
@@ -179,5 +181,25 @@ describe("cladesFinal", () => {
     expect(groupMembers(flat, "clade", "P1_K9", order)).toEqual([]);
     expect(shortGroup("P1_B01", "P1")).toBe("B01");
     expect(groupOptionLabel(flat.flat_groups.flat_clade_B[0], "P1")).toBe("B01 · 2 cells · TBE 0.97 · 12 stem SNVs");
+  });
+
+  it("uses the paper palette in tree order and colors whole clade subtrees", () => {
+    const cells = withCladeFinalFields(order.map((cell_id) => ({ cell_id })), flat);
+    const col = cladeFieldColors(cells, CF_FIELDS.flat_clade_B, order);
+    expect([col.P1_B01, col.P1_B02]).toEqual([CLADE_PALETTE[0], CLADE_PALETTE[1]]);
+    // reversed tree order -> reversed colors (assigned top to bottom)
+    const rev = cladeFieldColors(cells, CF_FIELDS.flat_clade_B, [...order].reverse());
+    expect([rev.P1_B02, rev.P1_B01]).toEqual([CLADE_PALETTE[0], CLADE_PALETTE[1]]);
+    // 13 groups cycle the 12-color palette
+    const many = Array.from({ length: 13 }, (_, i) => ({ cell_id: `c${i}`, x: `g${i}` }));
+    const m = cladeFieldColors(many.map((c) => ({ cell_id: c.cell_id, [CF_FIELDS.clade]: c.x })), CF_FIELDS.clade, many.map((c) => c.cell_id));
+    expect(m.g12).toBe(CLADE_PALETTE[0]);
+    expect(isMutedLabel("unassigned")).toBe(true);
+    expect(isMutedLabel("P1_B01")).toBe(false);
+    // per-node groups: B01 = a,b (node 4 and its leaves); B02 = d,e (node 8); c unassigned, f not on tree, n normal
+    const labels = order.map((id) => cells.find((c) => c.cell_id === id)[CF_FIELDS.flat_clade_B]);
+    const g = subtreeGroups(layout, labels);
+    expect([g[4], g[5], g[6], g[8], g[9], g[10]]).toEqual(["P1_B01", "P1_B01", "P1_B01", "P1_B02", "P1_B02", "P1_B02"]);
+    expect([g[0], g[1], g[2], g[3], g[7], g[11], g[12]]).toEqual([null, null, null, null, null, null, null]);
   });
 });

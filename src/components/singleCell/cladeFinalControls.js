@@ -7,7 +7,7 @@ import {
 import { lineageColor } from "./cladeIcicleCanvas";
 
 const { Text } = Typography;
-const GROUP_KEYS = new Set(["clade", "flat_clade_B", "flat_clade_A", "lineage_main", "partition", "deepest"]);
+const GROUP_KEYS = new Set(["flat_clade_B", "clade", "flat_clade_A", "lineage_main", "partition", "deepest"]);
 const real = (g) => g.id !== "unassigned" && !`${g.id}`.startsWith("not available");
 
 /**
@@ -20,7 +20,7 @@ export default function CladeFinalControls({ doc, settings, advancedOpen, nShown
   const colorChoices = CF_COLOR_BY.filter((v) => flat || !["clade", "flat_clade_B", "flat_clade_A", "lineage_main"].includes(v));
   const levels = levelOptions(doc);
   const levelLabel = (v) => (v === "all" ? "All levels" : v === "terminal" ? "Terminal" : `L${v}`);
-  const pickKey = GROUP_KEYS.has(settings.colorBy) ? settings.colorBy : flat ? "clade" : "partition";
+  const pickKey = GROUP_KEYS.has(settings.colorBy) ? settings.colorBy : flat ? "flat_clade_B" : "partition";
   const groupOptions = flatGroups(doc, pickKey).filter(real).map((g) => ({ value: `group:${pickKey}:${g.id}`, label: groupOptionLabel(g, doc.patient) }));
   const lineageOptions = flat && pickKey !== "lineage_main"
     ? flatGroups(doc, "lineage_main").filter(real).map((g) => ({ value: `group:lineage_main:${g.id}`, label: groupOptionLabel(g, doc.patient) }))
@@ -44,6 +44,9 @@ export default function CladeFinalControls({ doc, settings, advancedOpen, nShown
           <Select size="small" style={{ width: 250 }} value={settings.colorBy} onChange={(v) => onChange({ cfColorBy: v })}
             options={colorChoices.map((v) => ({ value: v, label: CF_COLOR_BY_LABEL[v] }))} aria-label="Color cells by" />
         </Space>
+        <Checkbox checked={settings.treeColor} disabled={settings.colorBy === "none"} onChange={(e) => onChange({ cfTreeColor: e.target.checked })} data-testid="cf-tree-color">
+          <Tooltip title="Draw each group's whole subtree (its stem branch down to its tips) in the group's color; unassigned branches stay in the default color.">Color clades on tree</Tooltip>
+        </Checkbox>
         <Select
           size="small"
           showSearch
