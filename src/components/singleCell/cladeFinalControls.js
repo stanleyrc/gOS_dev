@@ -7,7 +7,7 @@ import {
 import { lineageColor } from "./cladeIcicleCanvas";
 
 const { Text } = Typography;
-const GROUP_KEYS = new Set(["flat_clade_B", "clade", "flat_clade_A", "lineage_main", "partition", "deepest"]);
+const GROUP_KEYS = new Set(["flat_clade_A", "flat_clade_B", "clade", "flat_clade_A", "lineage_main", "partition", "deepest"]);
 const real = (g) => g.id !== "unassigned" && !`${g.id}`.startsWith("not available");
 
 /**
@@ -20,7 +20,7 @@ export default function CladeFinalControls({ doc, settings, advancedOpen, nShown
   const colorChoices = CF_COLOR_BY.filter((v) => flat || !["clade", "flat_clade_B", "flat_clade_A", "lineage_main"].includes(v));
   const levels = levelOptions(doc);
   const levelLabel = (v) => (v === "all" ? "All levels" : v === "terminal" ? "Terminal" : `L${v}`);
-  const pickKey = GROUP_KEYS.has(settings.colorBy) ? settings.colorBy : flat ? "flat_clade_B" : "partition";
+  const pickKey = GROUP_KEYS.has(settings.colorBy) ? settings.colorBy : flat ? "flat_clade_A" : "partition";
   const groupOptions = flatGroups(doc, pickKey).filter(real).map((g) => ({ value: `group:${pickKey}:${g.id}`, label: groupOptionLabel(g, doc.patient) }));
   const lineageOptions = flat && pickKey !== "lineage_main"
     ? flatGroups(doc, "lineage_main").filter(real).map((g) => ({ value: `group:lineage_main:${g.id}`, label: groupOptionLabel(g, doc.patient) }))

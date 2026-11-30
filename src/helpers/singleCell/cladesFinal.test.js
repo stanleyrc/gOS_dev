@@ -1,5 +1,5 @@
 import {
-  CF_FIELDS, CLADE_PALETTE, NA_TREE, cfSettings, isMutedLabel, subtreeGroups, cfStripFields, flatGroups, groupMembers, groupOptionLabel, hasFlatLabels, shortGroup, stripLegend, cladeAtNode, cladeFieldColors, cladeOverlay, drawnMembers, icicleModel, isCladesFinal, levelOptions,
+  CF_FIELDS, CLADE_PALETTE, cfKeyOfField, lighten, lowSupportIds, NA_TREE, cfSettings, isMutedLabel, subtreeGroups, cfStripFields, flatGroups, groupMembers, groupOptionLabel, hasFlatLabels, shortGroup, stripLegend, cladeAtNode, cladeFieldColors, cladeOverlay, drawnMembers, icicleModel, isCladesFinal, levelOptions,
   lineageText, stemBin, stemColor, visibleClades, withCladeFinalFields, withPaperTree,
 } from "./cladesFinal";
 
@@ -136,7 +136,7 @@ describe("cladesFinal", () => {
     expect(hasFlatLabels(flat)).toBe(true);
     expect(hasFlatLabels(doc)).toBe(false);
     const s = cfSettings({}, flat);
-    expect([s.colorBy, s.treeColor, s.nested, s.overlay, s.icicle, s.lineages]).toEqual(["flat_clade_B", true, false, false, false, false]);
+    expect([s.colorBy, s.treeColor, s.nested, s.overlay, s.icicle, s.lineages]).toEqual(["flat_clade_A", true, false, false, false, false]);
     expect(cfSettings({ cfTreeColor: false }, flat).treeColor).toBe(false);
     expect(cfSettings({ cfColorBy: "none" }, flat).treeColor).toBe(false);
     expect(cfSettings({}, doc).colorBy).toBe("partition");
@@ -144,7 +144,7 @@ describe("cladesFinal", () => {
     expect(cfSettings({ cfOverlay: true, cfIcicle: true }, flat).overlay).toBe(false);
     const on = cfSettings({ cfNested: true }, flat);
     expect([on.overlay, on.icicle, on.lineages]).toEqual([true, true, true]);
-    expect(cfSettings({ cfColorBy: "bogus" }, flat).colorBy).toBe("flat_clade_B");
+    expect(cfSettings({ cfColorBy: "bogus" }, flat).colorBy).toBe("flat_clade_A");
   });
 
   it("shows the color-by strip and one lineage strip", () => {
@@ -201,5 +201,19 @@ describe("cladesFinal", () => {
     const g = subtreeGroups(layout, labels);
     expect([g[4], g[5], g[6], g[8], g[9], g[10]]).toEqual(["P1_B01", "P1_B01", "P1_B01", "P1_B02", "P1_B02", "P1_B02"]);
     expect([g[0], g[1], g[2], g[3], g[7], g[11], g[12]]).toEqual([null, null, null, null, null, null, null]);
+  });
+
+  it("draws low-support (TBE < 0.9) flat clades in a lighter shade", () => {
+    const d = { ...flat, flat_groups: { ...flat.flat_groups, flat_clade_A: [{ id: "P1_A01", cells: 3, tbe: 0.6, low_support: true }, { id: "P1_A02", cells: 2, tbe: 0.95, low_support: false }] } };
+    expect([...lowSupportIds(d, "flat_clade_A")]).toEqual(["P1_A01"]);
+    expect(lowSupportIds(d, "clade").size).toBe(0);
+    expect(cfKeyOfField(CF_FIELDS.flat_clade_A)).toBe("flat_clade_A");
+    expect(lighten("#000000", 0.5)).toBe("#808080");
+    expect(lighten("#ffffff")).toBe("#ffffff");
+    const cells = withCladeFinalFields(order.map((cell_id) => ({ cell_id })), d);
+    const col = cladeFieldColors(cells, CF_FIELDS.flat_clade_A, order, lowSupportIds(d, "flat_clade_A"));
+    expect(col.P1_A01).toBe(lighten(CLADE_PALETTE[0]));
+    expect(col.P1_A02).toBe(CLADE_PALETTE[1]);
+    expect(groupOptionLabel(d.flat_groups.flat_clade_A[0], "P1")).toBe("A01 · 3 cells · TBE 0.60 (low)");
   });
 });

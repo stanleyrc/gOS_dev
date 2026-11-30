@@ -19,11 +19,11 @@ export const CF_FIELDS = {
   lineage: "Lineages (all)",
 };
 export const CF_FIELD_NAMES = new Set(Object.values(CF_FIELDS));
-export const CF_COLOR_BY = ["flat_clade_B", "clade", "flat_clade_A", "lineage_main", "partition", "deepest", "none"];
+export const CF_COLOR_BY = ["flat_clade_A", "flat_clade_B", "clade", "lineage_main", "partition", "deepest", "none"];
 export const CF_COLOR_BY_LABEL = {
-  flat_clade_B: "Clades (flat, TBE ≥ 0.9)",
+  flat_clade_A: "Clades (collaborator rule)",
+  flat_clade_B: "Flat clades B (TBE ≥ 0.9)",
   clade: "Smallest paper clade (terminal)",
-  flat_clade_A: "Flat clades A (collaborator settings)",
   lineage_main: "Lineage",
   partition: "Old: clade group (partition)",
   deepest: "Old: deepest clade",
@@ -117,7 +117,7 @@ export function withCladeFinalFields(cells, doc) {
 export function cfSettings(layout = {}, doc = null) {
   const flat = hasFlatLabels(doc);
   const nested = Boolean(layout.cfNested);
-  const colorBy = CF_COLOR_BY.includes(layout.cfColorBy) ? layout.cfColorBy : flat ? "flat_clade_B" : "partition";
+  const colorBy = CF_COLOR_BY.includes(layout.cfColorBy) ? layout.cfColorBy : flat ? "flat_clade_A" : "partition";
   return {
     nested,
     treeColor: layout.cfTreeColor !== false && colorBy !== "none",
@@ -168,7 +168,7 @@ export function shortGroup(id, patient = "") {
 /** Picker option label of a flat group. */
 export function groupOptionLabel(g, patient = "") {
   const bits = [shortGroup(g.id, patient), `${g.cells} cells`];
-  if (g.tbe != null) bits.push(`TBE ${Number(g.tbe).toFixed(2)}`);
+  if (g.tbe != null) bits.push(`TBE ${Number(g.tbe).toFixed(2)}${Number(g.tbe) < 0.9 ? " (low)" : ""}`);
   if (g.stem_snvs != null) bits.push(`${Math.round(g.stem_snvs)} stem SNVs`);
   return bits.join(" · ");
 }
@@ -183,7 +183,7 @@ export function stripValue(key, id, patient = "") {
  * the store's cells and full tree order): groups get CLADE_PALETTE colors in tree (row) order so neighbors differ; "unassigned" grey,
  * "not available (not on the paper tree)" near-white, "_rest" groups a pale grey-blue. The lineage strip uses its own palette.
  */
-export function cladeFieldColors(cells, field, order = []) {
+export function cladeFieldColors(cells, field, order = [], lowSupport = null) {
   const byId = new Map(cells.map((c) => [c.cell_id, c]));
   const seen = [];
   const add = (v) => {
@@ -198,9 +198,36 @@ export function cladeFieldColors(cells, field, order = []) {
     if (v === "unassigned" || v === "tumor root (no clade)") out[v] = UNASSIGNED;
     else if (v === NA_TREE) out[v] = NOT_ON_TREE;
     else if (v.endsWith("_rest")) out[v] = "#b8c4d6";
-    else out[v] = palette[k++ % palette.length];
+    else {
+      const c = palette[k++ % palette.length];
+      out[v] = lowSupport && lowSupport.has(v) ? lighten(c) : c;
+    }
   });
   return out;
+}
+
+/** A lighter shade of a hex color (mixed with white): flat clades with TBE < 0.9. */
+export function lighten(hex, f = 0.55) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(`${hex}`);
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const mix = (c) => Math.round(c + (255 - c) * f).toString(16).padStart(2, "0");
+  return `#${mix((n >> 16) & 255)}${mix((n >> 8) & 255)}${mix(n & 255)}`;
+}
+
+/** Ids of groups with TBE < 0.9 (flat_groups low_support, or tbe < 0.9) for a label key. */
+export function lowSupportIds(doc, key) {
+  const out = new Set();
+  if (!isCladesFinal(doc) || !Array.isArray(doc.flat_groups?.[key])) return out;
+  doc.flat_groups[key].forEach((g) => {
+    if (g.low_support === true || (g.low_support == null && g.tbe != null && Number(g.tbe) < 0.9)) out.add(g.id);
+  });
+  return out;
+}
+
+/** Field name -> label key ("Flat clade A" -> "flat_clade_A"). */
+export function cfKeyOfField(field) {
+  return Object.keys(CF_FIELDS).find((k) => CF_FIELDS[k] === field) || null;
 }
 
 /** Compact legend of a strip: [{ value, label, color, cells }] in color order, grey groups last. */

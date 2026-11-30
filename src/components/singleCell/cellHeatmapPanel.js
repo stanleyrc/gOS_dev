@@ -10,7 +10,7 @@ import { ApartmentOutlined, ColumnWidthOutlined, CloseOutlined, ExpandOutlined, 
 import { AiOutlineDownload, AiOutlineZoomIn, AiOutlineZoomOut } from "react-icons/ai";
 import { FOCUS_STORAGE_KEY, focusHeatmapHeight, initialFocus, isFocusToggleKey, searchWithFocus } from "../../helpers/singleCell/focusMode";
 import HeatmapCanvas from "./heatmapCanvas";
-import { CF_FIELDS, CF_FIELD_NAMES, cfSettings, cfStripFields, groupMembers, stripLegend, subtreeGroups, cladeAtNode, cladeOverlay, cladeTooltip, drawnMembers, icicleModel, visibleClades, withCladeFinalFields } from "../../helpers/singleCell/cladesFinal";
+import { CF_FIELDS, CF_FIELD_NAMES, cfSettings, cfStripFields, cfKeyOfField, lowSupportIds, groupMembers, stripLegend, subtreeGroups, cladeAtNode, cladeOverlay, cladeTooltip, drawnMembers, icicleModel, visibleClades, withCladeFinalFields } from "../../helpers/singleCell/cladesFinal";
 import CladeIcicleCanvas, { ICICLE_COL, ICICLE_GAP, LINEAGE_COL, icicleWidth } from "./cladeIcicleCanvas";
 import CladeFinalControls from "./cladeFinalControls";
 import useCfFieldColors from "./useCfFieldColors";
@@ -2452,6 +2452,7 @@ export default function CellHeatmapPanel() {
             {metadataFields.map((f) => (CF_FIELD_NAMES.has(f) ? (
               <Space key={f} size={[6, 0]} wrap className="sc-legend" data-testid="cf-strip-legend" style={{ fontSize: 11 }}>
                 <Text strong type="secondary">{f}</Text>
+                {lowSupportIds(cfDoc, cfKeyOfField(f)).size > 0 && <Text type="secondary" style={{ fontSize: 11 }}>lighter = TBE &lt; 0.9</Text>}
                 {stripLegend(annotationLevels[f] || {}, cells, f, cfDoc?.patient).map((g) => (
                   <span key={g.value} className="sc-legend-item" title={`${g.value} · ${g.cells} cells`}>
                     <span className="sc-legend-swatch" style={{ background: g.color, outline: "1px solid #ccc" }} />
