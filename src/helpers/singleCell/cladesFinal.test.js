@@ -1,5 +1,5 @@
 import {
-  CF_FIELDS, cladeAtNode, cladeFieldColors, cladeOverlay, drawnMembers, icicleModel, isCladesFinal, levelOptions,
+  CF_FIELDS, NA_TREE, cfSettings, cfStripFields, flatGroups, groupMembers, groupOptionLabel, hasFlatLabels, shortGroup, stripLegend, cladeAtNode, cladeFieldColors, cladeOverlay, drawnMembers, icicleModel, isCladesFinal, levelOptions,
   lineageText, stemBin, stemColor, visibleClades, withCladeFinalFields, withPaperTree,
 } from "./cladesFinal";
 
@@ -116,5 +116,68 @@ describe("cladesFinal", () => {
     expect(m.lineageAt(3, 0)).toBe(true);
     expect(m.lineageAt(4, 0)).toBe(false);
     expect(drawnMembers(doc.clades[2], order)).toEqual(["d", "e"]);
+  });
+
+  // schema 2: one label per cell (clade = terminal paper clade or unassigned; lineage_main; flat clades A/B)
+  const flat = {
+    ...doc,
+    cells: {
+      a: { ...doc.cells.a, clade: "P1_K1.1", lineage_main: null, flat_clade_B: "P1_B01", flat_clade_A: "P1_A01" },
+      b: { ...doc.cells.b, clade: "P1_K1.1", lineage_main: null, flat_clade_B: "P1_B01", flat_clade_A: "P1_A01" },
+      c: { ...doc.cells.c, clade: "unassigned", lineage_main: "P1 X lineage", flat_clade_B: "unassigned", flat_clade_A: "P1_A01" },
+      d: { ...doc.cells.d, clade: "P1_K2", lineage_main: "P1 X lineage", flat_clade_B: "P1_B02", flat_clade_A: "P1_A02" },
+      e: { ...doc.cells.e, clade: "P1_K2", lineage_main: null, flat_clade_B: "P1_B02", flat_clade_A: "P1_A02" },
+      f: { ...doc.cells.f, clade: NA_TREE, lineage_main: null, flat_clade_B: NA_TREE, flat_clade_A: NA_TREE },
+    },
+    flat_groups: { flat_clade_B: [{ id: "P1_B01", cells: 2, tbe: 0.97, stem_snvs: 12 }, { id: "P1_B02", cells: 2, tbe: 1, stem_snvs: 30 }, { id: "unassigned", cells: 1 }] },
+  };
+
+  it("defaults to the flat clade label, nested clades off", () => {
+    expect(hasFlatLabels(flat)).toBe(true);
+    expect(hasFlatLabels(doc)).toBe(false);
+    const s = cfSettings({}, flat);
+    expect([s.colorBy, s.nested, s.overlay, s.icicle, s.lineages]).toEqual(["clade", false, false, false, false]);
+    expect(cfSettings({}, doc).colorBy).toBe("partition");
+    // the old overlay / icicle switches only apply once nested clades are on
+    expect(cfSettings({ cfOverlay: true, cfIcicle: true }, flat).overlay).toBe(false);
+    const on = cfSettings({ cfNested: true }, flat);
+    expect([on.overlay, on.icicle, on.lineages]).toEqual([true, true, true]);
+    expect(cfSettings({ cfColorBy: "bogus" }, flat).colorBy).toBe("clade");
+  });
+
+  it("shows the color-by strip and one lineage strip", () => {
+    expect(cfStripFields(flat, "clade")).toEqual([CF_FIELDS.clade, CF_FIELDS.lineage_main]);
+    expect(cfStripFields(flat, "flat_clade_B")).toEqual([CF_FIELDS.flat_clade_B, CF_FIELDS.lineage_main]);
+    expect(cfStripFields(flat, "lineage_main")).toEqual([CF_FIELDS.lineage_main]);
+    expect(cfStripFields(flat, "none")).toEqual([CF_FIELDS.lineage_main]);
+    expect(cfStripFields(doc, "partition")).toEqual([CF_FIELDS.partition]);
+  });
+
+  it("adds the flat per-cell fields", () => {
+    const cells = withCladeFinalFields(order.map((cell_id) => ({ cell_id })), flat);
+    expect(cells[0][CF_FIELDS.clade]).toBe("P1_K1.1");
+    expect(cells[2][CF_FIELDS.clade]).toBe("unassigned");
+    expect(cells[2][CF_FIELDS.lineage_main]).toBe("X lineage");
+    expect(cells[0][CF_FIELDS.lineage_main]).toBeUndefined();
+    expect(cells[3][CF_FIELDS.flat_clade_A]).toBe("P1_A02");
+    expect(cells[6][CF_FIELDS.clade]).toBeUndefined();
+    const col = cladeFieldColors(cells, CF_FIELDS.clade, order);
+    expect(col.unassigned).toBe("#d9d9d9");
+    expect(col[NA_TREE]).toBe("#f0f0f0");
+    expect(col["P1_K1.1"]).not.toBe(col.P1_K2);
+    const leg = stripLegend(col, cells, CF_FIELDS.clade, "P1");
+    expect(leg.map((g) => g.label)).toEqual(["K1.1", "K2", "unassigned", NA_TREE]);
+    expect(leg[0].cells).toBe(2);
+  });
+
+  it("lists groups and selects their cells", () => {
+    expect(flatGroups(flat, "flat_clade_B").map((g) => g.id)).toEqual(["P1_B01", "P1_B02", "unassigned"]);
+    // counted from the cells when flat_groups lacks the key
+    expect(flatGroups(flat, "clade")[0]).toEqual({ id: "P1_K1.1", cells: 2, cells_in_report: 2 });
+    expect(groupMembers(flat, "clade", "P1_K2", order)).toEqual(["d", "e"]);
+    expect(groupMembers(flat, "lineage_main", "P1 X lineage", order)).toEqual(["c", "d"]);
+    expect(groupMembers(flat, "clade", "P1_K9", order)).toEqual([]);
+    expect(shortGroup("P1_B01", "P1")).toBe("B01");
+    expect(groupOptionLabel(flat.flat_groups.flat_clade_B[0], "P1")).toBe("B01 · 2 cells · TBE 0.97 · 12 stem SNVs");
   });
 });

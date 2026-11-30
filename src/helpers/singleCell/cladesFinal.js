@@ -4,13 +4,33 @@
 //  * lineage = event-defined group (Figs 4-5 and other named lineages); a lineage need not be a clade (monophyletic flag).
 // The file also names the paper tree (trees/<name>.nwk) the clades were called on; withPaperTree() offers it as a drawable tree.
 
+// One label per cell (clades_final.json schema 2, srctools fs_flat_clades_261130/s3_export_gos.py):
+//  * clade        = smallest paper clade holding the cell if it is terminal, else "unassigned"
+//  * lineage_main = the cell's event-defined lineage (one)
+//  * flat_clade_B / flat_clade_A = the collaborator's flat clade rule (paper support / his settings)
+// partition / deepest / lineage (all lineages) are the older nested-clade labels (schema 1).
 export const CF_FIELDS = {
-  partition: "Clade group (final)",
-  deepest: "Deepest clade (final)",
-  lineage: "Lineage",
+  clade: "Clade (paper)",
+  flat_clade_B: "Flat clade B",
+  flat_clade_A: "Flat clade A",
+  lineage_main: "Lineage",
+  partition: "Clade group (partition)",
+  deepest: "Deepest clade",
+  lineage: "Lineages (all)",
 };
 export const CF_FIELD_NAMES = new Set(Object.values(CF_FIELDS));
-export const CF_COLOR_BY = ["partition", "deepest", "lineage", "none"];
+export const CF_COLOR_BY = ["clade", "flat_clade_B", "flat_clade_A", "lineage_main", "partition", "deepest", "none"];
+export const CF_COLOR_BY_LABEL = {
+  clade: "Clade (terminal paper clade)",
+  flat_clade_B: "Flat clades B (TBE ≥ 0.9)",
+  flat_clade_A: "Flat clades A (collaborator settings)",
+  lineage_main: "Lineage",
+  partition: "Old: clade group (partition)",
+  deepest: "Old: deepest clade",
+  none: "No clade strip",
+};
+export const FLAT_KEYS = ["clade", "lineage_main", "flat_clade_B", "flat_clade_A"];
+export const NA_TREE = "not available (not on the paper tree)";
 export const MIN_STEM_OPTIONS = [5, 10, 25, 50];
 
 // stem length bins (SNVs) and their fill, light to dark (fo final icicle)
@@ -25,6 +45,8 @@ export const STEM_BINS = [
 export const STEM_COLORS = ["#c6dbef", "#9ecae1", "#6baed6", "#3182bd", "#08519c", "#08306b"];
 const GROUP_PALETTE = ["#4E79A7", "#F28E2B", "#59A14F", "#E15759", "#B07AA1", "#76B7B2", "#EDC948", "#9C755F", "#FF9DA7", "#1B9E77", "#7570B3", "#D95F02", "#66A61E", "#E7298A", "#A6761D", "#17BECF"];
 const UNASSIGNED = "#d9d9d9";
+const NOT_ON_TREE = "#f0f0f0";
+const LINEAGE_PALETTE = ["#1b7837", "#762a83", "#b35806", "#2166ac", "#c51b7d", "#35978f", "#8c510a", "#4d4d4d"];
 
 /** True for a usable clades_final.json document. */
 export function isCladesFinal(doc) {
@@ -66,7 +88,12 @@ export function lineageText(value, patient = "") {
   return `${value}`.split("; ").filter(Boolean).map(strip).join(" + ");
 }
 
-/** cells + the three final-clade fields (cells absent from the file are left without them: blank strip, never a made-up label). */
+/** True when the file carries the one-label-per-cell fields (schema 2). */
+export function hasFlatLabels(doc) {
+  return isCladesFinal(doc) && Object.values(doc.cells).some((r) => r && r.clade !== undefined);
+}
+
+/** cells + the final-clade fields (cells absent from the file are left without them: blank strip, never a made-up label). */
 export function withCladeFinalFields(cells, doc) {
   if (!isCladesFinal(doc)) return cells;
   return cells.map((c) => {
@@ -75,11 +102,84 @@ export function withCladeFinalFields(cells, doc) {
     const extra = { [CF_FIELDS.partition]: r.partition || "unassigned", [CF_FIELDS.deepest]: r.deepest || "tumor root (no clade)" };
     const lin = lineageText(r.lineage, doc.patient);
     if (lin) extra[CF_FIELDS.lineage] = lin;
+    if (r.clade !== undefined) extra[CF_FIELDS.clade] = r.clade || "unassigned";
+    ["flat_clade_B", "flat_clade_A"].forEach((k) => {
+      if (r[k] !== undefined) extra[CF_FIELDS[k]] = r[k] || "unassigned";
+    });
+    const main = lineageText(r.lineage_main, doc.patient);
+    if (main) extra[CF_FIELDS.lineage_main] = main;
     return { ...c, ...extra };
   });
 }
 
-/** Colors for a final-clade field: groups get palette colors in tree (row) order so neighbors differ; "_rest" groups a pale grey-blue. */
+/** Effective view settings from the layout: one flat label strip (+ lineage strip) by default; nested clades only when switched on. */
+export function cfSettings(layout = {}, doc = null) {
+  const flat = hasFlatLabels(doc);
+  const nested = Boolean(layout.cfNested);
+  const colorBy = CF_COLOR_BY.includes(layout.cfColorBy) ? layout.cfColorBy : flat ? "clade" : "partition";
+  return {
+    nested,
+    overlay: nested && layout.cfOverlay !== false,
+    icicle: nested && layout.cfIcicle !== false,
+    lineages: nested && layout.cfLineages !== false,
+    level: layout.cfLevel ?? "all",
+    minStem: layout.cfMinStem ?? 5,
+    colorBy,
+    picked: layout.cfPicked || null,
+  };
+}
+
+/** Annotation strips for the final clades: the color-by field, then the lineage strip (unless lineage is the color-by field). */
+export function cfStripFields(doc, colorBy) {
+  if (!isCladesFinal(doc)) return [];
+  const out = colorBy && colorBy !== "none" && CF_FIELDS[colorBy] ? [CF_FIELDS[colorBy]] : [];
+  const anyLineage = Object.values(doc.cells).some((r) => r && r.lineage_main);
+  if (anyLineage && colorBy !== "lineage_main") out.push(CF_FIELDS.lineage_main);
+  return out;
+}
+
+/** Groups of a per-cell label key (clade / lineage_main / flat_clade_B / flat_clade_A / partition / deepest), from flat_groups or counted. */
+export function flatGroups(doc, key) {
+  if (!isCladesFinal(doc)) return [];
+  if (Array.isArray(doc.flat_groups?.[key])) return doc.flat_groups[key];
+  const n = new Map();
+  Object.values(doc.cells).forEach((r) => {
+    const v = r?.[key];
+    if (v) n.set(v, (n.get(v) || 0) + 1);
+  });
+  return [...n.entries()].map(([id, cells]) => ({ id, cells, cells_in_report: cells })).sort((a, b) => b.cells - a.cells || (a.id < b.id ? -1 : 1));
+}
+
+/** Cells (in the given row order) whose label `key` equals `id`. */
+export function groupMembers(doc, key, id, order) {
+  if (!isCladesFinal(doc) || id == null) return [];
+  return order.filter((c) => doc.cells[c]?.[key] === id);
+}
+
+/** Short group label: patient prefix dropped ("P1_K1.2" -> "K1.2", "P1 X lineage" -> "X lineage"). */
+export function shortGroup(id, patient = "") {
+  if (!id || !patient) return id || "";
+  if (id.startsWith(`${patient}_`) || id.startsWith(`${patient} `)) return id.slice(patient.length + 1);
+  return id;
+}
+
+/** Picker option label of a flat group. */
+export function groupOptionLabel(g, patient = "") {
+  const bits = [shortGroup(g.id, patient), `${g.cells} cells`];
+  if (g.tbe != null) bits.push(`TBE ${Number(g.tbe).toFixed(2)}`);
+  if (g.stem_snvs != null) bits.push(`${Math.round(g.stem_snvs)} stem SNVs`);
+  return bits.join(" · ");
+}
+
+/** Strip value of a group id for a label key (the lineage strip drops the patient prefix, as lineageText). */
+export function stripValue(key, id, patient = "") {
+  return key === "lineage_main" || key === "lineage" ? lineageText(id, patient) : id;
+}
+
+/**
+ * Colors for a final-clade field: groups get palette colors in tree (row) order so neighbors differ; "unassigned" grey,
+ * "not available (not on the paper tree)" near-white, "_rest" groups a pale grey-blue. The lineage strip uses its own palette.
+ */
 export function cladeFieldColors(cells, field, order = []) {
   const byId = new Map(cells.map((c) => [c.cell_id, c]));
   const seen = [];
@@ -88,14 +188,30 @@ export function cladeFieldColors(cells, field, order = []) {
   };
   order.forEach((id) => add(byId.get(id)?.[field]));
   cells.forEach((c) => add(c[field]));
+  const palette = field === CF_FIELDS.lineage_main || field === CF_FIELDS.lineage ? LINEAGE_PALETTE : GROUP_PALETTE;
   const out = {};
   let k = 0;
   seen.forEach((v) => {
     if (v === "unassigned" || v === "tumor root (no clade)") out[v] = UNASSIGNED;
+    else if (v === NA_TREE) out[v] = NOT_ON_TREE;
     else if (v.endsWith("_rest")) out[v] = "#b8c4d6";
-    else out[v] = GROUP_PALETTE[k++ % GROUP_PALETTE.length];
+    else out[v] = palette[k++ % palette.length];
   });
   return out;
+}
+
+/** Compact legend of a strip: [{ value, label, color, cells }] in color order, grey groups last. */
+export function stripLegend(colors, cells, field, patient = "") {
+  const n = new Map();
+  cells.forEach((c) => {
+    const v = c[field];
+    if (v != null && v !== "") n.set(`${v}`, (n.get(`${v}`) || 0) + 1);
+  });
+  const muted = (v) => v === "unassigned" || v === NA_TREE || v === "tumor root (no clade)";
+  return Object.keys(colors)
+    .filter((v) => n.has(v))
+    .map((v) => ({ value: v, label: shortGroup(v, patient), color: colors[v], cells: n.get(v) }))
+    .sort((a, b) => Number(muted(a.value)) - Number(muted(b.value)));
 }
 
 /** Level choices: "all", 1..max_level, "terminal". */

@@ -10,7 +10,7 @@ import { ApartmentOutlined, ColumnWidthOutlined, CloseOutlined, ExpandOutlined, 
 import { AiOutlineDownload, AiOutlineZoomIn, AiOutlineZoomOut } from "react-icons/ai";
 import { FOCUS_STORAGE_KEY, focusHeatmapHeight, initialFocus, isFocusToggleKey, searchWithFocus } from "../../helpers/singleCell/focusMode";
 import HeatmapCanvas from "./heatmapCanvas";
-import { CF_FIELDS, CF_FIELD_NAMES, cladeAtNode, cladeFieldColors, cladeOverlay, cladeTooltip, drawnMembers, icicleModel, visibleClades, withCladeFinalFields } from "../../helpers/singleCell/cladesFinal";
+import { CF_FIELDS, CF_FIELD_NAMES, cfSettings, cfStripFields, groupMembers, stripLegend, cladeAtNode, cladeFieldColors, cladeOverlay, cladeTooltip, drawnMembers, icicleModel, visibleClades, withCladeFinalFields } from "../../helpers/singleCell/cladesFinal";
 import CladeIcicleCanvas, { ICICLE_COL, ICICLE_GAP, LINEAGE_COL, icicleWidth } from "./cladeIcicleCanvas";
 import CladeFinalControls from "./cladeFinalControls";
 import StripLabels from "./stripLabels";
@@ -255,15 +255,7 @@ export default function CellHeatmapPanel() {
   const ecdnaForTracks = useEcdnaStatus();
   // the paper's final clades (clades_final.json): per-cell group / deepest clade / lineage strips, tree overlay, icicle
   const cfDoc = sc.cladesFinal?.status === "ok" ? sc.cladesFinal.data : null;
-  const cf = {
-    overlay: layout.cfOverlay !== false,
-    level: layout.cfLevel ?? "all",
-    minStem: layout.cfMinStem ?? 5,
-    colorBy: layout.cfColorBy ?? "partition",
-    icicle: layout.cfIcicle !== false,
-    lineages: layout.cfLineages !== false,
-    picked: layout.cfPicked || null,
-  };
+  const cf = cfSettings(layout, cfDoc); // one label per cell by default; nested clades only when switched on
   const cells = useMemo(
     () => withCladeFinalFields(withCladeEcdnaFields(qcCells, cladesForTracks.status === "ok" ? cladesForTracks.data : null, ecdnaForTracks.status === "ok" ? ecdnaForTracks.data : null), cfDoc),
     [qcCells, cladesForTracks, ecdnaForTracks, cfDoc]
@@ -385,13 +377,14 @@ export default function CellHeatmapPanel() {
     });
   }, [cells]);
   const metadataFields = withQcColumn(layout.annotationFields, annotationOptions);
-  if (!layout.annotationFieldsTouched) defaultCladeEcdnaFields(annotationOptions).forEach((f) => { if (!metadataFields.includes(f)) metadataFields.push(f); });
-  const cfField = cfDoc && cf.colorBy !== "none" ? CF_FIELDS[cf.colorBy] : null;
+  // with final clades the default strips are the clade label + lineage only (the older named-clade / ecDNA strips stay in the field picker)
+  if (!layout.annotationFieldsTouched && !cfDoc) defaultCladeEcdnaFields(annotationOptions).forEach((f) => { if (!metadataFields.includes(f)) metadataFields.push(f); });
+  const cfFields = cfDoc ? cfStripFields(cfDoc, cf.colorBy).filter((f) => annotationOptions.includes(f)) : [];
   Object.values(CF_FIELDS).forEach((f) => {
     const i = metadataFields.indexOf(f);
-    if (i >= 0 && f !== cfField) metadataFields.splice(i, 1);
+    if (i >= 0 && !cfFields.includes(f)) metadataFields.splice(i, 1);
   });
-  if (cfField && annotationOptions.includes(cfField) && !metadataFields.includes(cfField)) metadataFields.unshift(cfField);
+  [...cfFields].reverse().forEach((f) => { if (!metadataFields.includes(f)) metadataFields.unshift(f); });
   const annotationFields = [...metadataFields, ...(showSignature ? [SIGNATURE_FIELD] : [])];
   const signatureColumn = showSignature ? 2 + metadataFields.length : -1;
   const annotationLevels = useMemo(
@@ -1167,7 +1160,12 @@ export default function CellHeatmapPanel() {
     }
     const full = sc.order || order;
     let ids = [];
-    if (`${value}`.startsWith("lineage:")) {
+    if (`${value}`.startsWith("group:")) {
+      // "group:<label key>:<id>": every cell carrying that per-cell label (clade, lineage, flat clade ...)
+      const rest = `${value}`.slice(6);
+      const k = rest.indexOf(":");
+      ids = groupMembers(cfDoc, rest.slice(0, k), rest.slice(k + 1), full);
+    } else if (`${value}`.startsWith("lineage:")) {
       const l = (cfDoc.lineages || [])[Number(`${value}`.slice(8))];
       const set = new Set((l?.members || []).map(String));
       ids = full.filter((id) => set.has(`${id}`));
@@ -1604,6 +1602,7 @@ export default function CellHeatmapPanel() {
             <CladeFinalControls
               doc={cfDoc}
               settings={cf}
+              advancedOpen={Boolean(layout.cfAdvancedOpen)}
               nShown={cfOverlayRects.length}
               onChange={(patch) => dispatch(singleCellActions.updateLayout(patch))}
               onPick={pickClade}
@@ -2440,7 +2439,17 @@ export default function CellHeatmapPanel() {
               expression={showExpression ? expression : null}
               drivers={heatmapType === "drivers" ? { snvView: layout.driverSnvView === "call" ? "call" : "vaf", colors: driverColors(), palette, entries: driverEntries.map((c) => c.entry), vafColumns: driverEntries.some((c) => c.vafs) } : null}
             />
-            {metadataFields.map((f) => (
+            {metadataFields.map((f) => (CF_FIELD_NAMES.has(f) ? (
+              <Space key={f} size={[6, 0]} wrap className="sc-legend" data-testid="cf-strip-legend" style={{ fontSize: 11 }}>
+                <Text strong type="secondary">{f}</Text>
+                {stripLegend(annotationLevels[f] || {}, cells, f, cfDoc?.patient).map((g) => (
+                  <span key={g.value} className="sc-legend-item" title={`${g.value} · ${g.cells} cells`}>
+                    <span className="sc-legend-swatch" style={{ background: g.color, outline: "1px solid #ccc" }} />
+                    <Text type="secondary" style={{ fontSize: 11 }}>{`${g.label} (${g.cells})`}</Text>
+                  </span>
+                ))}
+              </Space>
+            ) : (
               <Space key={f} size={4} wrap className="sc-legend">
                 <Text strong type="secondary">{fieldLabel(f)}</Text>
                 {Object.entries(annotationLevels[f] || {}).map(([level, color]) => (
@@ -2450,7 +2459,7 @@ export default function CellHeatmapPanel() {
                   </span>
                 ))}
               </Space>
-            ))}
+            )))}
             {showSignature && <Space size={6} wrap className="sc-legend" data-testid="cell-signature-legend">
               <Text strong type="secondary">{signatureLabel}</Text>
               {signatureNames.map((name) => <span key={name} className="sc-legend-item"><span className="sc-legend-swatch" style={{ background: signatureColor(name, layout.theme) }} /><Text type="secondary">{name}</Text></span>)}
