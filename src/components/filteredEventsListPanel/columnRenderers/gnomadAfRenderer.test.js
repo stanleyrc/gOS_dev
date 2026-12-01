@@ -1,12 +1,4 @@
 /** @jest-environment node */
-/* eslint-disable import/first */
-
-jest.mock("d3", () => ({
-  format: (format) => (value) => {
-    if (format === ".3g") return Number(value).toPrecision(3);
-    return String(value);
-  },
-}));
 
 import GnomadAfRenderer from "./gnomadAfRenderer";
 
@@ -17,9 +9,9 @@ function renderGnomadAf(props) {
 describe("GnomadAfRenderer", () => {
   test("links a formatted allele frequency to gnomAD in a new tab", () => {
     const renderer = renderGnomadAf({
-      value: 0.00123,
+      value: "0.000000012345",
       record: { Variant_g: "1:3329058-3329058 G>T" },
-      format: ".3g",
+      format: ".2%", // Legacy dataset configuration.
     });
     const link = renderer.props.children;
     const event = { stopPropagation: jest.fn() };
@@ -28,7 +20,7 @@ describe("GnomadAfRenderer", () => {
 
     expect(event.stopPropagation).toHaveBeenCalledTimes(1);
     expect(link.type).toBe("a");
-    expect(link.props.children).toBe("0.00123");
+    expect(link.props.children).toBe("1.23e-6%");
     expect(link.props.href).toBe(
       "https://gnomad.broadinstitute.org/variant/1-3329058-G-T?dataset=gnomad_r2_1",
     );
@@ -48,12 +40,16 @@ describe("GnomadAfRenderer", () => {
     });
 
     expect(renderer.type).toBe("span");
-    expect(renderer.props.children).toBe("0.250");
+    expect(renderer.props.children).toBe("2.50e+1%");
   });
 
-  test("keeps the missing-value placeholder", () => {
+  test("distinguishes a zero frequency from missing data", () => {
+    expect(renderGnomadAf({ value: 0 }).props.children).toBe("0.00e+0%");
+  });
+
+  test.each([null, undefined, "", "NA", Infinity])("keeps the missing-value placeholder for %p", (value) => {
     const renderer = renderGnomadAf({
-      value: null,
+      value,
       record: { Variant_g: "1:3329058-3329058 G>T" },
     });
 
