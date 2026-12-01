@@ -77,7 +77,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { buildColumnsFromSettings } from "./columnBuilders";
 import { FilteredEventsListPanel } from "./index";
-import ResizableTitle, { ColumnSortControl } from "./resizableTitle";
+import ResizableTitle, { ColumnSortControl, MIN_COLUMN_WIDTH } from "./resizableTitle";
 import ColumnPinControl from "./columnPinControl";
 import ColumnTitle from "./columnTitle";
 import { getCurrentUserId, userAuthRepository } from "../../helpers/userAuth";
@@ -542,7 +542,7 @@ describe("FilteredEventsListPanel header interactions", () => {
     expect(gene.sortIcon({ sortOrder: "ascend" }).props.title).toBe(longTitle);
     expect(header(panel, "gene").onColumnDragStart).toEqual(expect.any(Function));
     header(panel, "gene").onResizeStop(null, { size: { width: 100 } });
-    expect(table(panel).props.columns.find((column) => column.key === "gene").width).toBe(100);
+    expect(table(panel).props.columns.find((column) => column.key === "gene").width).toBe(MIN_COLUMN_WIDTH);
     expect(findElementByType(columns.find((column) => column.key === "select").title, ColumnTitle)).toBeNull();
   });
 
@@ -857,7 +857,7 @@ describe("FilteredEventsListPanel resize commits", () => {
     expect(panel.setState).not.toHaveBeenCalled();
 
     panel.handleColumnResizeStop("gene")(null, { size: { width: -20 } });
-    expect(panel.state.columnWidths.gene).toBe(100);
+    expect(panel.state.columnWidths.gene).toBe(MIN_COLUMN_WIDTH);
   });
 
   it("discards staged widths on unmount and accepts a fresh commit after remount", () => {

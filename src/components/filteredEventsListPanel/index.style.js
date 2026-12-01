@@ -181,7 +181,8 @@ const Wrapper = styled.div`
 
   .filtered-events-column-title-text {
     display: block;
-    min-width: 0;
+    /* Keep a wide glyph plus the ellipsis visible as a hover target. */
+    min-width: 2em;
     max-width: 160px;
     overflow: hidden;
     text-overflow: ellipsis;

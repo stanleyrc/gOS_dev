@@ -40,7 +40,7 @@ describe("short filtered-events column titles", () => {
   test("bounds only the text to one ellipsized line and reserves independent controls", () => {
     const styles = Wrapper.componentStyle.rules.join("");
     const textRules = styles.match(/\.filtered-events-column-title-text\s*\{([^}]+)\}/)[1];
-    for (const rule of ["display: block", "min-width: 0", "max-width: 160px", "overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"]) {
+    for (const rule of ["display: block", "min-width: 2em", "max-width: 160px", "overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"]) {
       expect(textRules).toContain(rule);
     }
     expect(styles).toMatch(/\.ant-table-column-sorters\s*\{[^}]*min-width: 0/);

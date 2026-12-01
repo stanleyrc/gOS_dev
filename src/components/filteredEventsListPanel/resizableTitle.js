@@ -2,7 +2,8 @@ import React, { Component } from "react";
 import { Resizable } from "react-resizable";
 import { CaretDownOutlined, CaretUpOutlined } from "@ant-design/icons";
 
-export const MIN_COLUMN_WIDTH = 100;
+// Leave space for the 2em label beside the pin, sorter, filter and cell padding.
+export const MIN_COLUMN_WIDTH = 136;
 
 export function clampColumnWidth(width) {
   return Math.max(MIN_COLUMN_WIDTH, Math.round(width));
