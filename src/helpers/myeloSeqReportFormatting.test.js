@@ -127,10 +127,10 @@ describe("formatMyeloSeqDepth", () => {
 
 describe("formatMyeloSeqVaf", () => {
   it.each([
-    [0.4894, "48.94"], [0.046, "4.60"], [0.477, "47.70"],
-    [49.95, "49.95"], ["0.081", "8.10"], [0, "0.00"], [1, "100.00"],
+    [0.4894, "48.9"], [0.046, "4.6"], [0.0268, "2.7"], [0.0045, "0.5"],
+    [49.95, "50.0"], ["0.081", "8.1"], [0, "0.0"], [1, "100.0"],
     [undefined, ""], [null, ""], ["", ""], ["  ", ""], ["invalid", ""], [Infinity, ""],
-  ])("formats %s with two decimal places", (value, expected) => {
+  ])("formats %s with one decimal place", (value, expected) => {
     expect(formatMyeloSeqVaf(value)).toBe(expected);
   });
 });

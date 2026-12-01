@@ -111,12 +111,18 @@ export function formatMyeloSeqDepth(value) {
   }).format(number);
 }
 
+const vafPrecision = { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 1 };
+const vafFractionFormat = new Intl.NumberFormat("en-US", { ...vafPrecision, style: "percent" });
+const vafPercentFormat = new Intl.NumberFormat("en-US", vafPrecision);
+
 export function formatMyeloSeqVaf(value) {
   if (value == null || String(value).trim() === "") return "";
   const number = Number(value);
   if (!Number.isFinite(number)) return "";
-  const percent = Math.abs(number) <= 1 ? number * 100 : number;
-  return percent.toFixed(2);
+  // The column header supplies the unit. Let Intl scale fractions before rounding.
+  return Math.abs(number) <= 1
+    ? vafFractionFormat.format(number).replace(/%$/, "")
+    : vafPercentFormat.format(number);
 }
 
 const AMINO_ACIDS = {

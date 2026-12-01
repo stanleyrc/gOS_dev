@@ -3,8 +3,8 @@ import VafRenderer from "./vafRenderer";
 
 describe("VafRenderer", () => {
   test.each([
-    [0.371, "37.10"], ["0.371", "37.10"], [0, "0.00"],
-    [1, "100.00"], [0.00001, "0.00"], [0.123456, "12.35"], [37.1, "37.10"],
+    [0.371, "37.1"], ["0.371", "37.1"], [0, "0.0"],
+    [1, "100.0"], [0.00001, "0.0"], [0.123456, "12.3"], [37.1, "37.1"],
   ])("formats %p as %s", (value, expected) => {
     const record = Object.freeze({ vaf: value });
     expect(new VafRenderer({ value, record }).render()).toBe(expected);
