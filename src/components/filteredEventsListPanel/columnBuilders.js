@@ -8,6 +8,8 @@ import {
 } from "../../helpers/numericRangeFilter";
 
 const DEFAULT_COLUMN_WIDTH = 120;
+// Match the short title line in index.style.js; explicit/user widths still win.
+const MAX_HEADER_TEXT_WIDTH = 160;
 const HEADER_NARROW_GLYPH_WIDTH = 6;
 const HEADER_ORDINARY_GLYPH_WIDTH = 9;
 const HEADER_WIDE_GLYPH_WIDTH = 13;
@@ -84,7 +86,7 @@ function getEffectiveColumnWidth(width, title, filterEnabled, sorterEnabled) {
     (filterEnabled ? ANT_HEADER_CONTROL_WIDTH : 0) +
     (sorterEnabled ? ANT_HEADER_CONTROL_WIDTH : 0);
   const minimumWidth =
-    estimateHeaderTextWidth(title) +
+    Math.min(estimateHeaderTextWidth(title), MAX_HEADER_TEXT_WIDTH) +
     HEADER_TEXT_SAFETY_ALLOWANCE +
     ANT_HEADER_HORIZONTAL_PADDING +
     controlsWidth;

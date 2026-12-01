@@ -50,6 +50,25 @@ describe("buildColumnConfig", () => {
     expect(jsxTitleWidth).toBe(plainTitleWidth);
   });
 
+  test.each([
+    "A very long annotation column title ".repeat(10),
+    "長い注釈列名".repeat(30),
+    "🧬".repeat(100),
+    "A title with\nline breaks\nand spaces".repeat(10),
+  ])("caps automatic title sizing while preserving explicit widths: %s", (title) => {
+    expect(getWidthForTitle(title)).toBe(204);
+    expect(getWidthForTitle(title, 500)).toBe(500);
+    expect(getWidthForTitle(title, "500px")).toBe(500);
+    const column = buildColumnConfig(
+      { id: "value", title, dataIndex: "value", width: 80 },
+      [{ value: "A" }, { value: "B" }],
+    );
+    expect(column.width).toBe(236);
+    expect(column.title).toBe(title);
+    expect(column.onFilter("A", { value: "A" })).toBe(true);
+    expect(column.sorter.compare({ value: "A" }, { value: "B" })).toBe(-1);
+  });
+
   test("uses a conservative baseline for unmeasurable titles", () => {
     expect(
       getWidthForTitle(
@@ -92,7 +111,7 @@ describe("buildColumnConfig", () => {
     expect(column.width).toBe(120);
   });
 
-  test("fits the translated title instead of its translation key", () => {
+  test("caps the translated title's automatic width without shortening its content", () => {
     const t = jest.fn(() => "Translated AlphaMissense Label");
     const column = buildColumnConfig(
       {
@@ -110,7 +129,7 @@ describe("buildColumnConfig", () => {
       "components.filtered-events-panel.alphaMissense"
     );
     expect(column.title).toBe("Translated AlphaMissense Label");
-    expect(column.width).toBe(306);
+    expect(column.width).toBe(204);
   });
 
   test("labels the existing location column Location (IGV) without changing its data or renderer", () => {

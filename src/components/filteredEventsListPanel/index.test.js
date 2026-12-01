@@ -79,6 +79,7 @@ import { buildColumnsFromSettings } from "./columnBuilders";
 import { FilteredEventsListPanel } from "./index";
 import ResizableTitle, { ColumnSortControl } from "./resizableTitle";
 import ColumnPinControl from "./columnPinControl";
+import ColumnTitle from "./columnTitle";
 import { getCurrentUserId, userAuthRepository } from "../../helpers/userAuth";
 import { COLUMN_LAYOUT_STORAGE_KEY, readColumnLayout, saveColumnLayout } from "../../helpers/filteredEventsColumnLayout";
 import { getVariantReviewStorageKey, readVariantReviewStatus, saveVariantReviewStatus } from "../../helpers/variantReviewStatus";
@@ -515,6 +516,48 @@ describe("FilteredEventsListPanel header interactions", () => {
     const column = table(panel).props.columns.find((item) => item.key === key);
     return column.onHeaderCell?.(column) || {};
   };
+
+  it("gives data/caller/fixed titles a short hover label without enclosing pin or selection controls", () => {
+    const panel = makePanel();
+    const longTitle = "A long translated annotation title that stays available on hover";
+    const onFilter = jest.fn();
+    const filters = [{ text: "A", value: "A" }];
+    buildColumnsFromSettings.mockReturnValue([
+      { key: "gene", title: longTitle, width: 236, sorter: true, filters, onFilter },
+      { key: "pinned", title: "Pinned", width: 120, fixed: "left" },
+      { key: "location", title: "Location", width: 200 },
+    ]);
+    const columns = table(panel).props.columns;
+    for (const key of ["gene", "pinned", "location", "caller"]) {
+      const column = columns.find((item) => item.key === key);
+      const title = findElementByType(column.title, ColumnTitle);
+      expect(title.props.title).toBe({ gene: longTitle, pinned: "Pinned", location: "Location", caller: "Caller" }[key]);
+      expect(findElementByType(title, ColumnPinControl)).toBeNull();
+      expect(header(panel, key).headerLabel).toBe(title.props.title);
+    }
+    const gene = columns.find((column) => column.key === "gene");
+    expect(findElementByType(gene.title, ColumnPinControl)).not.toBeNull();
+    expect(gene.filters).toBe(filters);
+    expect(gene.onFilter).toBe(onFilter);
+    expect(gene.sortIcon({ sortOrder: "ascend" }).props.title).toBe(longTitle);
+    expect(header(panel, "gene").onColumnDragStart).toEqual(expect.any(Function));
+    header(panel, "gene").onResizeStop(null, { size: { width: 100 } });
+    expect(table(panel).props.columns.find((column) => column.key === "gene").width).toBe(100);
+    expect(findElementByType(columns.find((column) => column.key === "select").title, ColumnTitle)).toBeNull();
+  });
+
+  it("preserves caller title render callbacks and their AntD arguments", () => {
+    const panel = makePanel();
+    const title = <span>A caller-provided <strong>title</strong></span>;
+    const renderTitle = jest.fn(() => title);
+    panel.props.additionalColumns[0].title = renderTitle;
+    const column = table(panel).props.columns.find((item) => item.key === "caller");
+    const titleProps = { sortOrder: "ascend" };
+    const rendered = column.title(titleProps);
+    expect(renderTitle).toHaveBeenCalledWith(titleProps);
+    expect(rendered.type).toBe(ColumnTitle);
+    expect(rendered.props.title).toBe(title);
+  });
 
   it("moves real data headers while report, caller, and pinned columns stay put", () => {
     const panel = makePanel();

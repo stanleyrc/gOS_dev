@@ -160,6 +160,11 @@ const Wrapper = styled.div`
 
   .ant-table-column-sorters {
     cursor: inherit;
+    min-width: 0;
+  }
+
+  .ant-table-filter-trigger {
+    flex: none;
   }
 
   /* AntD's full-header hit area otherwise covers the chevron button. */
@@ -175,9 +180,12 @@ const Wrapper = styled.div`
   }
 
   .filtered-events-column-title-text {
+    display: block;
     min-width: 0;
+    max-width: 160px;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .filtered-events-pin-control {
