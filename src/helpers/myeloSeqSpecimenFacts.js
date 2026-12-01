@@ -16,7 +16,7 @@ export function getMyeloSeqSpecimenFacts(report) {
   ) ?? "NA";
 
   return [
-    ["Tumor sample", firstValue(metadata.pair, patient.caseId)],
+    ["Sample", firstValue(metadata.pair, patient.caseId)],
     ["Specimen Type", specimenType],
     ["Clinical History", "NA"],
   ]

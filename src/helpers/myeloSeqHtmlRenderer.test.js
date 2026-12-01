@@ -8,6 +8,7 @@ jest.mock("./browseScope", () => ({
     ),
 }));
 
+import { JSDOM } from "jsdom";
 import { MyeloSeqHtmlRenderer } from "./myeloSeqHtmlRenderer";
 
 const report = {
@@ -83,7 +84,7 @@ describe("MyeloSeqHtmlRenderer", () => {
       ],
     };
     const { html, filename } = await new MyeloSeqHtmlRenderer().render(input);
-    expect(html).toContain("<strong>Tumor sample:</strong> TM26-240-0650</p>");
+    expect(html).toContain("<strong>Sample:</strong> TM26-240-0650</p>");
     expect(filename).toContain(id);
     expect(html).toContain("Clinical Report — " + id);
     expect(html).toContain('<span class="report-comment-value">[Curated: PMKB heme_pmkbdb_July28_2026.csv] Oncogenic &lt;variant&gt;. [PMID: 123]</span>');
@@ -98,7 +99,8 @@ describe("MyeloSeqHtmlRenderer", () => {
     expect(result.mimeType).toBe("text/html");
     expect(result.filename).toContain("CASE-001");
     expect(result.html).toContain("SPECIMEN");
-    expect(result.html).toContain("<strong>Tumor sample:</strong> CASE-001");
+    expect(result.html).toContain("<strong>Sample:</strong> CASE-001");
+    expect(result.html).not.toContain("Tumor sample:");
     expect(result.html).toContain(
       "<strong>Specimen Type:</strong> Bone marrow",
     );
@@ -318,7 +320,7 @@ describe("MyeloSeqHtmlRenderer", () => {
     expect(result.html).not.toContain("N/A");
   });
 
-  it("renders Tier 3 findings explicitly included in the report", async () => {
+  it.each([3, "3"])("keeps selected Tier %p findings without Comments", async (tier) => {
     const result = await new MyeloSeqHtmlRenderer().render({
       patient: { caseId: "CASE-TIER-3" },
       alterations: [
@@ -326,7 +328,7 @@ describe("MyeloSeqHtmlRenderer", () => {
           uid: "finding-tier-3",
           gene: "TET2",
           variant: "p.Gln548Ter",
-          tier: "3",
+          tier,
           type: "SNV",
           variant_summary: "Selected Tier 3 interpretation",
         },
@@ -336,9 +338,46 @@ describe("MyeloSeqHtmlRenderer", () => {
     expect(result.html).toContain("DNA Sequencing results");
     expect(result.html).toContain("<h3>Tier 3:</h3>");
     expect(result.html).toContain("<strong>Variant:</strong> TET2, p.Q548*");
-    expect(result.html).toContain(
-      '<strong>Comments:</strong> <span class="report-comment-value">Selected Tier 3 interpretation</span>',
-    );
+    expect(result.html).toContain('<td class="gene-cell gene-symbol-cell">TET2</td><td>p.Q548*</td><td>3</td>');
+    expect(result.html).not.toContain("<strong>Comments:</strong>");
+    expect(result.html).not.toContain("Selected Tier 3 interpretation");
+    expect(result.html).toContain("Tier 3 - variants with likely benign or unknown clinical significance.");
+  });
+
+  it("omits Tier 3 fusion comments without changing Tier 1/2 summaries or the source", async () => {
+    const fusion = { ...report.alterations[1], tier: 3, variant_summary: "Hidden Tier 3 fusion summary" };
+    const tier2 = { ...report.alterations[0], tier: 2, variant_summary: "Visible Tier 2 summary" };
+    const input = { alterations: [report.alterations[0], tier2, fusion] };
+    const original = JSON.stringify(input);
+    const { html } = await new MyeloSeqHtmlRenderer().render(input);
+    expect(html).toContain("JAK2 variant summary");
+    expect(html).toContain("Visible Tier 2 summary");
+    expect(html.match(/<strong>Comments:<\/strong>/g)).toHaveLength(2);
+    expect(html).not.toContain("Hidden Tier 3 fusion summary");
+    expect(html).toContain("<strong>Gene Fusion:</strong> BCR(14)::ABL1(2)");
+    expect(html).toContain("<strong>Breakpoint:</strong> chr22:23632600-chr9:133729451");
+    expect(JSON.stringify(input)).toBe(original);
+  });
+
+  it("keeps DNA gene symbols on one line without disabling variant or fusion wrapping", async () => {
+    const { html } = await new MyeloSeqHtmlRenderer().render({
+      alterations: [{ ...report.alterations[0], gene: "DNMT3A" }, report.alterations[1]],
+    });
+    const dom = new JSDOM(html);
+    try {
+      const { document } = dom.window;
+      const gene = document.querySelector(".gene-symbol-cell");
+      const style = dom.window.getComputedStyle(gene);
+      expect(gene.textContent).toBe("DNMT3A");
+      expect(style.whiteSpace).toBe("nowrap");
+      expect(style.overflowWrap).toBe("normal");
+      expect(style.wordWrap).toBe("normal");
+      expect(dom.window.getComputedStyle(gene.nextElementSibling).overflowWrap).toBe("anywhere");
+      expect(dom.window.getComputedStyle(document.querySelector(".fusion-result-table .gene-cell")).whiteSpace).not.toBe("nowrap");
+      expect(gene.closest("table").querySelector("col").style.width).toBe("11%");
+    } finally {
+      dom.window.close();
+    }
   });
 
   it("renders an empty summary without report editing metadata", async () => {
@@ -458,7 +497,7 @@ describe("MyeloSeqHtmlRenderer", () => {
     expect(html).toMatch(/\.result-table table\s*\{\s*width: 100%;\s*table-layout: fixed;/);
     expect(html).toContain("overflow-wrap: anywhere;");
     expect(html).toContain("word-wrap: break-word;");
-    expect(html).toContain('<col style="width: 34%">');
+    expect(html).toContain('<col style="width: 32%">');
     expect(html).not.toContain("width: 86%");
     const minimal = await new MyeloSeqHtmlRenderer().render({ alterations: [{ gene: "CALR", variant: coding, type: "INDEL" }] });
     const widths = [...minimal.html.matchAll(/<col style="width: ([\d.]+)%">/g)].map((match) => Number(match[1]));

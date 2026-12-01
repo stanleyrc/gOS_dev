@@ -166,6 +166,7 @@ function buildResultTable(title, columnDefinitions, findings, options = {}) {
       availableColumns.map((column) => ({
         value: stringValue(column.value(finding)),
         italics: Boolean(column.italics),
+        wordWrap: column.wordWrap ?? true,
       })),
     ),
     ...tableOptions,
@@ -182,8 +183,8 @@ function buildResultTables(report) {
   const sequenceFindings = alterations.filter((finding) => !isFusion(finding));
   const fusionFindings = alterations.filter(isFusion);
   const baseColumns = [
-    { label: "Gene", required: true, value: (finding) => finding.gene, italics: true, width: 9 },
-    { label: "Variant", required: true, value: formatMyeloSeqFindingVariant, width: 34 },
+    { label: "Gene", required: true, value: (finding) => finding.gene, italics: true, wordWrap: false, width: 11 },
+    { label: "Variant", required: true, value: formatMyeloSeqFindingVariant, width: 32 },
     { label: "Tier", required: true, value: (finding) => finding.tier, width: 6 },
     { label: "Variant Type", required: true, value: formatMyeloSeqVariantType, width: 15 },
   ];
@@ -251,10 +252,12 @@ function buildFindingModel(finding) {
   if (fusion && hasValue(finding.locus)) {
     lines.push({ label: "Breakpoint", value: formatMyeloSeqFusionLocus(finding.locus) });
   }
-  lines.push({
-    label: "Comments",
-    value: finding.variant_summary ?? "",
-  });
+  if (String(finding.tier) !== "3") {
+    lines.push({
+      label: "Comments",
+      value: finding.variant_summary ?? "",
+    });
+  }
   return { lines };
 }
 
@@ -383,7 +386,8 @@ function createTableCell(value, options = {}) {
     children: [
       new Paragraph({
         alignment: options.alignment || AlignmentType.LEFT,
-        wordWrap: true,
+        // docx's wordWrap enables character-level breaks; keep DNA symbols intact.
+        wordWrap: options.wordWrap ?? true,
         spacing: { before: 0, after: 0, line: 240 },
         children: [
           new TextRun({
@@ -420,6 +424,7 @@ function createBorderedTable(rows, width, options = {}) {
                 : AlignmentType.LEFT,
               bold: options.header && rowIndex === 0,
               italics: Boolean(cell.italics),
+              wordWrap: cell.wordWrap,
             }),
           ),
         }),

@@ -17,6 +17,24 @@ describe("HtmlRenderer table of contents", () => {
     warnSpy.mockRestore();
   });
 
+  it("keeps classic labels and summaries separate from MyeloSeq presentation", async () => {
+    const { html } = await new HtmlRenderer().render({
+      patient: { caseId: "CASE-CLASSIC" },
+      alterations: [
+        { gene: "DNMT3A", variant: "p.Y735C", tier: "2", variant_summary: "Classic Tier 2 summary" },
+        { gene: "TET2", variant: "p.Q548*", tier: "3", variant_summary: "Classic Tier 3 summary" },
+      ],
+    });
+    expect(html).toContain("Case ID");
+    expect(html).toContain("CASE-CLASSIC");
+    expect(html).toContain("DNMT3A");
+    expect(html).toContain("Variant Summary");
+    expect(html).toContain("Classic Tier 2 summary");
+    expect(html).not.toContain("Classic Tier 3 summary");
+    expect(html).not.toContain("gene-symbol-cell");
+    expect(html).not.toContain("<strong>Sample:</strong>");
+  });
+
   it("contains fragment navigation inside the generated report document", async () => {
     const result = await new HtmlRenderer().render({
       patient: { caseId: "CASE-001" },

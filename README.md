@@ -139,9 +139,10 @@ For MyeloSeq cases, the selected current-author snapshot takes precedence over `
 
 ### MyeloSeq report display
 
-- **Tumor sample** shows `metadata.pair` exactly as supplied by the backend, falling back to the source case ID only if pair is absent. Report titles and filenames still use the source case ID.
+- **Sample** shows `metadata.pair` exactly as supplied by the backend, falling back to the source case ID only if pair is absent. Report titles and filenames still use the source case ID.
+- DNA result-table gene symbols (such as **DNMT3A**) stay on one line; long variants and fusion descriptions can still wrap.
 - A fusion event may provide a nonblank `locus`, for example `"22:23632600,9:133729451"`. The report displays it as `chr22:23632600-chr9:133729451` in both Locus and Breakpoint. If `locus` is missing or blank, the existing `fusion_gene_coords`, `location`, or `Genome_Location` is used, in that order. Gene ranges are never converted into guessed breakpoints.
-- Event **Comments** show `variant_summary` as supplied by the backend, without removing any source tags in the frontend. HTML output still escapes markup; source records are not modified.
+- Tier 1/2 event **Comments** show `variant_summary` as supplied by the backend, without removing any source tags in the frontend. Tier 3 findings remain in the report but have no Comments. HTML output still escapes markup; source records are not modified.
 
 These display rules apply to both the MyeloSeq HTML preview and Word export; classic report display is unchanged.
 
