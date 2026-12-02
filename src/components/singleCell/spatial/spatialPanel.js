@@ -44,7 +44,7 @@ const isMulti = (event) => event.metaKey || event.ctrlKey;
 const TEXT = {
   title: "Tissue map (Slide-tags)",
   summary: "{{placed}} positions · {{dna}} cells in the tree",
-  "color-by": "Colour by",
+  "color-by": "Color by",
   "group-by": "Test groups",
   neighbours: "{{k}} neighbours",
   clone: "Clone",
