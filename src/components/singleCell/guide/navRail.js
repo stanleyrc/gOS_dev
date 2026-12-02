@@ -39,6 +39,7 @@ export default function NavRail() {
   const tab = useSelector((s) => s.Settings.tab);
   const availability = useSelector(getDetailTabAvailability);
   const datafiles = useSelector((s) => s.CaseReports.datafiles);
+  const hidePaper = useSelector((s) => Boolean(s.Settings.dataset?.scDefaults?.noPaperFigures)); // talk demo: no interactive figures
   const hasCohort = useMemo(() => (datafiles || []).some(isPatientRecord), [datafiles]);
   const ctx = railContext({ report, singleCellTabAvailable: availability[7] === true, hasCohort });
   const width = useWidth();
@@ -89,7 +90,7 @@ export default function NavRail() {
     icon: g.icon,
     items: g.tabs.map((x) => ({ id: `tab${x.tab}`, label: t(`containers.detail-view.tabs.tab${x.tab}`), desc: x.desc, disabled: availability[x.tab] === false, current: `${tab}` === `${x.tab}` || (x.tab === 12 && `${tab}` === "16") || (x.tab === 7 && `${tab}` === "17"), go: () => goTab(x.tab) })),
   }));
-  const cohortGs = cohortGroups.map((g) => ({
+  const cohortGs = cohortGroups.filter((g) => !(hidePaper && g.key === "paper")).map((g) => ({
     key: g.key,
     label: g.label,
     icon: GROUP_ICON[g.key],
@@ -98,7 +99,7 @@ export default function NavRail() {
   const groups = ctx === "patient" ? patientGroups : cohortGs;
   const currentGroup = ctx === "patient" ? patientGroupOfTab(tab) : cohortGroupOfView(COHORT_VIEWS, view || "overview");
   const extras = [
-    ctx === "patient" && { id: "to-paper", label: "Paper figures", icon: "FileImageOutlined", desc: "The manuscript figures, one tab each.", go: () => goCohort("paperfig1") },
+    ctx === "patient" && !hidePaper && { id: "to-paper", label: "Paper figures", icon: "FileImageOutlined", desc: "The manuscript figures, one tab each.", go: () => goCohort("paperfig1") },
     ctx === "patient" && { id: "to-cohort", label: "Cohort", icon: "TeamOutlined", desc: "Back to the cohort pages.", go: () => goCohort(view || "overview") },
     { id: "home", label: homeTabLabel(datafiles), icon: "HomeOutlined", desc: "All patients / samples of this dataset.", go: goHome },
     { id: "welcome", label: "Welcome", icon: "SmileOutlined", desc: "How to use gOS and where to find things.", go: () => goCohort("welcome") },

@@ -159,6 +159,9 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const datasetRecords = useSelector((state) => state.Datasets.records);
+  // a dataset may hide the interactive paper figures (datasets.json scDefaults.noPaperFigures; the talk demo)
+  const hidePaper = useSelector((state) => Boolean(state.Settings.dataset?.scDefaults?.noPaperFigures));
+  const cohortGroups = useMemo(() => COHORT_VIEW_GROUPS.filter((g) => !(hidePaper && g === "paper")), [hidePaper]);
   const datasets = useMemo(() => datasetRecords || [], [datasetRecords]);
   const { chromoBins, genomeLength } = useSelector((state) => state.Settings);
   const palette = useSelector((state) => state.SingleCell.palette);
@@ -197,6 +200,9 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
   });
   useEffect(() => announceCohortView(view), [view]);
   useEffect(() => subscribeHelpTarget((target) => target?.scope === "cohort" && target.view && setView(resolveCohortView(target.view))), []);
+  useEffect(() => {
+    if (hidePaper && cohortView(view)?.group === "paper") setView(resolveCohortView("overview"));
+  }, [hidePaper, view]);
   const [rnaGene, setRnaGene] = useState(null); // { gene, nonce }: opens this gene in the RNA view's expression plot
   const [deFocus, setDeFocus] = useState(null); // { id, nonce }: preselects a test in the Covariate DE view
   const openCovariateDe = (id) => {
@@ -504,8 +510,8 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
 
   const openCell = (cell) => cell?._patient && dispatch(datasetsActions.openCaseReport(cell._patient.record.datasetId, cell.cell_id));
   // two-level navigation: a row of groups, then the views of the active group (every ?scview= key still resolves)
-  const activeGroup = cohortView(view)?.group || COHORT_VIEW_GROUPS[0];
-  const groupTabs = COHORT_VIEW_GROUPS.map((g) => ({ key: g, label: <span style={{ fontWeight: 600 }}>{t(`components.single-cell.cohort.group-${g}`)}</span> }));
+  const activeGroup = cohortView(view)?.group || cohortGroups[0];
+  const groupTabs = cohortGroups.map((g) => ({ key: g, label: <span style={{ fontWeight: 600 }}>{t(`components.single-cell.cohort.group-${g}`)}</span> }));
   // paper tabs follow the manifest (main figures, then supplements), other groups the static view list
   const analysisTabs =
     activeGroup === "paper"
