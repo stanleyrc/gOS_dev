@@ -57,8 +57,10 @@ export default function PatientCaseCard({ record, dataset, onClick, extraTitle =
   const clones = useMemo(() => parseClones(record.summary), [record.summary]);
   const tumour = tumourClones(clones);
   const tree = treeSource(record);
-  const v = useMemo(() => cardVignette(vig.data, pair), [vig.data, pair]);
-  const tmb = useMemo(() => cardTmb(tmbDoc.data, pair), [tmbDoc.data, pair]);
+  // cohort exports are keyed by the patient (BWH69), report ids carry a version (BWH69_v7d5_c11): try both
+  const patientName = record.patient || cardName({ ...record, entry_type: "patient" });
+  const v = useMemo(() => cardVignette(vig.data, pair) || cardVignette(vig.data, patientName), [vig.data, pair, patientName]);
+  const tmb = useMemo(() => cardTmb(tmbDoc.data, pair) || cardTmb(tmbDoc.data, patientName), [tmbDoc.data, pair, patientName]);
   const drivers = useMemo(() => keyDrivers(events, 3), [events]);
   const tsg = useTsgBadges(dataset, pair, events);
   const normalFromClones = clones.filter((c) => /^normal$/i.test(c.name)).reduce((s, c) => s + c.n, 0);
