@@ -7,6 +7,7 @@ describe("fitHeatmapHeight", () => {
   });
   it("uses at most 4 px rows for small tumors", () => {
     expect(fitHeatmapHeight(110, "auto", 1080)).toBe(440);
+    expect(fitHeatmapHeight(500, "auto", 600)).toBe(240);
     expect(fitHeatmapHeight(20, "auto", 1080)).toBe(160);
   });
   it("keeps fixed row heights", () => {

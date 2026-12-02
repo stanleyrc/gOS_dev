@@ -1,7 +1,7 @@
 // Single-Cell heat map height (brief ho). "auto" (Fit): rows of at most 4 px (at least 1 px), capped so the tree, heat
 // map and strips fit one screen: the viewport minus FIT_RESERVE px for the card toolbar, column labels and axis.
 // A number = that many px per row. d3-free.
-export const FIT_RESERVE = 300;
+export const FIT_RESERVE = 470; // sticky genome header (~140) + card toolbars and strip labels (~260) + axis (~70)
 
 export function fitHeatmapHeight(nRows, rowHeight = "auto", viewportH = 900) {
   const n = Math.max(1, Number(nRows) || 1);
