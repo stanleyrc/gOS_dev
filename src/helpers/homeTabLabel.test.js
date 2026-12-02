@@ -6,6 +6,7 @@ describe("homeTabLabel", () => {
     expect(homeTabLabel([{ pair: "S1" }, { pair: "P1", entry_type: "patient" }])).toBe("Samples");
     expect(homeTabLabel([{ pair: "S1" }])).toBe("Samples");
     expect(homeTabLabel([])).toBe("Samples");
+    expect(homeTabLabel([{ pair: "GBM39", entry_type: "patient", data_type: ["droplet_hic"] }])).toBe("Samples");
   });
   it("drops version suffixes from card names", () => {
     expect(cardName({ pair: "BWH69_v7d5_c11", entry_type: "patient" })).toBe("BWH69");
@@ -14,5 +15,7 @@ describe("homeTabLabel", () => {
     expect(cardName({ pair: "BWH69_v7d5_c11" })).toBe("BWH69_v7d5_c11");
     expect(cardName({ pair: "COLO320_HSR", display_name: "COLO320 HSR" })).toBe("COLO320 HSR");
     expect(cardName({ pair: "GBM39" })).toBe("GBM39");
+    expect(cardName({ pair: "GBM39_ER", entry_type: "patient", sample: "GBM39-ER" })).toBe("GBM39-ER");
+    expect(cardName({ pair: "BWH69_v7d5_c11", entry_type: "patient", patient: "BWH69" })).toBe("BWH69");
   });
 });

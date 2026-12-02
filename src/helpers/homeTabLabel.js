@@ -4,7 +4,8 @@
 export function homeTabLabel(datafiles) {
   const reports = (Array.isArray(datafiles) ? datafiles : []).filter((r) => r && `${r.entry_type || ""}`.toLowerCase() !== "cell");
   if (!reports.length) return "Samples";
-  return reports.every((r) => `${r.entry_type || ""}`.toLowerCase() === "patient") ? "Patients" : "Samples";
+  const sampleLike = (r) => [].concat(r.data_type || []).some((t) => /hic|cell_line|bulk/i.test(`${t}`));
+  return reports.every((r) => `${r.entry_type || ""}`.toLowerCase() === "patient" && !sampleLike(r)) ? "Patients" : "Samples";
 }
 
 // The card title (brief ho): a record's display_name when set; for patient records the patient name without the build /
@@ -12,7 +13,7 @@ export function homeTabLabel(datafiles) {
 export function cardName(record) {
   if (!record) return "";
   const id = `${record.pair ?? record.caseReportId ?? ""}`;
-  const shown = record.display_name || record.card_name;
+  const shown = record.display_name || record.card_name || record.patient || record.sample;
   if (shown) return `${shown}`;
   if (`${record.entry_type || ""}`.toLowerCase() !== "patient") return id;
   const m = /^([A-Za-z]+[0-9]+)(?:_|$)/.exec(id);

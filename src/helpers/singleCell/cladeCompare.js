@@ -76,7 +76,7 @@ export function resolveSpec(spec, ctx) {
     if (inner.error) return inner;
     const inA = new Set(inner.ids.map(String));
     const ids = tumorIds.filter((id) => !inA.has(`${id}`));
-    return ids.length ? { ids: inOrder(ids), label: "rest of tumour" } : { error: "no other tumour cells" };
+    return ids.length ? { ids: inOrder(ids), label: "rest of tumor" } : { error: "no other tumor cells" };
   }
   const k = nodeOfSpec(s, ctx);
   if (k != null) {

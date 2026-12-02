@@ -34,7 +34,7 @@ export default function TsgBadgeRow({ patient, tsg, label = "TSG hits", inline =
           ))}
         </div>
       ) : (
-        <Text type="secondary" style={{ fontSize: 13 }}>{`no tumour suppressor with two hits${tsg.hasLoss ? "" : " (allelic LOH not available)"}`}</Text>
+        <Text type="secondary" style={{ fontSize: 13 }}>{`no tumor suppressor with two hits${tsg.hasLoss ? "" : " (allelic LOH not available)"}`}</Text>
       )}
     </div>
   );

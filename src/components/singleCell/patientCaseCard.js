@@ -39,7 +39,7 @@ function Stat({ label, children, tip }) {
  * Compact home-page card for a single-cell patient: cells, clones, tree source, TMB, RNA cells, key drivers and a
  * one-line headline. Replaces the bulk-WGS card (SV count, TMB, coverage, purity/ploidy are all N/A here).
  */
-export default function PatientCaseCard({ record, dataset, onClick, extraTitle = null }) {
+function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) {
   const pair = record.caseReportId || record.pair;
   const vig = useCohortExport(dataset, "vignettes.json");
   const tmbDoc = useCohortExport(dataset, "tmb.json");
@@ -136,4 +136,23 @@ export default function PatientCaseCard({ record, dataset, onClick, extraTitle =
       </div>
     </Card>
   );
+}
+
+/** Card of a non-cohort sample (droplet Hi-C cell lines): name, data label and summary only; no patient exports. */
+function SampleCard({ record, onClick, extraTitle = null }) {
+  const lines = `${record.summary || ""}`.split("\n").filter(Boolean);
+  return (
+    <Card className="case-report-card sc-patient-card" hoverable onClick={onClick} variant="borderless" size="small" style={{ flex: 1 }}
+      title={<Space size={6} wrap><Tooltip title={record.pair}><Text strong style={{ fontSize: 16 }}>{cardName(record)}</Text></Tooltip>{extraTitle}</Space>}>
+      {record.data_label && <Tag color="gold" style={{ marginBottom: 6 }}>{record.data_label}</Tag>}
+      {record.disease && <div><Text type="secondary">{record.disease}</Text></div>}
+      {lines.slice(1).map((l) => <div key={l}><Text style={{ fontSize: 13 }}>{l}</Text></div>)}
+    </Card>
+  );
+}
+
+export default function PatientCaseCard(props) {
+  const types = [].concat(props.record?.data_type || []);
+  if (types.some((t) => /hic/i.test(`${t}`))) return <SampleCard {...props} />;
+  return <SingleCellPatientCard {...props} />;
 }
