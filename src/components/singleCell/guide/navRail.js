@@ -1,3 +1,4 @@
+import { homeTabLabel } from "../../../helpers/homeTabLabel";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -71,6 +72,12 @@ export default function NavRail() {
     if (report) dispatch(settingsActions.updateCaseReport(null));
     setOpen(false);
   };
+  // sidebar home button: the Patients / Samples list (brief ho)
+  const goHome = () => {
+    requestHelpTarget({ scope: "home" });
+    if (report) dispatch(settingsActions.updateCaseReport(null));
+    setOpen(false);
+  };
   const goTab = (n) => {
     dispatch(settingsActions.updateTab(`${n}`));
     setOpen(false);
@@ -93,7 +100,8 @@ export default function NavRail() {
   const extras = [
     ctx === "patient" && { id: "to-paper", label: "Paper figures", icon: "FileImageOutlined", desc: "The manuscript figures, one tab each.", go: () => goCohort("paperfig1") },
     ctx === "patient" && { id: "to-cohort", label: "Cohort", icon: "TeamOutlined", desc: "Back to the cohort pages.", go: () => goCohort(view || "overview") },
-    { id: "welcome", label: "Welcome", icon: "HomeOutlined", desc: "How to use gOS and where to find things.", go: () => goCohort("welcome") },
+    { id: "home", label: homeTabLabel(datafiles), icon: "HomeOutlined", desc: "All patients / samples of this dataset.", go: goHome },
+    { id: "welcome", label: "Welcome", icon: "SmileOutlined", desc: "How to use gOS and where to find things.", go: () => goCohort("welcome") },
     { id: "methods", label: "Methods", icon: "ReadOutlined", desc: "How each result is produced.", go: () => goCohort("methods") },
     { id: "concepts", label: "Concepts", icon: "ExperimentOutlined", desc: "Interactive explainers of the methods (toy examples).", go: () => goCohort("concepts") },
     { id: "help", label: "Help", icon: "QuestionCircleOutlined", desc: "Search definitions and find analyses.", go: () => { openHelpCenter(); setOpen(false); } },

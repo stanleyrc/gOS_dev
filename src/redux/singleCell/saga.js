@@ -125,7 +125,7 @@ function* fetchSingleCellData(action = {}) {
     // Per-cell complex.json + mutations.json, a few cells at a time.
     // Patient-level files: tree, optional SNV matrix (reads at every site,
     // pgv sparse format) and the static RNA summary from export_seurat.R.
-    const [treeFile, snvTableFile, rnaCellsFile, rnaGenesFile, signaturesFile, walksFile, rnaFusionsFile, rnaSplicingFile, bpTranscriptsFile, dnaSupportFile, isoformsFile, altTreesFile, siteQcFile, signaturesJointFile, signatureVersionsFile, cladesFinalFile] = yield all([
+    const [treeFile, snvTableFile, rnaCellsFile, rnaGenesFile, signaturesFile, walksFile, rnaFusionsFile, rnaSplicingFile, bpTranscriptsFile, dnaSupportFile, isoformsFile, altTreesFile, siteQcFile, signaturesJointFile, signatureVersionsFile, cladesFinalFile, ampCatalogFile] = yield all([
       call(tryGet, casePath(dataset, id, "tree.nwk"), { cancelToken, responseType: "text" }),
       // SNV matrix: the columnar site table first (snv_matrix.sites.json; its .cells.bin is decoded in a Web Worker while the
       // cell files load), else snv_matrix.json (skilift gos_sc_snv_columnar.py writes both from the same content)
@@ -154,6 +154,8 @@ function* fetchSingleCellData(action = {}) {
       call(tryGet, signatureVersionsPath(dataset, id), { cancelToken }),
       // the paper's final clades on the paper tree (srctools fo_clade_hierarchy_261130/fp2_export_gos.py); optional
       call(tryGet, casePath(dataset, id, "clades_final.json"), { cancelToken }),
+      // per-patient amplicon catalog for "Zoom to an amplicon" (srctools ho_demo_261202); optional, else the walks
+      call(tryGet, casePath(dataset, id, "amplicon_catalog.json"), { cancelToken }),
     ]);
     // Precomputed outputs (srctools precompute pipeline); each may be missing ("not yet computed").
     const precomputeKeys = Object.keys(PRECOMPUTE_FILES);
@@ -288,6 +290,8 @@ function* fetchSingleCellData(action = {}) {
       rnaDnaSupport: dnaSupportFile.status === "ok" ? attempt(() => normalizeDnaSupport(dnaSupportFile.data)) : missing(),
       altTrees: altIndex ? { ...(altTreesFile.status === "ok" ? altTreesFile : ok(altIndex)), data: altIndex } : missing(),
       cladesFinal,
+      scDefaults: dataset.scDefaults || null,
+      ampliconCatalog: ampCatalogFile.status === "ok" ? ampCatalogFile : missing(),
       treeVariant,
       cellFiles,
       selectedCellIds: [],

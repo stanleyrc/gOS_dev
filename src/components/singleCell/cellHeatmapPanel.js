@@ -1,3 +1,5 @@
+import { ampliconOptions, optionDomains } from "../../helpers/singleCell/ampliconPicker";
+import { fitHeatmapHeight } from "../../helpers/singleCell/heatmapFit";
 import { findEntryByKey } from "../../helpers/singleCell/complexFamilies";
 import { splitMissingGenomes } from "../../helpers/singleCell/missingGenomes";
 import { treeNoteDisplay, treeQualityNote } from "../../helpers/singleCell/compareChoices";
@@ -145,11 +147,10 @@ const AXIS_HEIGHT = 18;
 const TICK_HEIGHT = 16;
 const SELECTED_RGBA = packRGBA(hexToRgb("#262626"));
 
-const heatmapHeight = (nRows, rowHeight = "auto") =>
-  rowHeight === "auto"
-    ? Math.min(720, Math.max(160, nRows * 6))
-    : Math.min(6000, Math.max(160, nRows * Number(rowHeight)));
-const ROW_HEIGHTS = ["auto", 4, 6, 10, 14, 20];
+// "Fit" (brief ho): short rows, so the whole tree, heat map and strips fit one screen (viewport minus the toolbar and
+// axis room), e.g. MGH285 (461 cells) on 1440 x 900 and on a 1920 x 1080 projector; fixed heights stay selectable
+const heatmapHeight = (nRows, rowHeight = "auto", viewportH = 900) => fitHeatmapHeight(nRows, rowHeight, viewportH);
+const ROW_HEIGHTS = ["auto", 1, 2, 3, 4, 6, 10, 14, 20];
 const sidePanelWidth = (containerWidth) => Math.round(Math.min(420, Math.max(180, containerWidth * 0.22)));
 const isMulti = (event) => event.metaKey || event.ctrlKey;
 
@@ -475,7 +476,13 @@ export default function CellHeatmapPanel() {
   );
   const [dragHeight, setDragHeight] = useState(null);
   const fitToViewport = focus && layout.rowHeight === "auto" && focusHeight != null;
-  const baseHeight = layout.heatmapHeight || (fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight));
+  const [viewportH, setViewportH] = useState(() => (typeof window !== "undefined" ? window.innerHeight : 900));
+  useEffect(() => {
+    const on = () => setViewportH(window.innerHeight);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  const baseHeight = layout.heatmapHeight || (fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight, viewportH));
   const height = dragHeight ?? baseHeight;
   const clampHeight = (h) => Math.round(Math.max(120, Math.min(6000, h)));
   const heightNow = useRef(height);
@@ -861,6 +868,38 @@ export default function CellHeatmapPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ampZoom, ampKey]);
   const toggleAmpZoom = () => dispatch(singleCellActions.updateLayout({ ampZoom: ampZoom ? null : true }));
+  // "Zoom to an amplicon" (brief ho): one amplicon / ecDNA (or a combination) at a time; "Whole genome" goes back
+  const ampOptions = useMemo(() => ampliconOptions(sc.ampliconCatalog?.status === "ok" ? sc.ampliconCatalog.data : null, walkList), [sc.ampliconCatalog, walkList]);
+  const [ampPick, setAmpPick] = useState(null);
+  useEffect(() => setAmpPick(null), [sc.patient]);
+  const pickAmplicon = (value) => {
+    if (!value || value === "genome") {
+      setAmpPick(null);
+      if (ampZoom) dispatch(singleCellActions.updateLayout({ ampZoom: null }));
+      if (defaultDomain) dispatch(settingsActions.updateDomains([defaultDomain]));
+      return;
+    }
+    const o = ampOptions.find((x) => x.value === value);
+    const d = optionDomains(o, chromoBins);
+    if (!d.length) return;
+    setAmpPick(value);
+    if (ampZoom) dispatch(singleCellActions.updateLayout({ ampZoom: null }));
+    dispatch(settingsActions.updateDomains(d));
+  };
+  const ampPicker = ampOptions.length ? (
+    <Select
+      size="small"
+      showSearch
+      optionFilterProp="label"
+      style={{ width: 280 }}
+      placeholder="Zoom to an amplicon…"
+      value={ampPick || undefined}
+      onChange={pickAmplicon}
+      aria-label="Zoom to an amplicon"
+      options={[{ value: "genome", label: "Whole genome" }, ...ampOptions.map(({ value, label, title }) => ({ value, label, title }))]}
+      popupMatchSelectWidth={false}
+    />
+  ) : null;
   const jStats = useMemo(() => (junctions.status === "ok" ? junctionStats(junctions.data) : []), [junctions]);
   const jZoomed = isZoomed(domains, defaultDomain);
   const jChoiceOk = jFilterChoice && (jFilterChoice.mode !== "walk" || walkList.some((w) => `${w.id}` === `${jFilterChoice.walkId}`));
@@ -1619,7 +1658,7 @@ export default function CellHeatmapPanel() {
               onIsolate={() => dispatch(singleCellActions.updateLayout({ isolateCells: { patient: sc.patient?.caseReportId, cells: [...selectedCellIds] } }))}
               onShowAll={() => dispatch(singleCellActions.updateLayout({ isolateCells: null }))}
               selectedCount={selectedCellIds.length}
-              treeIsPaper={sc.treeVariant === cfDoc.tree?.name}
+              treeIsPaper={!cfDoc.tree?.name || sc.treeVariant === cfDoc.tree.name}
               onDrawPaper={() => dispatch(singleCellActions.requestTreeVariant(cfDoc.tree?.name))}
             />
           )}
@@ -1873,6 +1912,7 @@ export default function CellHeatmapPanel() {
                 />
               </Tooltip>
             )}
+            {(heatmapType === "cn" || heatmapType === "junctions") && ampPicker}
             {(heatmapType === "cn" || heatmapType === "junctions") && (
               <Tooltip title={ampRegions.domains.length ? `Zoom to the ${ampRegions.domains.length} amplicon region${ampRegions.domains.length > 1 ? "s" : ""} of this report (${ampRegions.regions.map((r) => r.label).join("; ")}), side by side. Copy-number and junction views follow; the SNV columns and the drivers view are unaffected.` : `Zoom to amplicons: not available (${ampRegions.reason})`}>
                 <Button size="small" type={ampZoom ? "primary" : "default"} disabled={!ampRegions.domains.length} onClick={toggleAmpZoom} data-amp-zoom>
@@ -1923,6 +1963,7 @@ export default function CellHeatmapPanel() {
                 />
               </Tooltip>
             )}
+            {(heatmapType === "cn" || heatmapType === "junctions") && ampPicker}
             {(heatmapType === "cn" || heatmapType === "junctions") && (
               <Tooltip title={ampRegions.domains.length ? `Zoom to the ${ampRegions.domains.length} amplicon region${ampRegions.domains.length > 1 ? "s" : ""} of this report (${ampRegions.regions.map((r) => r.label).join("; ")}), side by side. Copy-number and junction views follow; the SNV columns and the drivers view are unaffected.` : `Zoom to amplicons: not available (${ampRegions.reason})`}>
                 <Button size="small" type={ampZoom ? "primary" : "default"} disabled={!ampRegions.domains.length} onClick={toggleAmpZoom} data-amp-zoom>

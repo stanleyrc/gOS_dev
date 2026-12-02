@@ -119,6 +119,7 @@ const initState = {
   rnaDnaSupport: emptySource, // rna/fusions_dna_support.json, normalised: { entries, byFusionId }
   rnaSplicing: emptySource, // rna/splicing.json, normalised: { variants, clusters, cellMap }
   walks: emptySource, // walks.json: { cells, walks: [{ id, label, circular, nodes, junctions, cells: { id: cn } }] }
+  ampliconCatalog: emptySource, // amplicon_catalog.json (Zoom to an amplicon; optional)
   cladesFinal: emptySource, // clades_final.json: the paper's final clades on the paper tree (optional)
   altTrees: emptySource, // trees/index.json: [{ name, label, source_path, n_tips, n_matched }] (the files are fetched by the Compare Trees tab)
   treeVariant: "gos", // which branch-length version of the tree is drawn ("gos" = tree.nwk; helpers/singleCell/treeVariants.js)
@@ -151,6 +152,7 @@ const preferences = (state) => ({
   snvMetric: state.snvMetric,
   palette: state.palette,
   sidePanel: state.sidePanel,
+  sidePanelTouched: state.sidePanelTouched,
   layout: state.layout,
   plotInsets: state.plotInsets,
 });
@@ -226,6 +228,9 @@ export default function appReducer(state = initState, action) {
         rnaIsoforms: action.rnaIsoforms || emptySource,
         altTrees: action.altTrees || emptySource,
         cladesFinal: action.cladesFinal || emptySource,
+        ampliconCatalog: action.ampliconCatalog || emptySource,
+        // a dataset's Single-Cell defaults (datasets.json scDefaults, e.g. the talk demo: Mutations beside off) apply until the user toggles
+        ...(action.scDefaults && typeof action.scDefaults.sidePanel === "boolean" && !state.sidePanelTouched ? { sidePanel: action.scDefaults.sidePanel } : {}),
         treeVariant: action.treeVariant || "gos",
         treeVariantError: null,
         precompute: action.precompute || {},
@@ -273,7 +278,7 @@ export default function appReducer(state = initState, action) {
       return { ...state, palette: { preset, ...normalizePalette(action.palette, preset) } };
     }
     case actions.SC_SIDE_PANEL_UPDATED:
-      return { ...state, sidePanel: Boolean(action.visible) };
+      return { ...state, sidePanel: Boolean(action.visible), sidePanelTouched: true };
     case actions.SC_CELL_FIELD_ADDED:
       return { ...state, cells: state.cells.map((c) => ({ ...c, [action.name]: action.values[c.cell_id] ?? null })) };
     case actions.SC_RNA_FIELD_ADDED: {

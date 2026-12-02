@@ -1,3 +1,4 @@
+import { cardName } from "../../helpers/homeTabLabel";
 import React, { useEffect, useMemo, useState } from "react";
 import { Card, Space, Tag, Tooltip, Typography } from "antd";
 import { casePath, tryGet } from "../../redux/singleCell/loaders";
@@ -76,7 +77,7 @@ export default function PatientCaseCard({ record, dataset, onClick, extraTitle =
       styles={{ body: { flex: 1, display: "flex", flexDirection: "column", gap: 10, minWidth: 0 } }}
       title={
         <Space size={8} wrap style={{ rowGap: 2 }}>
-          <Text strong style={{ fontSize: 16 }}>{pair}</Text>
+          <Tooltip title={pair}><Text strong style={{ fontSize: 16 }}>{cardName({ ...record, entry_type: "patient" })}</Text></Tooltip>
           <Text type="secondary">{[record.tumor_type, record.disease, record.primary_site].filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).join(" · ")}</Text>
           {extraTitle}
         </Space>

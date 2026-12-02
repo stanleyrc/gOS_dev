@@ -413,7 +413,7 @@ export class HeaderPanel extends Component {
                 </Space>
               ) : null}
               <Space size="small" className="metadata-header-actions">
-                {this.renderPatientLevelViewButton()}
+                {/* "View Patient Aggregations" removed (brief ho: not relevant to these instances) */}
                 <ReportButtonsPanel />
                 <Tooltip
                   title={

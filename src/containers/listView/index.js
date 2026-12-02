@@ -1,3 +1,4 @@
+import { cardName, homeTabLabel } from "../../helpers/homeTabLabel";
 import React, { Component } from "react";
 import { filtersSidebarVisible, filtersSidebarSpans } from "../../helpers/singleCell/filtersSidebar";
 import { withTranslation } from "react-i18next";
@@ -159,6 +160,7 @@ export class ListView extends Component {
     this.unsubscribeHelpTarget = subscribeHelpTarget((target) => {
       if (target?.scope === "cohort")
         this.setState({ activeTab: "singleCellCohort" });
+      else if (target?.scope === "home") this.setState({ activeTab: "cases" }); // sidebar home button
     });
   }
 
@@ -402,10 +404,7 @@ export class ListView extends Component {
 
   componentDidUpdate(prevProps) {
     // single-cell datasets land on the Single-Cell Cohort tab (once, unless a deep link or the user chose a tab)
-    if (!this.landedOnCohort && !this.props.listViewTarget?.tab && this.state.activeTab === "cases" && isSingleCellDataset(this.props.datafiles) && (this.props.datafiles || []).some(isPatientRecord)) {
-      this.landedOnCohort = true;
-      this.setState({ activeTab: "singleCellCohort" });
-    }
+    // (brief ho) gOS opens on the Patients / Samples tab; single-cell datasets no longer jump to the Single-Cell Cohort tab
     if (prevProps.searchFilters !== this.props.searchFilters) {
       this.formRef.current.setFieldsValue(this.props.searchFilters);
       // data-type facet + "One per patient" persist in the URL (dtype=, dedupe=) and this browser
@@ -1206,7 +1205,7 @@ export class ListView extends Component {
                   items={[
                     {
                       key: "cases",
-                      label: t("containers.list-view.tabs.cases"),
+                      label: homeTabLabel(this.props.datafiles),
                       children: (
                         <>
                           {records.length > 0 && (
@@ -1314,13 +1313,15 @@ export class ListView extends Component {
                                   hoverable
                                   title={
                                     <Space>
-                                      <Text
-                                        strong
-                                        ellipsis={{ tooltip: d.pair }}
-                                        className="case-report-ellipsis-text"
-                                      >
-                                        {d.pair}
-                                      </Text>
+                                      <Tooltip title={d.pair}>
+                                        <Text
+                                          strong
+                                          ellipsis
+                                          className="case-report-ellipsis-text"
+                                        >
+                                          {cardName(d)}
+                                        </Text>
+                                      </Tooltip>
                                       {this.recordHasField(
                                         d,
                                         "inferred_sex",

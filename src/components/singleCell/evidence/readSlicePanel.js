@@ -70,7 +70,7 @@ function siteOptions(calls, slices) {
  * caller: alt / total reads, P(mutant), call and the chance a mutant cell would
  * show no alt reads at that depth ("not detected" is not "absent").
  */
-export default function ReadSlicePanel() {
+function ReadSlicePanelInner() {
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const { cells, cloneColors, order, patient, selectedCellIds, precompute } = useSelector((s) => s.SingleCell);
@@ -342,4 +342,12 @@ export default function ReadSlicePanel() {
       </Space>
     </Card>
   );
+}
+
+// A dataset may turn read views off (datasets.json scDefaults.noReads, e.g. the talk demo: no BAM / read slices served).
+export default function ReadSlicePanel(props) {
+  const ds = useSelector((state) => state.Settings.dataset);
+  const own = props?.dataset || ds;
+  if (own?.scDefaults?.noReads) return <Alert type="info" showIcon message="Read views are not part of this instance." />;
+  return <ReadSlicePanelInner {...props} />;
 }
