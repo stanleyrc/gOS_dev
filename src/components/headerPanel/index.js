@@ -619,7 +619,8 @@ export class HeaderPanel extends Component {
                 </div>
                 )}
               </div>
-              {isSingleCellPatient && <PatientSummaryStrip metadata={metadata} />}
+              {isSingleCellPatient && ![].concat(metadata?.data_type || []).some((t) => /hic/i.test(`${t}`)) && <PatientSummaryStrip metadata={metadata} />}
+              {[].concat(metadata?.data_type || []).some((t) => /hic/i.test(`${t}`)) && metadata?.data_label && <Tag color="gold">{metadata.data_label}</Tag>}
             </div>
           </div>
           )}
