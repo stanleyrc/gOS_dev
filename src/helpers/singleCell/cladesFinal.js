@@ -21,7 +21,7 @@ export const CF_FIELDS = {
 export const CF_FIELD_NAMES = new Set(Object.values(CF_FIELDS));
 export const CF_COLOR_BY = ["flat_clade_A", "flat_clade_B", "clade", "lineage_main", "partition", "deepest", "none"];
 export const CF_COLOR_BY_LABEL = {
-  flat_clade_A: "Clades (collaborator rule)",
+  flat_clade_A: "Clades (paper; flat rule)",
   flat_clade_B: "Flat clades B (TBE ≥ 0.9)",
   clade: "Smallest paper clade (terminal)",
   lineage_main: "Lineage",

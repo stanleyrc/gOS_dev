@@ -1338,7 +1338,8 @@ export default function CellHeatmapPanel() {
     tree.status === "ok"
       ? drawnEntry && tree.method === "file"
         ? drawnEntry.label || drawnEntry.name
-        : t(`components.single-cell.tree.${tree.method}`)
+        : tree.method === "file" && (Array.isArray(sc.altTrees?.data) ? sc.altTrees.data : []).find((x) => x?.name === "gos")?.short_label // tree.nwk named by its index entry (e.g. "SNV tree")
+          || t(`components.single-cell.tree.${tree.method}`)
       : t("components.single-cell.tree.none");
   const altIndex = useSelector((s) => s.SingleCell.altTrees?.data);
   const treeQuality = drawnEntry && tree.method === "file" ? drawnEntry.note || null : treeQualityNote(altIndex); // e.g. "weak: relaxed site set, 356 sites" (trees/index.json note)

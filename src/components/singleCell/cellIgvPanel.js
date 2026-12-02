@@ -287,6 +287,6 @@ function CellIgvPanelInner({ view: viewProp = null, embedded = false, dataset: d
 export default function CellIgvPanel(props) {
   const ds = useSelector((state) => state.Settings.dataset);
   const own = props?.dataset || ds;
-  if (own?.scDefaults?.noReads) return <Alert type="info" showIcon message="Read views are not part of this instance." />;
+  if (own?.scDefaults?.noReads) return null;
   return <CellIgvPanelInner {...props} />;
 }
