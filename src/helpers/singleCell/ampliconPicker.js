@@ -27,6 +27,7 @@ export function ampliconOptions(catalog, walks) {
         value: `${a.id}`,
         label: `${a.label || a.name || a.id} (${segmentsText(a.segments)})`,
         title: a.note || a.call_text || "",
+        short: a.short || null,
         segments: a.segments,
       }));
   }

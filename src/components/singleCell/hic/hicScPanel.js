@@ -254,6 +254,24 @@ export default function HicScPanel() {
   const picked = localPick?.units?.length ? localPick.units.filter((id) => unitById.has(id)) : fromHeatmap;
   const shownUnits = picked.length ? picked : defaultUnits;
   const viaCell = localPick?.viaCell || null;
+  // the units whose maps are shown are the selected rows of the phylogeny / heat map above (Selected column, tree tips):
+  // keep the two in step. A selection made in the heat map wins over an earlier pick here.
+  const lastSync = useRef("");
+  const shownKey = shownUnits.join(",");
+  const selKey = (selectedCellIds || []).join(",");
+  useEffect(() => {
+    if (!hasHic || viaCell) return;
+    if (selKey && selKey !== lastSync.current && selKey !== shownKey) {
+      lastSync.current = selKey;
+      if (localPick) setLocalPick(null);
+      return;
+    }
+    if (shownKey && shownKey !== selKey) {
+      lastSync.current = shownKey;
+      dispatch(singleCellActions.updateSelection(shownUnits));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownKey, selKey, hasHic, viaCell]);
 
   // region: hiclocus link / brushed in this panel > the genome view's region (if narrow enough) > the EGFR amplicon
   const viewWindows = useMemo(() => (domains || []).map((d) => placesToWindow(chromoBins, d)).filter(Boolean), [domains, chromoBins]);
@@ -376,7 +394,7 @@ export default function HicScPanel() {
             <HicControls state={hic} setState={setHic} units={[]} shown={shownUnits} resList={resList} mapW={mapW} height={height} narrow={narrow} perSample={multi} showUnits={false} />
             <HicOverlayLegend state={hic} setState={setHic} counts={ov.eaglec?.on ? overlayCountText(shownUnits, eaglec, ov) : null} rule={shownUnits.map((id) => eaglec.get(id)?.meta?.rule).find(Boolean) || null} />
             <div style={{ fontSize: 12, color: "#555", marginBottom: 4 }}>
-              Cluster pseudobulk contact maps over {formatLocus(windows)} (windows side by side; trans blocks between windows off the diagonal). Per-cell contact maps are not exported: a selected cell shows its cluster&apos;s map. Hi-C color max: {sharedLabel(hic.shareMax)}. Drag to pan, wheel to zoom.
+              Cluster pseudobulk contact maps over {formatLocus(windows)} (windows side by side; trans blocks between windows off the diagonal). The clusters shown are the selected rows of the phylogeny and heat map above (Selected column). Per-cell contact maps are not exported: a selected cell shows its cluster&apos;s map. Hi-C color max: {sharedLabel(hic.shareMax)}. Drag to pan, wheel to zoom.
             </div>
             {shownUnits.map((id) => {
               const u = unitById.get(id);
