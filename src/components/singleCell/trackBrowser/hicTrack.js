@@ -582,7 +582,9 @@ export function HicUnitMap({ id, label, sublabel = null, index, urlOf, state, gr
   const mapW = Math.max(10, L.geometry.contentW - 2 * L.geometry.gapX);
   if (!index) return <div style={{ fontSize: 12, color: "#888", padding: 4 }}>{label}: loading contact map index…</div>;
   if (index.status !== "ok") return <Alert type="warning" showIcon style={{ margin: "4px 0" }} message={`${label}: Hi-C not available (${index.reason})`} />;
-  const entry = pickResolution(index.index, L.windows, mapW / 1.5, state.resolution);
+  // auto bins: about one bin per 1.5 px for one window; with several windows about one bin per 6 px, because the
+  // contacts between windows (and low-copy windows) are too sparse to read at the finest bins
+  const entry = pickResolution(index.index, L.windows, (L.windows || []).length > 1 ? mapW / 6 : mapW / 1.5, state.resolution);
   const binUrl = urlOf(id).replace(/index\.json$/, entry.file);
   return <HicMap id={id} label={label} sublabel={sublabel} entry={entry} binUrl={binUrl} settings={state} graph={graph} eaglec={eaglec} height={height} onHover={onHover} sharedMax={sharedMax} onAutoMax={onAutoMax} maxNote={maxNote} />;
 }
