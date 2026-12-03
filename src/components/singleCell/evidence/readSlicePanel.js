@@ -88,8 +88,16 @@ function ReadSlicePanelInner() {
 
   useEffect(() => {
     if (!choice && options.length) {
+      // ?rsite=<text> opens the first site / junction whose label contains it (talk links, e.g. "excision scar")
+      let want = null;
+      try {
+        want = new URL(window.location.href).searchParams.get("rsite");
+      } catch (e) {
+        want = null;
+      }
+      const linked = want ? options.find((o) => `${o.label}`.toLowerCase().includes(want.toLowerCase())) : null;
       const firstMut = options.find((o) => o.siteId && /mutant/.test(o.label));
-      setChoice((firstMut || options[0]).value);
+      setChoice((linked || firstMut || options[0]).value);
     }
   }, [options, choice]);
   const opt = options.find((o) => o.value === choice);

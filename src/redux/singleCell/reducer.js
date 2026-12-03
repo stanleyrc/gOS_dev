@@ -231,6 +231,10 @@ export default function appReducer(state = initState, action) {
         ampliconCatalog: action.ampliconCatalog || emptySource,
         // a dataset's Single-Cell defaults (datasets.json scDefaults, e.g. the talk demo: Mutations beside off) apply until the user toggles
         ...(action.scDefaults && typeof action.scDefaults.sidePanel === "boolean" && !state.sidePanelTouched ? { sidePanel: action.scDefaults.sidePanel } : {}),
+        // scDefaults.layout: layout keys the dataset sets when the viewer has not (e.g. the talk demo: mutation filter F1 >= 0.5)
+        ...(action.scDefaults && action.scDefaults.layout && typeof action.scDefaults.layout === "object"
+          ? { layout: { ...state.layout, ...Object.fromEntries(Object.entries(action.scDefaults.layout).filter(([k]) => state.layout?.[k] == null)) } }
+          : {}),
         treeVariant: action.treeVariant || "gos",
         treeVariantError: null,
         precompute: action.precompute || {},
