@@ -191,6 +191,10 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
   const H = Math.round(settings.mode === "square" ? mapW : tri.H);
   const vz = settings.mode === "square" ? 1 : tri.vz;
   const kMark = settings.mode === "square" ? H / mapW : 1 / vz;
+  // triangle drawn the gTrack / GxG way: diagonal at the BOTTOM, apex up (sits right on the graph below it).
+  // Geometry helpers work in depth-down coordinates; FY maps them to the canvas (and back: it is its own inverse).
+  const up = settings.mode !== "square";
+  const FY = (y) => (up ? H - y : y);
   // draw
   useEffect(() => {
     const t0 = performance.now();
@@ -210,7 +214,13 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     oc.height = H;
     oc.getContext("2d").putImageData(new ImageData(px, mapW, H), 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(oc, trackLeft, 0);
+    if (up) {
+      ctx.save();
+      ctx.translate(trackLeft, H);
+      ctx.scale(1, -1);
+      ctx.drawImage(oc, 0, 0);
+      ctx.restore();
+    } else ctx.drawImage(oc, trackLeft, 0);
     // window borders and labels
     ctx.save();
     ctx.translate(trackLeft, 0);
@@ -236,20 +246,20 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     } else {
       edges.forEach((x) => {
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x - H * vz, H);
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x + H * vz, H);
+        ctx.moveTo(x, FY(0));
+        ctx.lineTo(x - H * vz, FY(H));
+        ctx.moveTo(x, FY(0));
+        ctx.lineTo(x + H * vz, FY(H));
         ctx.stroke();
       });
       slots.forEach((s, k) => {
         const [cx, cy] = triangleXY(s.x0, s.x0 + s.width);
-        if (cy > 14) ctx.fillText(`W${k + 1}`, cx - 8, Math.min(H - 4, 14));
+        if (cy > 14) ctx.fillText(`W${k + 1}`, cx - 8, FY(Math.min(H - 4, 14)) + (up ? 4 : 0));
         // label trans blocks between window pairs
         slots.forEach((s2, k2) => {
           if (k2 <= k) return;
           const [tx, ty] = triangleXY(s.x0 + s.width / 2, s2.x0 + s2.width / 2);
-          if (ty / vz < H - 6) ctx.fillText(`W${k + 1}×W${k2 + 1}`, tx - 16, ty / vz + 4);
+          if (ty / vz < H - 6) ctx.fillText(`W${k + 1}×W${k2 + 1}`, tx - 16, FY(ty / vz) + 4);
         });
       });
     }
@@ -264,7 +274,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
         markPoints(mk, settings.mode, kY).forEach(([x, y]) => {
           if (y > H) return;
           ctx.beginPath();
-          ctx.arc(x, y, 4.5, 0, 2 * Math.PI);
+          ctx.arc(x, FY(y), 4.5, 0, 2 * Math.PI);
           ctx.fillStyle = "rgba(31,95,191,0.85)";
           ctx.fill();
           ctx.strokeStyle = "#fff";
@@ -282,7 +292,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
           if (y > H + r) return;
           ctx.beginPath();
           ctx.setLineDash(mk.call.inGraph ? [] : [2.5, 2]);
-          ctx.arc(x, y, r + 1.5, 0, 2 * Math.PI);
+          ctx.arc(x, FY(y), r + 1.5, 0, 2 * Math.PI);
           ctx.strokeStyle = markColor(mk.call.prob);
           ctx.lineWidth = 2;
           ctx.stroke();
@@ -295,7 +305,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     // overlay mark positions (canvas px) for the headless checks: canvas[data-hic-map] + window.__gosHicMarks
     if (typeof window !== "undefined") {
       window.__gosHicMarks = window.__gosHicMarks || {};
-      window.__gosHicMarks[id || label] = hits.flatMap((h) => markPoints(h, settings.mode, kY).filter(([, y]) => y <= H).map(([x, y]) => ({ kind: h.kind, x: trackLeft + x, y, prob: h.call?.prob ?? null, inGraph: h.call ? h.call.inGraph : true })));
+      window.__gosHicMarks[id || label] = hits.flatMap((h) => markPoints(h, settings.mode, kY).filter(([, y]) => y <= H).map(([x, y]) => ({ kind: h.kind, x: trackLeft + x, y: FY(y), prob: h.call?.prob ?? null, inGraph: h.call ? h.call.inGraph : true })));
     }
     ctx.restore();
     const ms = performance.now() - t0;
@@ -309,7 +319,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
   const slotAt = (x) => slots.findIndex((s) => x >= s.x0 && x <= s.x0 + s.width);
   const xy = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
-    return [e.clientX - r.left - trackLeft, e.clientY - r.top];
+    return [e.clientX - r.left - trackLeft, FY(e.clientY - r.top)];
   };
   const windowUnder = (x, y) => {
     const p = settings.mode === "square" ? x : x - y * vz; // the left end of the pair under the cursor (triangle)
