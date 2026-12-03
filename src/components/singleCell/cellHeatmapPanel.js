@@ -886,6 +886,32 @@ export default function CellHeatmapPanel() {
     if (ampZoom) dispatch(singleCellActions.updateLayout({ ampZoom: null }));
     dispatch(settingsActions.updateDomains(d));
   };
+  // one-click jumps (catalog `buttons: true`, e.g. the droplet Hi-C cell lines: EGFR, MYC, MDM2 and all three) and the
+  // ?ampsel=<id> link: the genome view (and the Hi-C maps that follow it) jump to that amplicon
+  const ampButtons = sc.ampliconCatalog?.status === "ok" && sc.ampliconCatalog.data?.buttons && ampOptions.length <= 8;
+  const ampselApplied = useRef(null);
+  useEffect(() => {
+    const want = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("ampsel") : null;
+    if (!want || !chromoBins || !ampOptions.length || ampselApplied.current === `${sc.patient?.caseReportId}|${want}`) return;
+    if (!ampOptions.some((o) => o.value === want)) return;
+    ampselApplied.current = `${sc.patient?.caseReportId}|${want}`;
+    pickAmplicon(want);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ampOptions, chromoBins, sc.patient]);
+  const ampQuick = ampButtons ? (
+    <Space size={4} wrap data-amp-buttons>
+      {ampOptions.map((o) => (
+        <Tooltip key={o.value} title={o.label}>
+          <Button size="small" type={ampPick === o.value ? "primary" : "default"} onClick={() => pickAmplicon(o.value)}>
+            {o.short || o.value}
+          </Button>
+        </Tooltip>
+      ))}
+      <Button size="small" type={!ampPick ? "primary" : "default"} onClick={() => pickAmplicon("genome")}>
+        Whole genome
+      </Button>
+    </Space>
+  ) : null;
   const ampPicker = ampOptions.length ? (
     <Select
       size="small"
@@ -1914,6 +1940,7 @@ export default function CellHeatmapPanel() {
               </Tooltip>
             )}
             {(heatmapType === "cn" || heatmapType === "junctions") && ampPicker}
+            {(heatmapType === "cn" || heatmapType === "junctions") && ampQuick}
             {(heatmapType === "cn" || heatmapType === "junctions") && (
               <Tooltip title={ampRegions.domains.length ? `Zoom to the ${ampRegions.domains.length} amplicon region${ampRegions.domains.length > 1 ? "s" : ""} of this report (${ampRegions.regions.map((r) => r.label).join("; ")}), side by side. Copy-number and junction views follow; the SNV columns and the drivers view are unaffected.` : `Zoom to amplicons: not available (${ampRegions.reason})`}>
                 <Button size="small" type={ampZoom ? "primary" : "default"} disabled={!ampRegions.domains.length} onClick={toggleAmpZoom} data-amp-zoom>
@@ -1965,6 +1992,7 @@ export default function CellHeatmapPanel() {
               </Tooltip>
             )}
             {(heatmapType === "cn" || heatmapType === "junctions") && ampPicker}
+            {(heatmapType === "cn" || heatmapType === "junctions") && ampQuick}
             {(heatmapType === "cn" || heatmapType === "junctions") && (
               <Tooltip title={ampRegions.domains.length ? `Zoom to the ${ampRegions.domains.length} amplicon region${ampRegions.domains.length > 1 ? "s" : ""} of this report (${ampRegions.regions.map((r) => r.label).join("; ")}), side by side. Copy-number and junction views follow; the SNV columns and the drivers view are unaffected.` : `Zoom to amplicons: not available (${ampRegions.reason})`}>
                 <Button size="small" type={ampZoom ? "primary" : "default"} disabled={!ampRegions.domains.length} onClick={toggleAmpZoom} data-amp-zoom>
