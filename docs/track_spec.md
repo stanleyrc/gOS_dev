@@ -262,6 +262,8 @@ discordant pairs, rescue tier per junction × unit) is *reserved* as `junction_s
 - `fit` (v0.5, triangle mode): `full` (default; GxG gMap style: the whole triangle over all windows, width / 2 deep, squeezed
   into `height` so contacts between any two windows, the off-diagonal blocks Wi×Wj, always show) or `crop` (45° triangle cut at
   `height`; pairs further apart than 2 × height are not drawn).
+- `trans_scale` (v0.5): `own` (default) colors the between-window blocks (Wi×Wj) on their own percentile max, shown under
+  each map, because contacts between regions are far sparser than within an amplicon; `same` uses the map's max.
 - `overlays` (v0.5): marks at (bp1, bp2) when both breakends are in the windows. `graph-junctions`: the unit's graph
   ALT edges, filled circles. `eaglec`: raw EagleC calls (`gos-eaglec/1`, below), open circles sized and colored by
   probability, solid when kept (matched to a graph ALT edge) and dashed when dropped; `min_prob` and `show`

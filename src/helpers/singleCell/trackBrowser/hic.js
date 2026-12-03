@@ -180,6 +180,33 @@ export function robustMax(m, q = 0.99, offDiag = true) {
   return vals[Math.min(vals.length - 1, Math.floor(q * (vals.length - 1)))];
 }
 
+/** Window index of each axis bin (Int16Array, -1 outside), for telling cis pixels from trans (between-window) ones. */
+export function windowOfAxis(wb) {
+  const n = axisLength(wb);
+  const out = new Int16Array(n).fill(-1);
+  (wb || []).forEach((w, k) => {
+    for (let i = 0; i < w.n; i += 1) out[w.axis0 + i] = k;
+  });
+  return out;
+}
+
+/**
+ * Robust max over the pixels BETWEEN windows only (trans blocks Wi x Wj). Contacts between regions are 10-1000x sparser
+ * than within an amplicon, so on the cis scale they look empty; the map colors them on this scale (labelled).
+ */
+export function transRobustMax(m, winOf, q = 0.99) {
+  const vals = [];
+  for (let i = 0; i < m.n; i += 1)
+    for (let j = i + 1; j < m.n; j += 1) {
+      if (winOf[i] === winOf[j] || winOf[i] < 0 || winOf[j] < 0) continue;
+      const v = m.values[i * m.n + j];
+      if (v > 0 && Number.isFinite(v)) vals.push(v);
+    }
+  if (!vals.length) return 0;
+  vals.sort((a, b) => a - b);
+  return vals[Math.min(vals.length - 1, Math.floor(q * (vals.length - 1)))];
+}
+
 /** 0..1 color position: log1p(v) / log1p(max) (log) or v / max (linear), clipped. NaN stays NaN. */
 export function colorPos(v, max, log = true) {
   if (!Number.isFinite(v)) return NaN;
@@ -242,7 +269,7 @@ export const trianglePair = (x, y) => [x - y, x + y];
  * follow the window layout (rows scaled by height / width). Gaps and pairs outside the windows are transparent;
  * borders between windows are grey.
  */
-export function renderPixels(m, cols, width, height, { mode = "triangle", max, log = true, vz = 1 } = {}) {
+export function renderPixels(m, cols, width, height, { mode = "triangle", max, log = true, vz = 1, winOf = null, transMax = null } = {}) {
   const W = Math.max(1, Math.round(width));
   const H = Math.max(1, Math.round(height));
   const rgba = new Uint8ClampedArray(W * H * 4);
@@ -254,8 +281,9 @@ export function renderPixels(m, cols, width, height, { mode = "triangle", max, l
     lut[3 * i + 1] = g;
     lut[3 * i + 2] = b;
   }
-  const put = (o, v) => {
-    const t = colorPos(v, max, log);
+  const split = Boolean(winOf) && transMax > 0;
+  const put = (o, v, a = -1, b = -1) => {
+    const t = colorPos(v, split && a >= 0 && winOf[a] !== winOf[b] ? transMax : max, log);
     if (!Number.isFinite(t)) {
       rgba[o] = 228;
       rgba[o + 1] = 228;
@@ -276,7 +304,7 @@ export function renderPixels(m, cols, width, height, { mode = "triangle", max, l
       for (let x = 0; x < W; x += 1) {
         const a = cols[x] ?? -1;
         if (a < 0) continue;
-        put(4 * (y * W + x), m.values[a * n + b]);
+        put(4 * (y * W + x), m.values[a * n + b], a, b);
       }
     }
     return rgba;
@@ -290,7 +318,7 @@ export function renderPixels(m, cols, width, height, { mode = "triangle", max, l
       const a = cols[xa];
       const b = cols[xb];
       if (a < 0 || b < 0) continue;
-      put(4 * (y * W + x), m.values[a * n + b]);
+      put(4 * (y * W + x), m.values[a * n + b], a, b);
     }
   }
   return rgba;
@@ -368,6 +396,7 @@ export function hicTrack(state) {
     overlays,
     height: state.height ?? null,
     fit: state.fit === "crop" ? "crop" : "full",
+    trans_scale: state.transScale === false ? "same" : "own",
     visible: state.visible !== false,
   };
 }
@@ -390,6 +419,7 @@ export function hicStateFromTrack(t = {}) {
     overlays,
     height: Number.isFinite(t.height) ? t.height : null,
     fit: t.fit === "crop" ? "crop" : "full",
+    transScale: t.trans_scale !== "same",
     visible: t.visible !== false,
   };
 }

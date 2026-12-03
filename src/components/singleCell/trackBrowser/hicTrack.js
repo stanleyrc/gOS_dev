@@ -6,7 +6,7 @@ import { graphInWindows } from "../../../helpers/singleCell/trackBrowser/trackDa
 import { chromLength, panWindow, zoomWindow } from "../../../helpers/singleCell/trackBrowser/locus";
 import {
   axisLocus, buildMatrix, chunkRanges, chunksFor, colorMaxes, columnAxis, decodeChunk, heatRgb, junctionMarks,
-  pairAt, pickResolution, pixelRange, renderPixels, robustMax, sharedLabel, triangleFit, triangleXY, validateHicIndex, windowBins,
+  pairAt, pickResolution, pixelRange, renderPixels, robustMax, sharedLabel, transRobustMax, triangleFit, triangleXY, validateHicIndex, windowBins, windowOfAxis,
 } from "../../../helpers/singleCell/trackBrowser/hic";
 import {
   DEFAULT_OVERLAYS, EAGLEC_URL, eaglecCounts, eaglecHoverLines, eaglecMarks, filterCalls, junctionHoverLines, markColor,
@@ -208,7 +208,10 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     if (onAutoMax) onAutoMax(id || label, ownMax);
     const max = settings.max != null ? settings.max : settings.shareMax && sharedMax > 0 ? sharedMax : ownMax;
     // (sharedMax: the largest percentile max over the maps that share a scale; see useHicColorMax)
-    const px = renderPixels(m, cols, mapW, H, { mode: settings.mode, max, log: settings.log, vz });
+    // contacts between windows on their own (labelled) scale: on the cis scale they are too sparse to see
+    const winOf = wb.length > 1 && settings.transScale !== false ? windowOfAxis(wb) : null;
+    const tMax = winOf ? transRobustMax(m, winOf, settings.quantile) : null;
+    const px = renderPixels(m, cols, mapW, H, { mode: settings.mode, max, log: settings.log, vz, winOf, transMax: tMax });
     const oc = off.current;
     oc.width = mapW;
     oc.height = H;
@@ -310,7 +313,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     ctx.restore();
     const ms = performance.now() - t0;
     recordFrame(ms);
-    setStats({ max, ms, nPixels: m.nPixels, n: m.n, missing: m.missingChunks });
+    setStats({ max, transMax: tMax, ms, nPixels: m.nPixels, n: m.n, missing: m.missingChunks });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, wb, slots, settings, norm, mapW, H, vz, trackLeft, graph, eaglec, sharedMax]);
 
@@ -384,6 +387,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
             max {stats.max >= 10 ? Math.round(stats.max) : stats.max.toPrecision(2)} ({settings.max != null ? "manual" : `p${Math.round(settings.quantile * 1000) / 10}${settings.shareMax ? `, ${maxNote || sharedLabel(settings.shareMax)}` : ""}`}{settings.log ? ", log" : ""})
           </div>
         )}
+        {stats && stats.transMax > 0 && <div style={{ color: "#666" }}>between windows: own max {stats.transMax >= 10 ? Math.round(stats.transMax) : stats.transMax.toPrecision(2)} (sparser contacts)</div>}
         <ColorBar />
         {error && <div style={{ color: "#b45309" }}>{error}</div>}
         {stats && stats.nPixels === 0 && !stats.missing && <div style={{ color: "#b45309" }}>not available (no contacts in these windows)</div>}
@@ -536,6 +540,11 @@ export function HicControls({ state, setState, units, shown, resList, mapW, heig
       {state.mode === "triangle" && (
         <Tooltip title="all windows: the whole triangle over every window (GxG style), squeezed into the height, so contacts between regions (off-diagonal blocks Wi×Wj) always show; cut: 45° triangle cut at the height">
           <Segmented size="small" value={state.fit === "crop" ? "crop" : "full"} onChange={(v) => set({ fit: v })} options={[{ label: "all windows", value: "full" }, { label: "cut", value: "crop" }]} />
+        </Tooltip>
+      )}
+      {state.mode === "triangle" && (
+        <Tooltip title="Contacts between windows (the Wi×Wj blocks) are much sparser than within a window: 'own scale' colors them on their own percentile max (shown under each map); 'same scale' uses the map's max">
+          <Segmented size="small" value={state.transScale === false ? "same" : "own"} onChange={(v) => set({ transScale: v === "own" })} options={[{ label: "between windows: own scale", value: "own" }, { label: "same scale", value: "same" }]} />
         </Tooltip>
       )}
       {state.mode === "triangle" && (

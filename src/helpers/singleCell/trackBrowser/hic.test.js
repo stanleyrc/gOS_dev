@@ -141,7 +141,7 @@ describe("hic helpers", () => {
   });
 
   it("round-trips the spec track", () => {
-    const st = { units: ["A", "B"], mode: "square", resolution: 5000, normalization: "balanced", log: true, quantile: 0.98, max: null, shareMax: true, junctions: false, overlays: { graph: { on: false }, eaglec: { on: true, minProb: 0.7, show: "dropped" } }, height: 300, fit: "crop", visible: true };
+    const st = { units: ["A", "B"], mode: "square", resolution: 5000, normalization: "balanced", log: true, quantile: 0.98, max: null, shareMax: true, junctions: false, overlays: { graph: { on: false }, eaglec: { on: true, minProb: 0.7, show: "dropped" } }, height: 300, fit: "crop", transScale: true, visible: true };
     const t = hicTrack(st);
     expect(t.overlays.map((o) => o.type)).toEqual(["graph-junctions", "eaglec"]);
     expect(t.overlays[1]).toMatchObject({ on: true, min_prob: 0.7, show: "dropped", url: "{dataPath}{unit}/hic/eaglec.json" });
@@ -195,5 +195,28 @@ describe("GxG full triangle (fit)", () => {
   it("places overlay marks at depth / vz", () => {
     expect(markPoints({ xa: 100, xb: 300 }, "triangle", 0.5)).toEqual([[200, 50]]);
     expect(markPoints({ xa: 100, xb: 300 }, "triangle")).toEqual([[200, 100]]);
+  });
+});
+
+describe("between-window (trans) color scale", () => {
+  const { windowOfAxis, transRobustMax, renderPixels, colorPos } = require("./hic");
+  it("labels axis bins by window and takes the max over trans pixels only", () => {
+    const wb = [{ n: 2, axis0: 0 }, { n: 2, axis0: 2 }];
+    const winOf = windowOfAxis(wb);
+    expect(Array.from(winOf)).toEqual([0, 0, 1, 1]);
+    // cis (0,1)=100, (2,3)=50; trans (0,2)=2, (1,3)=4
+    const v = new Float32Array(16);
+    const set = (i, j, x) => { v[i * 4 + j] = x; v[j * 4 + i] = x; };
+    set(0, 1, 100); set(2, 3, 50); set(0, 2, 2); set(1, 3, 4);
+    const m = { n: 4, values: v };
+    expect(transRobustMax(m, winOf, 1)).toBe(4);
+    // a trans pixel of 4 is full color on its own scale, faint on the cis scale
+    const cols = [0, 1, 2, 3];
+    const px = renderPixels(m, cols, 4, 2, { max: 100, log: false, winOf, transMax: 4 });
+    const pxSame = renderPixels(m, cols, 4, 2, { max: 100, log: false });
+    // pixel (x=2, depth 1) pairs columns 1 and 3 -> bins 1,3 (trans, value 4)
+    const o = 4 * (1 * 4 + 2);
+    expect(px[o + 1]).toBeLessThan(pxSame[o + 1]); // darker (less green) on its own scale
+    expect(colorPos(4, 4, false)).toBe(1);
   });
 });
