@@ -1,3 +1,4 @@
+import { cellKeyOf } from "../../../helpers/singleCell/cellKey";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
@@ -132,7 +133,7 @@ function ReadSlicePanelInner() {
       if (!file) return;
       cloneOrder.forEach((clone) => {
         const ids = cells.filter((c) => (c.clone_id ?? "unassigned") === clone).map((c) => `${c.cell_id}`);
-        const keep = new Set(onlySelected ? ids.filter((id) => selected.has(id)) : ids);
+        const keep = new Set((onlySelected ? ids.filter((id) => selected.has(id)) : ids).map(cellKeyOf));
         if (!keep.size) return;
         out.push({
           id: `${kind}|${clone}`,
@@ -144,7 +145,8 @@ function ReadSlicePanelInner() {
           height: 150,
           displayMode: "SQUISHED",
           color: cloneColors[clone] || undefined,
-          filter: (al) => keep.has(al.tags().RG),
+          // slices may carry the cell ids of an earlier build of the report (BWH70_MR_1_pl1_10d vs BWH70_v7e_MR_1_pl1_10d): match on the well key
+          filter: (al) => keep.has(cellKeyOf(al.tags().RG)),
           ...(groupByCell ? { groupBy: "tag:RG" } : {}),
           showSoftClips: true,
           ...(opt.loci.length === 1 ? { sort: altFirstSort(opt.loci[0].chrom, opt.loci[0].pos) } : {}),
