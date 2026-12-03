@@ -213,10 +213,10 @@ export default function HicScPanel() {
     if (!hasHic || !patientId || !dataset) return;
     tryGet(casePath(dataset, patientId, "hic/units.json")).then((r) => {
       const errors = r.status === "ok" ? validateUnits(r.data) : [];
-      setUnitsJson(r.status === "ok" && !errors.length ? { status: "ok", data: r.data } : { status: "missing", reason: errors.join("; ") || `hic/units.json ${r.status}` });
+      setUnitsJson(r.status === "ok" && !errors.length ? { status: "ok", data: r.data } : { status: "missing", reason: errors.join("; ") || `unit list ${r.status}` });
     });
     tryGet(casePath(dataset, patientId, "hic/cells_cn.json")).then((r) => {
-      if (r.status !== "ok") return setCellsCn({ status: "missing", reason: `per-cell copy number not exported for this report (hic/cells_cn.json ${r.status})` });
+      if (r.status !== "ok") return setCellsCn({ status: "missing", reason: "not exported for this report" });
       const errors = validateCellsCn(r.data);
       if (errors.length) return setCellsCn({ status: "error", reason: errors.join("; ") });
       try {
@@ -355,7 +355,7 @@ export default function HicScPanel() {
           </TrackLocusContext.Provider>
         ) : (
           <div style={{ fontSize: 12, color: "#666", marginBottom: 6 }}>
-            {cellsCn.status === "loading" ? "Per-cell copy number (hic/cells_cn.json, tens of MB): loading… Meanwhile the" : "Rows: the"} cluster units in the heat map above{cellsCn.status === "loading" ? " are the rows" : ` (per-cell copy number: not available; ${cellsCn.reason})`}. Select a cluster row there (or a button here), or brush a region in the genome view, to draw its contact map.
+            {cellsCn.status === "loading" ? "Per-cell copy number (tens of MB): loading… Meanwhile the" : "Rows: the"} cluster units in the heat map above{cellsCn.status === "loading" ? " are the rows" : ` (per-cell copy number: not available, ${cellsCn.reason})`}. Select a cluster row there (or a button here), or brush a region in the genome view, to draw its contact map.
           </div>
         )}
         {!shownUnits.length ? (

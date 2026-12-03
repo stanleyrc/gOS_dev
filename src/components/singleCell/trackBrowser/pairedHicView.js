@@ -140,7 +140,7 @@ export default function PairedHicView({
       if (t === "graph") {
         if (!showGraph) return null;
         const st = data.status.get(`graph:${id}`);
-        if (st !== "ok") return <NoteRow text={st === "loading" || !st ? "graph: loading" : `graph not available (${u.notAvailable?.graph || "no complex.json for this unit"})`} width={contentW} height={32} />;
+        if (st !== "ok") return <NoteRow text={st === "loading" || !st ? "graph: loading" : `graph not available (${u.notAvailable?.graph || "no graph exported for this unit"})`} width={contentW} height={32} />;
         return (
           <TrackLocusContext.Provider value={{ ...L, scales: scalesFor(id) }}>
             <GraphPlotRow raw={data.graphs.get(id)} height={graphH} width={contentW} minFrac={minFrac} onJunction={(j) => onJunction && onJunction(j, id)} />
@@ -150,7 +150,7 @@ export default function PairedHicView({
       if (t === "coverage") {
         if (!showCov) return null;
         const st = data.status.get(`cov:${id}`);
-        if (st && st !== "ok" && st !== "loading") return <NoteRow text={`coverage not available (${u.notAvailable?.coverage || "no coverage.arrow exported for this unit"})`} width={contentW} height={24} />;
+        if (st && st !== "ok" && st !== "loading") return <NoteRow text={`coverage not available (${u.notAvailable?.coverage || "no coverage exported for this unit"})`} width={contentW} height={24} />;
         return <CanvasRow kind="cell" unit={unitOf(id)} row={{ id, group: u.cluster }} graph={data.graphs.get(id)} coverage={data.coverage.get(id)} graphH={0} covH={covH} width={contentW} covStatus={st} />;
       }
       if (t === "junctions") return <JunctionLane graph={data.graphs.get(id) || null} eaglec={eaglec.get(id) || null} overlays={ov} height={laneH} width={contentW} />;

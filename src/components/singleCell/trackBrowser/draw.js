@@ -351,7 +351,7 @@ export function drawUnitRow(ctx, o) {
   if (o.graphH > 0) {
     const hh = o.graphH;
     rowFrame(ctx, slots, left, y, hh, scales);
-    if (!g) text(ctx, o.graphStatus === "missing" ? "graph not available (no complex.json)" : "graph: loading", left + 40, y + hh / 2, { color: COLORS.muted, size: 11 });
+    if (!g) text(ctx, o.graphStatus === "missing" ? "graph not available (no graph exported)" : "graph: loading", left + 40, y + hh / 2, { color: COLORS.muted, size: 11 });
     else drawGraphSub(ctx, o, g, y, hh, hits, unit);
     windowAxes(ctx, slots, left, y, hh, scales);
     y += hh;
@@ -360,7 +360,7 @@ export function drawUnitRow(ctx, o) {
     const hh = o.covH;
     rowFrame(ctx, slots, left, y, hh, scales);
     const fit = unitFit(unit);
-    if (!coverage) text(ctx, o.covStatus === "missing" ? "coverage not available (no coverage.arrow)" : "coverage: loading", left + 40, y + hh / 2, { color: COLORS.muted, size: 11 });
+    if (!coverage) text(ctx, o.covStatus === "missing" ? "coverage not available (no coverage exported)" : "coverage: loading", left + 40, y + hh / 2, { color: COLORS.muted, size: 11 });
     else
       rowClip(ctx, slots, left, y, hh, () => {
         slots.forEach((s, k) => {
@@ -405,7 +405,7 @@ export function drawCladeRow(ctx, o) {
   if (!hh) return hits;
   rowFrame(ctx, slots, left, top, hh, scales);
   if (!pb || !pb.n) {
-    text(ctx, o.missingAll ? `graph not available (no complex.json for these ${o.missingAll} cells${clade.group === "Normal" ? "; normal cells have no JaBbA fit" : ""})` : "pseudobulk: loading member graphs", left + 40, top + hh / 2, { color: COLORS.muted, size: 11 });
+    text(ctx, o.missingAll ? `graph not available (no graph exported for these ${o.missingAll} cells${clade.group === "Normal" ? "; normal cells have no JaBbA fit" : ""})` : "pseudobulk: loading member graphs", left + 40, top + hh / 2, { color: COLORS.muted, size: 11 });
     return hits;
   }
   const px = (k, pos) => left + slots[k].x0 + bpToPx(slots[k], pos);
