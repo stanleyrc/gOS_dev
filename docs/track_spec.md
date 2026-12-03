@@ -81,7 +81,7 @@ v0.2 adds `snv_reads`, `signature` and read grouping (`group_by`) on `reads`; ev
             "group_by": "sample", "interleave": false }
 ```
 
-- `hic_mode`: `stacked` (default; the units' contact maps in their own section under the rows) or `paired` ("Hi-C with
+- `hic_mode`: `paired` (default since 2026-12-02: each unit's contact map directly above its graph) or `stacked` (the units' contact maps in their own section under the rows); `paired` ("Hi-C with
   each graph": one row group per Hi-C unit with its map, genome graph, coverage and junction / EagleC lane on the
   shared windows; the map height setting still applies).
 - `unit_order`: track order inside each row group; `default` applies to every unit ("same order for all units"),
@@ -259,6 +259,9 @@ discordant pairs, rescue tier per junction × unit) is *reserved* as `junction_s
   their percentile maxima) so the maps compare directly; `shared: "per_sample"` (v0.5; the default for reports with
   several samples) shares the max within each sample only (depths differ between samples). Readers say which mode is
   active next to each map.
+- `fit` (v0.5, triangle mode): `full` (default; GxG gMap style: the whole triangle over all windows, width / 2 deep, squeezed
+  into `height` so contacts between any two windows, the off-diagonal blocks Wi×Wj, always show) or `crop` (45° triangle cut at
+  `height`; pairs further apart than 2 × height are not drawn).
 - `overlays` (v0.5): marks at (bp1, bp2) when both breakends are in the windows. `graph-junctions`: the unit's graph
   ALT edges, filled circles. `eaglec`: raw EagleC calls (`gos-eaglec/1`, below), open circles sized and colored by
   probability, solid when kept (matched to a graph ALT edge) and dashed when dropped; `min_prob` and `show`

@@ -6,7 +6,7 @@
 export const UNIT_TRACKS = ["hic", "graph", "coverage", "junctions"];
 export const TRACK_LABELS = { hic: "Hi-C map", graph: "genome graph", coverage: "coverage", junctions: "junctions / EagleC" };
 export const HIC_MODES = ["stacked", "paired"];
-const STORE_KEY = "gos.trackBrowser.hicLayout.v1";
+const STORE_KEY = "gos.trackBrowser.hicLayout.v2"; // v2: paired (map above each graph) is the default
 
 /** A complete order: the known tracks of `order` (duplicates and unknown names dropped), then any missing ones. */
 export function normalizeOrder(order) {
@@ -44,13 +44,13 @@ export function setUnitOrder(unitOrder, unit, order) {
 }
 
 /** Default layout state. */
-export const defaultHicLayout = () => ({ hicMode: "stacked", unitOrder: { default: [...UNIT_TRACKS], per_unit: {} }, groupBy: "sample", interleave: false });
+export const defaultHicLayout = () => ({ hicMode: "paired", unitOrder: { default: [...UNIT_TRACKS], per_unit: {} }, groupBy: "sample", interleave: false });
 
 /** Spec v0.5 `layout` fields from the state. */
 export function hicLayoutToSpec(st) {
   const s = { ...defaultHicLayout(), ...(st || {}) };
   return {
-    hic_mode: HIC_MODES.includes(s.hicMode) ? s.hicMode : "stacked",
+    hic_mode: HIC_MODES.includes(s.hicMode) ? s.hicMode : "paired",
     unit_order: { default: normalizeOrder(s.unitOrder?.default), per_unit: Object.fromEntries(Object.entries(s.unitOrder?.per_unit || {}).map(([k, v]) => [k, normalizeOrder(v)])) },
     group_by: s.groupBy === "none" ? "none" : "sample",
     interleave: Boolean(s.interleave),

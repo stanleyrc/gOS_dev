@@ -242,7 +242,7 @@ export const trianglePair = (x, y) => [x - y, x + y];
  * follow the window layout (rows scaled by height / width). Gaps and pairs outside the windows are transparent;
  * borders between windows are grey.
  */
-export function renderPixels(m, cols, width, height, { mode = "triangle", max, log = true } = {}) {
+export function renderPixels(m, cols, width, height, { mode = "triangle", max, log = true, vz = 1 } = {}) {
   const W = Math.max(1, Math.round(width));
   const H = Math.max(1, Math.round(height));
   const rgba = new Uint8ClampedArray(W * H * 4);
@@ -282,9 +282,10 @@ export function renderPixels(m, cols, width, height, { mode = "triangle", max, l
     return rgba;
   }
   for (let y = 0; y < H; y += 1) {
+    const d = Math.round(y * vz); // GxG full triangle: depth d (axis px) drawn at screen row y = d / vz
     for (let x = 0; x < W; x += 1) {
-      const xa = x - y;
-      const xb = x + y;
+      const xa = x - d;
+      const xb = x + d;
       if (xa < 0 || xb >= cols.length) continue;
       const a = cols[xa];
       const b = cols[xb];
@@ -296,13 +297,13 @@ export function renderPixels(m, cols, width, height, { mode = "triangle", max, l
 }
 
 /** Contact under a pixel: { a, b } axis indices (a <= b) or null. */
-export function pairAt(cols, x, y, mode = "triangle", height = null) {
+export function pairAt(cols, x, y, mode = "triangle", height = null, vz = 1) {
   let xa;
   let xb;
   if (mode === "square") {
     xa = Math.round(x);
     xb = Math.min(cols.length - 1, Math.floor((y + 0.5) * (cols.length / (height || cols.length))));
-  } else [xa, xb] = trianglePair(Math.round(x), Math.round(y));
+  } else [xa, xb] = trianglePair(Math.round(x), Math.round(y * vz));
   if (xa < 0 || xb < 0 || xa >= cols.length || xb >= cols.length) return null;
   const a = cols[xa];
   const b = cols[xb];
@@ -366,6 +367,7 @@ export function hicTrack(state) {
     junctions: { overlay: overlays[0].on, source: "graph" },
     overlays,
     height: state.height ?? null,
+    fit: state.fit === "crop" ? "crop" : "full",
     visible: state.visible !== false,
   };
 }
@@ -387,6 +389,7 @@ export function hicStateFromTrack(t = {}) {
     junctions: overlays.graph.on,
     overlays,
     height: Number.isFinite(t.height) ? t.height : null,
+    fit: t.fit === "crop" ? "crop" : "full",
     visible: t.visible !== false,
   };
 }
@@ -417,4 +420,18 @@ export const sharedLabel = (shared) => (shared === "per_sample" ? "shared per sa
 export function defaultHicUnits(units, minCells = 100, max = 5) {
   const big = (units || []).filter((u) => (u.nCells || 0) >= minCells).slice(0, max).map((u) => u.id);
   return big.length ? big : (units || []).slice(0, 1).map((u) => u.id);
+}
+
+/**
+ * Triangle geometry of a map (GxG gMap style): the full triangle over all windows is width / 2 deep, so contacts
+ * between any two windows (trans blocks) are inside it. fit "full" (default) squeezes that depth into `height` px
+ * (vz = depth per screen px >= 1); fit "crop" keeps 45 degrees and cuts the triangle at `height` (the old behavior).
+ * Returns { H, vz }.
+ */
+export function triangleFit(width, height, fit = "full") {
+  const full = Math.max(1, Math.ceil(width / 2));
+  const h = Math.max(1, Math.round(Number.isFinite(height) ? height : full));
+  if (fit === "crop") return { H: Math.min(h, full), vz: 1 };
+  if (h >= full) return { H: full, vz: 1 };
+  return { H: h, vz: full / h };
 }

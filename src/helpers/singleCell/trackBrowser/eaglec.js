@@ -80,7 +80,7 @@ export function eaglecMarks(calls, slots, wb) {
  */
 export function markPoints(mk, mode = "triangle", k = 1) {
   if (mode === "square") return [[mk.xa, mk.xb * k], [mk.xb, mk.xa * k]];
-  return [[(mk.xa + mk.xb) / 2, (mk.xb - mk.xa) / 2]];
+  return [[(mk.xa + mk.xb) / 2, ((mk.xb - mk.xa) / 2) * k]]; // triangle: k = 1 / vz (squeezed full triangle)
 }
 
 /** The mark nearest (x, y) within its radius + tol, or null. marks: [{ ..., r }] with points from markPoints. */

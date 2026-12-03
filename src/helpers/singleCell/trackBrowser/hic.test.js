@@ -141,7 +141,7 @@ describe("hic helpers", () => {
   });
 
   it("round-trips the spec track", () => {
-    const st = { units: ["A", "B"], mode: "square", resolution: 5000, normalization: "balanced", log: true, quantile: 0.98, max: null, shareMax: true, junctions: false, overlays: { graph: { on: false }, eaglec: { on: true, minProb: 0.7, show: "dropped" } }, height: 300, visible: true };
+    const st = { units: ["A", "B"], mode: "square", resolution: 5000, normalization: "balanced", log: true, quantile: 0.98, max: null, shareMax: true, junctions: false, overlays: { graph: { on: false }, eaglec: { on: true, minProb: 0.7, show: "dropped" } }, height: 300, fit: "crop", visible: true };
     const t = hicTrack(st);
     expect(t.overlays.map((o) => o.type)).toEqual(["graph-junctions", "eaglec"]);
     expect(t.overlays[1]).toMatchObject({ on: true, min_prob: 0.7, show: "dropped", url: "{dataPath}{unit}/hic/eaglec.json" });
@@ -150,6 +150,7 @@ describe("hic helpers", () => {
     expect(hicStateFromTrack(t)).toEqual(st);
     expect(hicStateFromTrack({}).mode).toBe("triangle");
     expect(hicStateFromTrack(hicTrack({ ...st, max: 12 })).max).toBe(12);
+    expect(hicStateFromTrack({}).fit).toBe("full");
   });
 
   it("a spec with a hic track validates and round-trips through JSON", () => {
@@ -166,5 +167,33 @@ describe("hic helpers", () => {
   it("defaults to the large clusters", () => {
     expect(defaultHicUnits([{ id: "a", nCells: 5 }, { id: "b", nCells: 593 }, { id: "c", nCells: 2438 }])).toEqual(["b", "c"]);
     expect(defaultHicUnits([{ id: "a", nCells: 5 }])).toEqual(["a"]);
+  });
+});
+
+describe("GxG full triangle (fit)", () => {
+  const { triangleFit, renderPixels, pairAt } = require("./hic");
+  const { markPoints } = require("./eaglec");
+  it("squeezes the full depth (width / 2) into the height, or cuts at it", () => {
+    expect(triangleFit(1000, 250)).toEqual({ H: 250, vz: 2 });
+    expect(triangleFit(1000, 800)).toEqual({ H: 500, vz: 1 });
+    expect(triangleFit(1000, 250, "crop")).toEqual({ H: 250, vz: 1 });
+  });
+  it("draws contacts between the first and last column (deepest point) when squeezed", () => {
+    // 2 axis bins; 8 screen columns: cols 0-3 -> bin 0, 4-7 -> bin 1; only the (0,1) contact is non-zero
+    const m = { n: 2, values: Float64Array.from([0, 5, 5, 0]) };
+    const cols = [0, 0, 0, 0, 1, 1, 1, 1];
+    const { H, vz } = triangleFit(8, 2);
+    expect(vz).toBe(2);
+    const px = renderPixels(m, cols, 8, H, { max: 5, log: false, vz });
+    // row 1 (depth 2) at x = 4 pairs columns 2 and 6 -> bins 0 and 1 (the trans contact)
+    const o = 4 * (1 * 8 + 4);
+    expect(px[o + 3]).toBe(255);
+    expect(pairAt(cols, 4, 1, "triangle", H, vz)).toEqual({ a: 0, b: 1 });
+    // without squeezing the same screen row is depth 1: columns 3 and 5, still bins 0 and 1; depth 0 is the diagonal
+    expect(pairAt(cols, 4, 0, "triangle", H, vz)).toEqual({ a: 1, b: 1 });
+  });
+  it("places overlay marks at depth / vz", () => {
+    expect(markPoints({ xa: 100, xb: 300 }, "triangle", 0.5)).toEqual([[200, 50]]);
+    expect(markPoints({ xa: 100, xb: 300 }, "triangle")).toEqual([[200, 100]]);
   });
 });

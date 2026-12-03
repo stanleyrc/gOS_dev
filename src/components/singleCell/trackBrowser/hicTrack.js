@@ -6,7 +6,7 @@ import { graphInWindows } from "../../../helpers/singleCell/trackBrowser/trackDa
 import { chromLength, panWindow, zoomWindow } from "../../../helpers/singleCell/trackBrowser/locus";
 import {
   axisLocus, buildMatrix, chunkRanges, chunksFor, colorMaxes, columnAxis, decodeChunk, heatRgb, junctionMarks,
-  pairAt, pickResolution, pixelRange, renderPixels, robustMax, sharedLabel, triangleXY, validateHicIndex, windowBins,
+  pairAt, pickResolution, pixelRange, renderPixels, robustMax, sharedLabel, triangleFit, triangleXY, validateHicIndex, windowBins,
 } from "../../../helpers/singleCell/trackBrowser/hic";
 import {
   DEFAULT_OVERLAYS, EAGLEC_URL, eaglecCounts, eaglecHoverLines, eaglecMarks, filterCalls, junctionHoverLines, markColor,
@@ -186,7 +186,11 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
   // ICE weights that did not converge (e.g. sparse 1 kb bins) are not used: raw counts with a note
   const balanceOk = entry.balance?.method === "ICE" && entry.balance?.converged !== false;
   const norm = settings.normalization === "balanced" && balanceOk ? "balanced" : "raw";
-  const H = Math.round(settings.mode === "square" ? mapW : Math.min(height, Math.ceil(mapW / 2)));
+  // triangle: GxG full triangle over all windows squeezed into `height` (fit "full") or cut at it (fit "crop")
+  const tri = triangleFit(mapW, height, settings.fit);
+  const H = Math.round(settings.mode === "square" ? mapW : tri.H);
+  const vz = settings.mode === "square" ? 1 : tri.vz;
+  const kMark = settings.mode === "square" ? H / mapW : 1 / vz;
   // draw
   useEffect(() => {
     const t0 = performance.now();
@@ -200,7 +204,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     if (onAutoMax) onAutoMax(id || label, ownMax);
     const max = settings.max != null ? settings.max : settings.shareMax && sharedMax > 0 ? sharedMax : ownMax;
     // (sharedMax: the largest percentile max over the maps that share a scale; see useHicColorMax)
-    const px = renderPixels(m, cols, mapW, H, { mode: settings.mode, max, log: settings.log });
+    const px = renderPixels(m, cols, mapW, H, { mode: settings.mode, max, log: settings.log, vz });
     const oc = off.current;
     oc.width = mapW;
     oc.height = H;
@@ -233,9 +237,9 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
       edges.forEach((x) => {
         ctx.beginPath();
         ctx.moveTo(x, 0);
-        ctx.lineTo(x - H, H);
+        ctx.lineTo(x - H * vz, H);
         ctx.moveTo(x, 0);
-        ctx.lineTo(x + H, H);
+        ctx.lineTo(x + H * vz, H);
         ctx.stroke();
       });
       slots.forEach((s, k) => {
@@ -245,14 +249,14 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
         slots.forEach((s2, k2) => {
           if (k2 <= k) return;
           const [tx, ty] = triangleXY(s.x0 + s.width / 2, s2.x0 + s2.width / 2);
-          if (ty < H - 6) ctx.fillText(`W${k + 1}×W${k2 + 1}`, tx - 16, ty + 4);
+          if (ty / vz < H - 6) ctx.fillText(`W${k + 1}×W${k2 + 1}`, tx - 16, ty / vz + 4);
         });
       });
     }
     // overlays: graph junctions (the unit's ALT edges, filled blue) and raw EagleC calls (open violet markers sized and
     // colored by probability; dashed = dropped, i.e. not in the graph); both ends must lie in the windows
     const ov = settings.overlays || DEFAULT_OVERLAYS;
-    const kY = H / mapW;
+    const kY = kMark;
     const hits = [];
     if (ov.graph?.on !== false && settings.junctions !== false && graph) {
       const marks = junctionMarks(graphInWindows(graph, slots).alts, slots, wb, m);
@@ -298,7 +302,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     recordFrame(ms);
     setStats({ max, ms, nPixels: m.nPixels, n: m.n, missing: m.missingChunks });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, wb, slots, settings, norm, mapW, H, trackLeft, graph, eaglec, sharedMax]);
+  }, [version, wb, slots, settings, norm, mapW, H, vz, trackLeft, graph, eaglec, sharedMax]);
 
   // pan (drag) and zoom (wheel) on the map move the shared windows
   const drag = useRef(null);
@@ -308,7 +312,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     return [e.clientX - r.left - trackLeft, e.clientY - r.top];
   };
   const windowUnder = (x, y) => {
-    const p = settings.mode === "square" ? x : x - y; // the left end of the pair under the cursor (triangle)
+    const p = settings.mode === "square" ? x : x - y * vz; // the left end of the pair under the cursor (triangle)
     return slotAt(p) >= 0 ? slotAt(p) : slotAt(x);
   };
   useEffect(() => {
@@ -345,9 +349,9 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     const cols = colsRef.current;
     const m = matrixRef.current;
     if (!cols || !m) return;
-    const near = marksAt(marksRef.current, x, y, settings.mode, H / mapW).slice(0, 3);
+    const near = marksAt(marksRef.current, x, y, settings.mode, kMark).slice(0, 3);
     if (near.length) return onHover({ cx: e.clientX, cy: e.clientY, unit: label, lines: near.flatMap((mk, i) => [...(i ? ["—"] : []), ...(mk.kind === "eaglec" ? eaglecHoverLines(mk.call) : junctionHoverLines(mk.junction))]) });
-    const p = pairAt(cols, x, y, settings.mode, H);
+    const p = pairAt(cols, x, y, settings.mode, H, vz);
     if (!p) return onHover(null);
     const la = axisLocus(wb, p.a);
     const lb = axisLocus(wb, p.b);
@@ -519,6 +523,11 @@ export function HicControls({ state, setState, units, shown, resList, mapW, heig
           />
         </Space>
       </Tooltip>
+      {state.mode === "triangle" && (
+        <Tooltip title="all windows: the whole triangle over every window (GxG style), squeezed into the height, so contacts between regions (off-diagonal blocks Wi×Wj) always show; cut: 45° triangle cut at the height">
+          <Segmented size="small" value={state.fit === "crop" ? "crop" : "full"} onChange={(v) => set({ fit: v })} options={[{ label: "all windows", value: "full" }, { label: "cut", value: "crop" }]} />
+        </Tooltip>
+      )}
       {state.mode === "triangle" && (
         <Space size={4}>
           <Text>height</Text>
