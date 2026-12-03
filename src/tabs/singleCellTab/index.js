@@ -199,16 +199,16 @@ export default function SingleCellTab() {
             />
           </SingleCellWrapper>
         </SpatialSection>
+        {/* public droplet Hi-C reports only (cells with has_hic): contact maps of the selected cluster; renders nothing otherwise; above the graphs (user, brief ho) */}
+        <Col span={24}>
+          <HicScPanel />
+        </Col>
         <Col span={24}>
           {spatialLayout.active && spatialLayout.mode === "beside" ? (
             <SpatialBeside heatmap={<CellHeatmapPanel />} map={<SpatialPanel bare />} />
           ) : (
             <CellHeatmapPanel />
           )}
-        </Col>
-        {/* public droplet Hi-C reports only (cells with has_hic): contact maps of the selected cluster; renders nothing otherwise */}
-        <Col span={24}>
-          <HicScPanel />
         </Col>
         <Col span={24}>
           <CladeComparisonCard />
