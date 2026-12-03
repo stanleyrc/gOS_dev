@@ -326,7 +326,7 @@ export default function HicScPanel() {
       title={
         <Space wrap>
           <span>Hi-C contact maps</span>
-          <Tag color="gold" style={{ whiteSpace: "normal" }}>{unitsJson.data?.data_label || HIC_DATASET_LABEL}</Tag>
+          <Tag color="gold" style={{ whiteSpace: "normal" }}>{dataset?.sourceLabel || unitsJson.data?.data_label || HIC_DATASET_LABEL}</Tag>
           <Text type="secondary" data-hic-version style={{ fontSize: 12, fontWeight: 400 }}>data: {hicDataVersion(unitsJson.data, units)}</Text>
         </Space>
       }

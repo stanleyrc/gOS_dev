@@ -139,12 +139,13 @@ function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) 
 }
 
 /** Card of a non-cohort sample (droplet Hi-C cell lines): name, data label and summary only; no patient exports. */
-function SampleCard({ record, onClick, extraTitle = null }) {
-  const lines = `${record.summary || ""}`.split("\n").filter(Boolean);
+function SampleCard({ record, dataset, onClick, extraTitle = null }) {
+  // the dataset's source label (datasets.json sourceLabel, e.g. a citation) replaces the generic data label in the summary too
+  const lines = `${record.summary || ""}`.split("\n").filter(Boolean).map((l) => (dataset?.sourceLabel && record.data_label ? l.replace(record.data_label, dataset.sourceLabel) : l));
   return (
     <Card className="case-report-card sc-patient-card" hoverable onClick={onClick} variant="borderless" size="small" style={{ flex: 1 }}
       title={<Space size={6} wrap><Tooltip title={record.pair}><Text strong style={{ fontSize: 16 }}>{cardName(record)}</Text></Tooltip>{extraTitle}</Space>}>
-      {record.data_label && <Tag color="gold" style={{ marginBottom: 6 }}>{record.data_label}</Tag>}
+      {(dataset?.sourceLabel || record.data_label) && <Tag color="gold" style={{ marginBottom: 6 }}>{dataset?.sourceLabel || record.data_label}</Tag>}
       {record.disease && <div><Text type="secondary">{record.disease}</Text></div>}
       {lines.slice(1).map((l) => <div key={l}><Text style={{ fontSize: 13 }}>{l}</Text></div>)}
     </Card>
