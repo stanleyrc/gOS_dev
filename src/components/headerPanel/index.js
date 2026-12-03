@@ -619,8 +619,8 @@ export class HeaderPanel extends Component {
                 </div>
                 )}
               </div>
-              {isSingleCellPatient && ![].concat(metadata?.data_type || []).some((t) => /hic/i.test(`${t}`)) && <PatientSummaryStrip metadata={metadata} />}
-              {[].concat(metadata?.data_type || []).some((t) => /hic/i.test(`${t}`)) && metadata?.data_label && <Tag color="gold">{metadata.data_label}</Tag>}
+              {isSingleCellPatient && <PatientSummaryStrip metadata={metadata} />}
+              {[...[].concat(this.props.dataset?.data_type || []), ...[].concat(metadata?.data_type || [])].some((t) => /hic/i.test(`${t}`)) && <Tag color="gold">public droplet Hi-C; not our cohort</Tag>}
             </div>
           </div>
           )}

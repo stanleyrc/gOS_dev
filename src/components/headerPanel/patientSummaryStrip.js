@@ -36,6 +36,12 @@ const classColor = (cls) => (cls == null ? undefined : legendColors()[cls]);
  * subclonal per cell, colored by the cohort quantile), the tree in use and key QC medians. Everything is read from
  * data the page already loads (_cohort/tmb.json, precompute/qc.json, the cell manifest, the tree).
  */
+const SAMPLE_TYPES = /hic|cell_line|bulk/i;
+export function notCohortPatient(dataset, metadata) {
+  const types = [...[].concat(dataset?.data_type || []), ...[].concat(metadata?.data_type || [])];
+  return types.some((t) => SAMPLE_TYPES.test(`${t}`));
+}
+
 export default function PatientSummaryStrip({ metadata }) {
   const dataset = useSelector((s) => s.Settings.dataset);
   const sc = useSelector((s) => s.SingleCell);
@@ -52,6 +58,8 @@ export default function PatientSummaryStrip({ metadata }) {
   const tree = useMemo(() => currentTreeLabel(sc.altTrees, sc.tree?.method, metadata, sc.treeVariant), [sc.altTrees, sc.tree, metadata, sc.treeVariant]);
 
   if (!ready) return null;
+  // not a patient of our cohort (droplet Hi-C, cell lines, bulk): none of these per-patient fields apply (brief ho)
+  if (notCohortPatient(dataset, metadata)) return null;
   const usesQuantile = tmb && (tmb.truncalClass != null || tmb.subclonalClass != null);
   const qcWhy = sc.precompute?.qc?.status === "ok" ? "no tumor cells in qc.json" : "precompute/qc.json not exported for this patient";
   const tmbWhy = tmbDoc.status === "loading" ? "loading" : tmbDoc.status === "none" ? "_cohort/patient_summary_261109.json not exported" : "no SNV calls for this patient yet";

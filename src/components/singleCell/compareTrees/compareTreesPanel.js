@@ -566,7 +566,7 @@ export default function CompareTreesPanel() {
   const hovCell = hover ? cellById.get(hover.id) : null;
   return (
     <div>
-      <Card size="small" title="Compare phylogenies" extra={<Text type="secondary">same cells, two trees; lines join each cell; branch colour = clone</Text>}>
+      <Card size="small" title="Compare phylogenies" extra={<Text type="secondary">same cells, two trees; lines join each cell; branch color = clone</Text>}>
         <Space wrap size="middle" style={{ marginBottom: 8 }}>
           <span>Tree A <Select style={{ width: 340 }} popupMatchSelectWidth={false} optionLabelProp="short" listHeight={400} dropdownStyle={{ minWidth: 460, maxWidth: 640 }} value={a} options={treeOpts} onChange={(v) => { setNameA(v); setPick(null); }} /></span>
           <span>Tree B <Select style={{ width: 340 }} popupMatchSelectWidth={false} optionLabelProp="short" listHeight={400} dropdownStyle={{ minWidth: 460, maxWidth: 640 }} value={b} options={treeOpts} onChange={(v) => { setNameB(v); setPick(null); }} /></span>
