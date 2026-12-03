@@ -180,6 +180,37 @@ export function robustMax(m, q = 0.99, offDiag = true) {
   return vals[Math.min(vals.length - 1, Math.floor(q * (vals.length - 1)))];
 }
 
+/**
+ * Coverage normalization over the view (Juicebox VC_SQRT restricted to the shown windows): v_ij / sqrt(s_i s_j) x mean(s),
+ * s_i = the bin's contacts with every shown bin. One matrix and one scale for every block (Wi x Wi and Wi x Wj); it
+ * removes the copy-number / depth difference between windows (a CN 150 amplicon next to a CN 1 region) so their
+ * blocks and the contacts between them are visible together. Returns a new matrix object.
+ */
+export function normalizeVC(m) {
+  const n = m.n;
+  const s = new Float64Array(n);
+  for (let i = 0; i < n; i += 1)
+    for (let j = 0; j < n; j += 1) {
+      const v = m.values[i * n + j];
+      if (v > 0 && Number.isFinite(v)) s[i] += v;
+    }
+  let tot = 0;
+  let k = 0;
+  for (let i = 0; i < n; i += 1)
+    if (s[i] > 0) {
+      tot += s[i];
+      k += 1;
+    }
+  const mean = k ? tot / k : 1;
+  const values = new Float32Array(n * n);
+  for (let i = 0; i < n; i += 1)
+    for (let j = 0; j < n; j += 1) {
+      const v = m.values[i * n + j];
+      values[i * n + j] = s[i] > 0 && s[j] > 0 && Number.isFinite(v) ? (v / Math.sqrt(s[i] * s[j])) * mean : 0;
+    }
+  return { ...m, values };
+}
+
 /** Window index of each axis bin (Int16Array, -1 outside), for telling cis pixels from trans (between-window) ones. */
 export function windowOfAxis(wb) {
   const n = axisLength(wb);
@@ -390,13 +421,13 @@ export function hicTrack(state) {
     units: state.units || [],
     mode: state.mode === "square" ? "square" : "triangle",
     resolution: state.resolution == null ? "auto" : Number(state.resolution),
-    normalization: state.normalization === "balanced" ? "balanced" : "raw",
+    normalization: ["balanced", "vc"].includes(state.normalization) ? state.normalization : "raw",
     color: { scale: state.log === false ? "linear" : "log", max: state.max == null ? `p${Math.round((state.quantile ?? 0.99) * 100)}` : Number(state.max), palette: "white-red", shared: normShared(state.shareMax) },
     junctions: { overlay: overlays[0].on, source: "graph" },
     overlays,
     height: state.height ?? null,
     fit: state.fit === "crop" ? "crop" : "full",
-    trans_scale: state.transScale === false ? "same" : "own",
+    trans_scale: state.transScale === true ? "own" : "same",
     visible: state.visible !== false,
   };
 }
@@ -410,7 +441,7 @@ export function hicStateFromTrack(t = {}) {
     units: Array.isArray(t.units) ? t.units : [],
     mode: t.mode === "square" ? "square" : "triangle",
     resolution: t.resolution == null || t.resolution === "auto" ? null : Number(t.resolution),
-    normalization: t.normalization === "balanced" ? "balanced" : "raw",
+    normalization: ["balanced", "vc"].includes(t.normalization) ? t.normalization : "raw",
     log: t.color?.scale !== "linear",
     quantile: pm ? Number(pm[1]) / 100 : 0.99,
     max: Number.isFinite(Number(max)) && typeof max !== "string" ? Number(max) : null,
@@ -419,7 +450,7 @@ export function hicStateFromTrack(t = {}) {
     overlays,
     height: Number.isFinite(t.height) ? t.height : null,
     fit: t.fit === "crop" ? "crop" : "full",
-    transScale: t.trans_scale !== "same",
+    transScale: t.trans_scale === "own",
     visible: t.visible !== false,
   };
 }

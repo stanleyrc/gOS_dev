@@ -220,3 +220,17 @@ describe("between-window (trans) color scale", () => {
     expect(colorPos(4, 4, false)).toBe(1);
   });
 });
+
+describe("coverage normalization over the view (VC)", () => {
+  const { normalizeVC } = require("./hic");
+  it("puts a high-copy window and a low-copy window on one comparable scale", () => {
+    // bins 0,1: amplicon (x100 contacts); bins 2,3: CN-1 region; one trans contact pair (1,2)
+    const v = new Float32Array(16);
+    const set = (i, j, x) => { v[i * 4 + j] = x; v[j * 4 + i] = x; };
+    set(0, 1, 1000); set(2, 3, 10); set(1, 2, 10); set(0, 0, 1000); set(3, 3, 10);
+    const m = normalizeVC({ n: 4, values: v });
+    const r = m.values[2 * 4 + 3] / m.values[0 * 4 + 1];
+    expect(r).toBeGreaterThan(0.3); // raw ratio is 0.01; after VC the low-copy block is visible
+    expect(m.values[1 * 4 + 2]).toBeCloseTo(m.values[2 * 4 + 1]);
+  });
+});

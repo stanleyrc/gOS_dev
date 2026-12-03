@@ -6,7 +6,7 @@ import { graphInWindows } from "../../../helpers/singleCell/trackBrowser/trackDa
 import { chromLength, panWindow, zoomWindow } from "../../../helpers/singleCell/trackBrowser/locus";
 import {
   axisLocus, buildMatrix, chunkRanges, chunksFor, colorMaxes, columnAxis, decodeChunk, heatRgb, junctionMarks,
-  pairAt, pickResolution, pixelRange, renderPixels, robustMax, sharedLabel, transRobustMax, triangleFit, triangleXY, validateHicIndex, windowBins, windowOfAxis,
+  normalizeVC, pairAt, pickResolution, pixelRange, renderPixels, robustMax, sharedLabel, transRobustMax, triangleFit, triangleXY, validateHicIndex, windowBins, windowOfAxis,
 } from "../../../helpers/singleCell/trackBrowser/hic";
 import {
   DEFAULT_OVERLAYS, EAGLEC_URL, eaglecCounts, eaglecHoverLines, eaglecMarks, filterCalls, junctionHoverLines, markColor,
@@ -185,7 +185,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
 
   // ICE weights that did not converge (e.g. sparse 1 kb bins) are not used: raw counts with a note
   const balanceOk = entry.balance?.method === "ICE" && entry.balance?.converged !== false;
-  const norm = settings.normalization === "balanced" && balanceOk ? "balanced" : "raw";
+  const norm = settings.normalization === "vc" ? "vc" : settings.normalization === "balanced" && balanceOk ? "balanced" : "raw";
   // triangle: GxG full triangle over all windows squeezed into `height` (fit "full") or cut at it (fit "crop")
   const tri = triangleFit(mapW, height, settings.fit);
   const H = Math.round(settings.mode === "square" ? mapW : tri.H);
@@ -200,7 +200,8 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     const t0 = performance.now();
     const ctx = setupCanvas(canvasRef.current, trackLeft + mapW + gapX, H);
     if (!ctx) return;
-    const m = buildMatrix(wb, chunksRef.current, norm);
+    const m0 = buildMatrix(wb, chunksRef.current, norm === "vc" ? "raw" : norm);
+    const m = norm === "vc" ? normalizeVC(m0) : m0;
     matrixRef.current = m;
     const cols = columnAxis(slots, wb, mapW);
     colsRef.current = cols;
@@ -209,7 +210,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
     const max = settings.max != null ? settings.max : settings.shareMax && sharedMax > 0 ? sharedMax : ownMax;
     // (sharedMax: the largest percentile max over the maps that share a scale; see useHicColorMax)
     // contacts between windows on their own (labelled) scale: on the cis scale they are too sparse to see
-    const winOf = wb.length > 1 && settings.transScale !== false ? windowOfAxis(wb) : null;
+    const winOf = wb.length > 1 && settings.transScale === true ? windowOfAxis(wb) : null;
     const tMax = winOf ? transRobustMax(m, winOf, settings.quantile) : null;
     const px = renderPixels(m, cols, mapW, H, { mode: settings.mode, max, log: settings.log, vz, winOf, transMax: tMax });
     const oc = off.current;
@@ -247,12 +248,24 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
       });
       slots.forEach((s, k) => ctx.fillText(`W${k + 1}`, s.x0 + 3, s.x0 * (H / mapW) + 12));
     } else {
+      // GxG outline: the outer triangle over the whole axis, and each window edge's two lines only inside it
+      // (a point at depth d sits inside when d <= x / 2 on the left and d <= (W - x) / 2 on the right)
+      const Wax = cols.length;
+      const dMax = Math.min(H * vz, Wax / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, FY(0));
+      ctx.lineTo(Wax / 2, FY(dMax / vz));
+      ctx.lineTo(Wax, FY(0));
+      ctx.stroke();
       edges.forEach((x) => {
+        if (x <= 0.5 || x >= Wax - 0.5) return;
+        const dl = Math.min(x / 2, H * vz);
+        const dr = Math.min((Wax - x) / 2, H * vz);
         ctx.beginPath();
         ctx.moveTo(x, FY(0));
-        ctx.lineTo(x - H * vz, FY(H));
+        ctx.lineTo(x - dl, FY(dl / vz));
         ctx.moveTo(x, FY(0));
-        ctx.lineTo(x + H * vz, FY(H));
+        ctx.lineTo(x + dr, FY(dr / vz));
         ctx.stroke();
       });
       slots.forEach((s, k) => {
@@ -380,7 +393,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
       <div style={{ position: "absolute", left: 4, top: 2, width: trackLeft - 8, fontSize: 11, lineHeight: 1.35, zIndex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 12, wordBreak: "break-all" }}>{label}</div>
         {sublabel && <div style={{ color: "#555" }}>{sublabel}</div>}
-        <div style={{ color: "#666" }}>{entry.res >= 1e6 ? `${entry.res / 1e6} Mb` : `${entry.res / 1e3} kb`} bins · {norm}</div>
+        <div style={{ color: "#666" }}>{entry.res >= 1e6 ? `${entry.res / 1e6} Mb` : `${entry.res / 1e3} kb`} bins · {norm === "vc" ? "coverage-normalized" : norm}</div>
         {settings.normalization === "balanced" && norm === "raw" && <div style={{ color: "#b45309" }}>balanced not available at this resolution (ICE did not converge); raw shown</div>}
         {stats && (
           <div style={{ color: "#666" }}>
@@ -502,7 +515,7 @@ export function HicControls({ state, setState, units, shown, resList, mapW, heig
         />
       )}
       <Segmented size="small" value={state.mode} onChange={(v) => set({ mode: v })} options={[{ label: "triangle", value: "triangle" }, { label: "square", value: "square" }]} />
-      <Segmented size="small" value={state.normalization} onChange={(v) => set({ normalization: v })} options={[{ label: "raw", value: "raw" }, { label: "balanced (ICE)", value: "balanced" }]} />
+      <Segmented size="small" value={state.normalization} onChange={(v) => set({ normalization: v })} options={[{ label: "raw", value: "raw" }, { label: "coverage-normalized", value: "vc" }, { label: "balanced (ICE)", value: "balanced" }]} />
       <Space size={4}>
         <Text>bins</Text>
         <Select
@@ -544,7 +557,7 @@ export function HicControls({ state, setState, units, shown, resList, mapW, heig
       )}
       {state.mode === "triangle" && (
         <Tooltip title="Contacts between windows (the Wi×Wj blocks) are much sparser than within a window: 'own scale' colors them on their own percentile max (shown under each map); 'same scale' uses the map's max">
-          <Segmented size="small" value={state.transScale === false ? "same" : "own"} onChange={(v) => set({ transScale: v === "own" })} options={[{ label: "between windows: own scale", value: "own" }, { label: "same scale", value: "same" }]} />
+          <Segmented size="small" value={state.transScale === true ? "own" : "same"} onChange={(v) => set({ transScale: v === "own" })} options={[{ label: "one scale", value: "same" }, { label: "between windows: own scale", value: "own" }]} />
         </Tooltip>
       )}
       {state.mode === "triangle" && (
