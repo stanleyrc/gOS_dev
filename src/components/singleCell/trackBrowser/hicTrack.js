@@ -185,7 +185,10 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
 
   // ICE weights that did not converge (e.g. sparse 1 kb bins) are not used: raw counts with a note
   const balanceOk = entry.balance?.method === "ICE" && entry.balance?.converged !== false;
-  const norm = settings.normalization === "vc" ? "vc" : settings.normalization === "balanced" && balanceOk ? "balanced" : "raw";
+  // auto (default): raw counts for one window (keeps the copy-number signal), coverage-normalized when several windows
+  // are shown (so a high-copy amplicon and a low-copy region share one readable scale)
+  const nz = settings.normalization === "auto" || settings.normalization == null ? (wb.length > 1 ? "vc" : "raw") : settings.normalization;
+  const norm = nz === "vc" ? "vc" : nz === "balanced" && balanceOk ? "balanced" : "raw";
   // triangle: GxG full triangle over all windows squeezed into `height` (fit "full") or cut at it (fit "crop")
   const tri = triangleFit(mapW, height, settings.fit);
   const H = Math.round(settings.mode === "square" ? mapW : tri.H);
@@ -393,7 +396,7 @@ function HicMap({ id, label, sublabel = null, entry, binUrl, settings, graph, ea
       <div style={{ position: "absolute", left: 4, top: 2, width: trackLeft - 8, fontSize: 11, lineHeight: 1.35, zIndex: 1 }}>
         <div style={{ fontWeight: 600, fontSize: 12, wordBreak: "break-all" }}>{label}</div>
         {sublabel && <div style={{ color: "#555" }}>{sublabel}</div>}
-        <div style={{ color: "#666" }}>{entry.res >= 1e6 ? `${entry.res / 1e6} Mb` : `${entry.res / 1e3} kb`} bins · {norm === "vc" ? "coverage-normalized" : norm}</div>
+        <div style={{ color: "#666" }}>{entry.res >= 1e6 ? `${entry.res / 1e6} Mb` : `${entry.res / 1e3} kb`} bins · {norm === "vc" ? "coverage-normalized" : norm}{settings.normalization === "auto" || settings.normalization == null ? " (auto)" : ""}</div>
         {settings.normalization === "balanced" && norm === "raw" && <div style={{ color: "#b45309" }}>balanced not available at this resolution (ICE did not converge); raw shown</div>}
         {stats && (
           <div style={{ color: "#666" }}>
@@ -515,7 +518,7 @@ export function HicControls({ state, setState, units, shown, resList, mapW, heig
         />
       )}
       <Segmented size="small" value={state.mode} onChange={(v) => set({ mode: v })} options={[{ label: "triangle", value: "triangle" }, { label: "square", value: "square" }]} />
-      <Segmented size="small" value={state.normalization} onChange={(v) => set({ normalization: v })} options={[{ label: "raw", value: "raw" }, { label: "coverage-normalized", value: "vc" }, { label: "balanced (ICE)", value: "balanced" }]} />
+      <Segmented size="small" value={state.normalization} onChange={(v) => set({ normalization: v })} options={[{ label: "auto", value: "auto" }, { label: "raw", value: "raw" }, { label: "coverage-normalized", value: "vc" }, { label: "balanced (ICE)", value: "balanced" }]} />
       <Space size={4}>
         <Text>bins</Text>
         <Select
