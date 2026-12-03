@@ -241,7 +241,18 @@ export default function HicScPanel() {
     return p ? { units: p.split(",").filter(Boolean), viaCell: null } : null;
   });
   const fromHeatmap = useMemo(() => unitsForSelection(selectedCellIds, units, cellsCn.data?.cells), [selectedCellIds, units, cellsCn]);
-  const shownUnits = localPick?.units?.length ? localPick.units.filter((id) => unitById.has(id)) : fromHeatmap;
+  // nothing selected yet: the largest cluster of each sample (so a map shows as soon as the page opens)
+  const defaultUnits = useMemo(() => {
+    const best = new Map();
+    units.forEach((u) => {
+      const k = u.sample ?? "all";
+      const n = Number(u.nCells ?? u.n_cells ?? 0);
+      if (!best.has(k) || n > best.get(k).n) best.set(k, { id: u.id, n });
+    });
+    return [...best.values()].slice(0, 2).map((b) => b.id);
+  }, [units]);
+  const picked = localPick?.units?.length ? localPick.units.filter((id) => unitById.has(id)) : fromHeatmap;
+  const shownUnits = picked.length ? picked : defaultUnits;
   const viaCell = localPick?.viaCell || null;
 
   // region: hiclocus link / brushed in this panel > the genome view's region (if narrow enough) > the EGFR amplicon

@@ -202,7 +202,7 @@ export function mapLabel(unit, viaCell = false) {
   return viaCell ? `${base}: cluster pseudobulk (${n}); per-cell contact maps are not exported` : `${base}: cluster pseudobulk (${n})`;
 }
 
-export const MAX_HIC_VIEW_SPAN = 60e6; // bp per window: wider views (e.g. the whole genome) fall back to a preset locus
+export const MAX_HIC_VIEW_SPAN = 400e6; // bp over all windows (a whole chromosome or two at 1 Mb bins); wider (the whole genome) falls back to a preset locus
 export const DEFAULT_HIC_LOCUS = "chr7:54,400,000-56,400,000"; // EGFR amplicon (the dataset's main ecDNA)
 
 /**
@@ -214,8 +214,9 @@ export function hicWindowsFromView(windows, maxWindows = 4) {
   const w = (windows || []).filter(Boolean);
   if (!w.length) return { windows: null, reason: "no region in view" };
   if (w.length > maxWindows) return { windows: null, reason: `${w.length} regions in view (at most ${maxWindows})` };
-  const wide = w.find((x) => x.end - x.start > MAX_HIC_VIEW_SPAN);
-  if (wide) return { windows: null, reason: `the view spans ${Math.round((wide.end - wide.start) / 1e6)} Mb; brush a region of at most ${MAX_HIC_VIEW_SPAN / 1e6} Mb` };
+  // wide windows are fine: the maps pick coarse tiles (down to 1 Mb bins) for them
+  const span = w.reduce((a, x) => a + (x.end - x.start), 0);
+  if (span > MAX_HIC_VIEW_SPAN) return { windows: null, reason: `the view spans ${Math.round(span / 1e6)} Mb; brush regions of at most ${MAX_HIC_VIEW_SPAN / 1e6} Mb in total` };
   return { windows: w, reason: null };
 }
 

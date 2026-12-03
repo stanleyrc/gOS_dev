@@ -96,7 +96,9 @@ describe("Hi-C units of a report", () => {
 
   it("uses the genome view region only when narrow enough", () => {
     expect(hicWindowsFromView([{ chrom: "7", start: 1, end: 2e6 }]).windows).toHaveLength(1);
-    expect(hicWindowsFromView([{ chrom: "1", start: 1, end: 248e6 }]).windows).toBeNull();
+    expect(hicWindowsFromView([{ chrom: "1", start: 1, end: 248e6 }]).windows).toHaveLength(1);
+    expect(hicWindowsFromView([{ chrom: "7", start: 51.5e6, end: 59.3e6 }, { chrom: "8", start: 66.2e6, end: 142.2e6 }]).windows).toHaveLength(2);
+    expect(hicWindowsFromView([{ chrom: "1", start: 1, end: 248e6 }, { chrom: "2", start: 1, end: 242e6 }]).windows).toBeNull();
     expect(hicWindowsFromView([]).reason).toMatch(/no region/);
   });
 });
