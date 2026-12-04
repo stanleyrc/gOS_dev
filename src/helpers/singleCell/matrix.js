@@ -616,13 +616,14 @@ const ZISSOU_TOTAL = ["#3B9AB2", "#78B7C5", "#EEEEE6", "#EBCC2A", "#E1AF00", "#F
 // ramp the way black does in light mode, without a stray hue or a white glare
 const PGV_DARK = PGV_TOTAL.map((c, k) => (k === 2 ? "#2e2e2e" : k === 11 ? "#d9d9d9" : c));
 
-// Amplicon ("deck") palette: one colour per CN state 0..100 (100+), as in the
-// lab's JaBbA amplicon heatmaps: blue losses, white 2, peach to orange low
-// gains, red 20-50, black 100. Lets ecDNA copy differences (20 vs 100) show,
-// which the 11+ palettes fold into one colour.
+// Amplicon ("deck") palette: one colour per CN state 0..CN_STATE_MAX (500+, user 2026-12-04; was 100), as in the
+// lab's JaBbA amplicon heatmaps: blue losses, white 2, peach to orange low gains, red 20-50, near-black 100 and
+// black 500. Lets ecDNA copy differences (20 vs 100 vs 300) show, which the 11+ palettes fold into one colour.
+export const CN_STATE_MAX = 500;
 const DECK_ANCHORS = [
   [0, "#2C49A4"], [1, "#9DB4DA"], [2, "#FFFFFF"], [3, "#FEE6C2"], [4, "#FDCB8A"], [5, "#FBA751"],
-  [8, "#F7792B"], [12, "#F04A25"], [20, "#E31A1C"], [35, "#B3151B"], [50, "#861317"], [75, "#3D0A0C"], [100, "#000000"],
+  [8, "#F7792B"], [12, "#F04A25"], [20, "#E31A1C"], [35, "#B3151B"], [50, "#861317"], [75, "#5C0E11"], [100, "#3D0A0C"],
+  [200, "#240607"], [CN_STATE_MAX, "#000000"],
 ];
 export function interpolateAnchors(anchors, n) {
   const hex = (v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0");
@@ -640,9 +641,9 @@ export function interpolateAnchors(anchors, n) {
   }
   return out;
 }
-const DECK_TOTAL = interpolateAnchors(DECK_ANCHORS, 101);
+const DECK_TOTAL = interpolateAnchors(DECK_ANCHORS, CN_STATE_MAX + 1);
 // legend ticks for long (per-state) palettes
-export const LONG_PALETTE_TICKS = [0, 1, 2, 3, 5, 10, 20, 50, 100];
+export const LONG_PALETTE_TICKS = [0, 1, 2, 3, 5, 10, 20, 50, 100, 200, 500];
 
 export const CN_PALETTE_PRESETS = {
   pgv: { total: PGV_TOTAL, allelic: shiftForAllelic(PGV_TOTAL), missing: CN_NA_COLORS.light },

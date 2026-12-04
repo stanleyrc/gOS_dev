@@ -46,7 +46,7 @@ export default function HeatmapLegend({
   if (type === "cn") {
     const p = normalizePalette(palette, palette?.preset);
     const colors = cnMode === "total" ? p.total : p.allelic;
-    // long per-state palettes (deck: 0..100) show a few ticks instead of every state
+    // long per-state palettes (deck: 0..500) show a few ticks instead of every state
     const states = colors.length > 16 ? LONG_PALETTE_TICKS.filter((k) => k < colors.length) : colors.map((c, k) => k);
     groups.push({
       key: "cn",
