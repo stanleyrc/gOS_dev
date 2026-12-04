@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import {
-  Alert, Button, Card, Input, InputNumber, Popover, Segmented, Select, Slider, Space, Switch, Tag, Tooltip, Typography,
+  Alert, Button, Card, Input, InputNumber, Popover, Segmented, Select, Slider, Space, Switch, Tag, Tooltip, TreeSelect, Typography,
 } from "antd";
 import { DownloadOutlined, LeftOutlined, RightOutlined, SettingOutlined, ZoomInOutlined, ZoomOutOutlined } from "@ant-design/icons";
 import useContainerWidth from "../useContainerWidth";
@@ -30,6 +30,7 @@ import { CanvasRow, GraphPlotRow, NoteRow } from "./trackRow";
 import { TrackLocusContext } from "./locusContext";
 import HicSection from "./hicTrack";
 import { defaultHicUnits, hicStateFromTrack, hicTrack } from "../../../helpers/singleCell/trackBrowser/hic";
+import { URL_PARAM as PICK_PARAM, orderUnitsByType, pickedUnitIds, pickerConfig, pickerTree, readPick, typeOfCell, validPick, writePick } from "../../../helpers/singleCell/trackBrowser/graphPicker";
 
 const { Text } = Typography;
 const HEADER = { ruler: 34, genes: 46 };
@@ -114,7 +115,10 @@ export default function TrackBrowserPanel() {
   const { patient, cells, order, tree, cloneColors, cellFiles } = useSelector((s) => s.SingleCell);
   useEnsureGeneList();
   const patientId = patient?.caseReportId ? `${patient.caseReportId}` : null;
-  const presets = DEFAULT_LOCI[patientId] || FALLBACK_PRESETS;
+  // graph picker: the report's metadata.json may declare graph types / groups (helpers/singleCell/trackBrowser/graphPicker.js)
+  const caseMeta = useSelector((s) => s.CaseReport.metadata);
+  const picker = useMemo(() => (caseMeta && `${caseMeta.caseReportId}` === `${patientId}` ? pickerConfig(caseMeta) : null), [caseMeta, patientId]);
+  const presets = picker?.loci.length ? [...picker.loci, ...(DEFAULT_LOCI[patientId] || [])] : DEFAULT_LOCI[patientId] || FALLBACK_PRESETS;
   // Hi-C units: cells whose record says a contact map was exported (gos-hic-tiles/1), or a spec hic track
   // units that are themselves pseudobulks (e.g. Hi-C clusters) carry their own cell count (n_cells)
   const unitCells = useMemo(() => new Map((cells || []).filter((c) => Number(c.n_cells) > 0).map((c) => [c.cell_id, Number(c.n_cells)])), [cells]);
@@ -184,6 +188,15 @@ export default function TrackBrowserPanel() {
   const [minSupport, setMinSupport] = useState(() => (Number.isFinite(Number(urlParam("tbsupport"))) && urlParam("tbsupport") ? Number(urlParam("tbsupport")) : 25)); // % of a clade's cells
   const [pinned, setPinned] = useState(() => (urlParam("tbpin") ? urlParam("tbpin").split(",").filter(Boolean).slice(0, 3) : []));
   const [groups, setGroups] = useState([]);
+  const [pick, setPick] = useState(() => {
+    try {
+      return readPick(window.location.search);
+    } catch (e) {
+      return null;
+    }
+  });
+  const pickerApplied = useRef(null);
+  const linkAtMount = useRef({ tbmode: urlParam("tbmode"), tblocus: urlParam("tblocus"), trackspec: urlParam("trackspec") });
   const [cladeIds, setCladeIds] = useState(null);
   const [hideNormal, setHideNormal] = useState(false);
   const [reads, setReads] = useState(null);
@@ -270,7 +283,7 @@ export default function TrackBrowserPanel() {
     setWindows(next);
     setLocusText(formatLocus(next));
   }, []);
-  useEffect(() => setUrlParam("tbmode", mode === "cells" ? "cells" : null), [mode]);
+  useEffect(() => setUrlParam("tbmode", mode === (picker?.mode || "pseudobulk") ? null : mode), [mode, picker]);
   // default Hi-C units: the large clusters (>= 100 cells, at most 5), else the first unit
   useEffect(() => {
     if (hicFromSpec || !hicUnits.length) return;
@@ -286,8 +299,27 @@ export default function TrackBrowserPanel() {
   // ----- units, tree order, rows
   const allUnits = useMemo(() => unitsFromCells(cells, order, cloneColors), [cells, order, cloneColors]);
   const groupOptions = useMemo(() => Object.keys(allUnits.groups).map((g) => ({ label: g, value: g })), [allUnits]);
+  const typeById = useMemo(() => new Map((cells || []).map((c) => [c.cell_id, typeOfCell(c, picker)])), [cells, picker]);
+  const pickTree = useMemo(() => (picker ? pickerTree(allUnits.list, typeById, picker) : []), [picker, allUnits, typeById]);
+  // a report with a graph picker opens on its declared mode, first preset locus and default pick (unless the link says otherwise)
+  useEffect(() => {
+    if (!picker || pickerApplied.current === patientId) return;
+    pickerApplied.current = patientId;
+    const link = linkAtMount.current;
+    if (!link.tbmode && picker.mode) setMode(picker.mode);
+    if (!link.trackspec && picker.coverage === false) setShowCov(false);
+    if (!link.tblocus && !link.trackspec && picker.loci.length) setLocusText(picker.loci[0].locus);
+    setPick((p) => (p == null ? (picker.defaultPick.length ? picker.defaultPick : null) : p));
+  }, [picker, patientId]);
+  useEffect(() => {
+    if (picker && pick != null) setUrlParam(PICK_PARAM, writePick(pick) || "none");
+  }, [picker, pick]);
   const units = useMemo(() => {
     let list = allUnits.list;
+    if (picker) {
+      const keep = new Set(pickedUnitIds(list, typeById, pick));
+      list = orderUnitsByType(list, typeById, picker).filter((u) => keep.has(u.id));
+    }
     if (hideNormal) list = list.filter((u) => !u.normal);
     if (groups.length) list = list.filter((u) => groups.includes(u.group));
     if (cladeIds) {
@@ -295,7 +327,7 @@ export default function TrackBrowserPanel() {
       list = list.filter((u) => keep.has(u.id));
     }
     return list;
-  }, [allUnits, groups, cladeIds, hideNormal]);
+  }, [allUnits, groups, cladeIds, hideNormal, picker, typeById, pick]);
   const unitIds = useMemo(() => units.map((u) => u.id), [units]);
   const unitById = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
   const treeLayout = useMemo(() => {
@@ -604,7 +636,7 @@ export default function TrackBrowserPanel() {
     const missingAll = isClade && resolved && members.length && members.every((id) => data.status.get(`graph:${id}`) !== "ok") ? members.length : 0;
     const raw = isClade ? null : data.graphs.get(row.id);
     const gStatus = isClade ? (pb && pb.n ? "ok" : missingAll ? "missing" : "loading") : data.status.get(`graph:${row.id}`) || "loading";
-    const short = isClade ? row.group : `${row.id}`.replace(`${patientId}_`, "");
+    const short = isClade ? row.group : picker && unit.label ? `${unit.label}` : `${row.id}`.replace(`${patientId}_`, "");
     const pinKey = row.key;
     const isPinned = pinned.includes(pinKey);
     const togglePin = () => setPinned((p) => (p.includes(pinKey) ? p.filter((k) => k !== pinKey) : [...p.slice(-2), pinKey]));
@@ -849,10 +881,33 @@ export default function TrackBrowserPanel() {
         <Space size={4}><Switch size="small" checked={autoFit} onChange={setAutoFit} /><Text>auto-fit</Text></Space>
         <Popover trigger="click" content={heightMenu} title="Per-track heights"><Button size="small" icon={<SettingOutlined />}>{narrow ? "" : "track heights"}</Button></Popover>
         <Space size={4}><Switch size="small" checked={shareY} onChange={setShareY} /><Text>share y across windows</Text></Space>
-        <Select size="small" mode="multiple" allowClear style={{ minWidth: 160 }} placeholder="clones (all)" value={groups} options={groupOptions} onChange={setGroups} />
+        {!picker && <Select size="small" mode="multiple" allowClear style={{ minWidth: 160 }} placeholder="clones (all)" value={groups} options={groupOptions} onChange={setGroups} />}
         <Space size={4}><Switch size="small" checked={hideNormal} onChange={setHideNormal} /><Text>hide normal</Text></Space>
         {cladeIds && <Button size="small" onClick={() => setCladeIds(null)}>show all cells (clade of {cladeIds.length})</Button>}
       </Space>
+      {picker && (
+        <Space wrap align="start" style={{ marginBottom: 6 }} data-graph-picker>
+          <Text strong>Graphs</Text>
+          <TreeSelect
+            size="small"
+            style={{ width: narrow ? Math.max(200, width - 80) : 560 }}
+            treeData={pickTree}
+            value={pick == null ? pickTree.map((t) => t.value) : validPick(allUnits.list, typeById, pick)}
+            onChange={(v) => setPick(v)}
+            treeCheckable
+            showCheckedStrategy={TreeSelect.SHOW_PARENT}
+            treeDefaultExpandedKeys={pickTree.map((t) => t.value)}
+            maxTagCount={narrow ? 2 : 6}
+            treeNodeFilterProp="title"
+            placeholder="tick graphs, groups or whole types to stack them"
+            listHeight={420}
+            allowClear
+          />
+          <Button size="small" onClick={() => setPick(pickTree.map((t) => t.value))}>all</Button>
+          <Button size="small" onClick={() => setPick([])}>none</Button>
+          <Text type="secondary">{units.length} of {allUnits.list.length} graphs shown, in type order; the pick is kept in the link</Text>
+        </Space>
+      )}
       {hicUnits.length > 0 && (
         <Space wrap style={{ marginBottom: 6 }} data-hic-layout-controls>
           <Text strong>Hi-C layout</Text>
@@ -876,7 +931,7 @@ export default function TrackBrowserPanel() {
           ? graphStyle === "ggraph"
             ? "Clade pseudobulk rows in the gOS genome-graph view: intervals at the median JaBbA CN of the clade's cells (blue band = interquartile range), junctions carried by at least the set % of the clade's cells (hover: cells carrying it). Computed in the browser from the per-cell graphs until the gCells export lands. Click a clade label to list its cells."
             : "Clade pseudobulk rows: black = median JaBbA CN of the clade's cells, blue band = interquartile range, arcs = junctions carried by at least the set % of the clade's cells (thicker = more cells; computed in the browser from the per-cell graphs until the gCells export lands). Click a clade label to list its cells."
-          : `${cellOrder.length} cells in tree order. Graph rows: JaBbA segments at CN, arcs = junctions. Coverage rows: grey = binned coverage on the CN scale (each cell's ploidy ψ), red = segments, blue × = expected depth (f × the cell's mean depth, not raw depth).`}
+          : `${cellOrder.length} ${picker ? "graphs in type order (as picked above)" : "cells in tree order"}. Graph rows: JaBbA segments at CN, arcs = junctions. Coverage rows: grey = binned coverage on the CN scale (each cell's ploidy ψ), red = segments, blue × = expected depth (f × the cell's mean depth, not raw depth).`}
         {" "}Graph rows use the standard gOS genome-graph view (hover for interval / junction details). Each window has its own y scale. Pin a row to read it tall; click a junction for reads at both breakends; drag the ruler to pan, wheel on it to zoom.
       </div>
       <div ref={wrapRef} style={{ position: "relative", width: "100%" }}>
