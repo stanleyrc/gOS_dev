@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   Alert, Button, Card, Checkbox, Input, InputNumber, Popover, Segmented, Select, Slider, Space, Switch, Tag, Tooltip, TreeSelect, Typography,
@@ -31,7 +31,7 @@ import CellHeatmapPanel from "../cellHeatmapPanel";
 import SingleCellWrapper from "../index.style";
 import singleCellActions from "../../../redux/singleCell/actions";
 import settingsActions from "../../../redux/settings/actions";
-import { createGesture, wheelFactor } from "../../../helpers/singleCell/trackBrowser/gesture";
+import { createGesture, previewTransform, wheelFactor } from "../../../helpers/singleCell/trackBrowser/gesture";
 import {
   TRACK_TOGGLES, URL_PARAM as TRACKS_PARAM, availability, availabilityLabel, defaultTracks, readTracks, toggleDisabled, withoutJunctions, writeTracks,
 } from "../../../helpers/singleCell/trackBrowser/trackToggles";
@@ -317,14 +317,45 @@ export default function TrackBrowserPanel() {
   }, []);
   // smooth zoom / pan (brief 37): wheel and drag push target windows; they are drawn at most once per frame with
   // cheap canvas rows and frozen y scales, and committed (locus text, URL, genome-graph redraw, heatmap) on settle
+  // One window: a CSS preview (the drawn rows are moved / stretched, the ruler and genes redrawn; no React render per
+  // frame); several windows: canvas rows at the live windows. Refs carry the current layout into the callbacks.
+  const live = useRef({ windows: [], slots: [], gapX: 40, wrap: null, drawHeader: null, base: null });
+  const clearPreview = useCallback(() => {
+    const el = live.current.wrap;
+    if (el) {
+      el.style.removeProperty("--tb-preview");
+      el.style.removeProperty("--tb-clip");
+    }
+  }, []);
   const gestureRef = useRef(null);
   if (!gestureRef.current) {
     gestureRef.current = createGesture({
-      onStart: () => setInteracting(true),
-      apply: (next) => setWindows(next),
+      onStart: () => {
+        const L = live.current;
+        L.base = L.windows.length === 1 && L.wrap ? L.windows : null;
+        if (!L.base) setInteracting(true);
+      },
+      apply: (next) => {
+        const L = live.current;
+        const t = L.base ? previewTransform(L.base, next, L.slots[0]?.width || 1) : null;
+        if (t) {
+          L.wrap.style.setProperty("--tb-preview", t.css);
+          L.wrap.style.setProperty("--tb-clip", `inset(0 ${L.gapX}px 0 ${L.gapX}px)`);
+          if (L.drawHeader) L.drawHeader(next);
+          return;
+        }
+        if (L.base) {
+          L.base = null; // e.g. a window on another chromosome: canvas rows from here on
+          clearPreview();
+          setInteracting(true);
+        }
+        setWindows(next);
+      },
       settle: (last) => {
+        live.current.base = null;
         setInteracting(false);
         if (last) applyWindows(last);
+        else clearPreview();
       },
     });
   }
@@ -489,6 +520,12 @@ export default function TrackBrowserPanel() {
   const contentW = Math.max(160, width - leftW);
   const trackLeft = leftW + gapX;
   const slots = useMemo(() => layoutWindows(windows, contentW - 2 * gapX, gapX), [windows, contentW, gapX]);
+  live.current.windows = windows;
+  live.current.slots = slots;
+  live.current.gapX = gapX;
+  live.current.wrap = wrapRef.current;
+  // the rows drew the new windows: drop the zoom preview transform before the browser paints
+  useLayoutEffect(() => clearPreview(), [windows, clearPreview]);
   const domains = useMemo(() => windows.map((w) => windowToPlaces(chromoBins, w)).filter(Boolean), [windows, chromoBins]);
 
   // ----- one locus for the heatmap and the tracks (graph-picker reports with the heatmap shown): the tracks' windows
@@ -690,9 +727,11 @@ export default function TrackBrowserPanel() {
   const jxHeader = junctionTrack && tracksState.jx ? junctionTrack : null; // Junctions toggle: the patient junction track too
   const headerH = HEADER.ruler + HEADER.genes + (jxHeader ? junctionH : 0);
 
-  useEffect(() => {
+  // header (ruler, genes, patient junctions) for a set of laid-out windows; also drawn per frame by the zoom preview
+  const drawHeader = useCallback((sl) => {
     const ctx = setupCanvas(headerRef.current, width, headerH);
-    if (!ctx || !slots.length) return;
+    if (!ctx || !sl.length) return;
+    const slots = sl; // eslint-disable-line no-shadow
     drawRuler(ctx, slots, trackLeft, 0, HEADER.ruler);
     drawGenes(ctx, slots, genes, chromoBins, trackLeft, HEADER.ruler, HEADER.genes, HIGHLIGHT_GENES);
     const label = (s, y) => {
@@ -713,7 +752,9 @@ export default function TrackBrowserPanel() {
       if (!narrow) label("height = cells", y + 31);
     }
     hitsRef.current.header = hits;
-  }, [width, headerH, slots, genes, chromoBins, junctions, jxHeader, trackLeft, junctionH, narrow]);
+  }, [width, headerH, genes, chromoBins, junctions, jxHeader, trackLeft, junctionH, narrow]);
+  useEffect(() => drawHeader(slots), [drawHeader, slots]);
+  live.current.drawHeader = (nextWindows) => drawHeader(layoutWindows(nextWindows, contentW - 2 * gapX, gapX));
 
   // pinned rows (tall, above the stack)
   const pinnedRows = useMemo(
@@ -800,7 +841,8 @@ export default function TrackBrowserPanel() {
           {!isClade && !narrow && (it.extras || []).map((e, k) => (e.h >= 18 && it.height >= 60 ? <div key={e.key} style={{ color: COLORS.muted, position: "absolute", top: gH + cH + (it.extras || []).slice(0, k).reduce((x, y) => x + y.h, 0) + 2 }}>{{ allelic: "allelic CN", hets: "het SNPs", snv: "SNVs" }[e.key]}</div> : null))}
         </div>
         <TrackLocusContext.Provider value={sampleScales ? { ...locus, scales: scalesFor(isClade ? members[0] : row.id) } : locus}>
-        <div style={{ position: "absolute", left: leftW, top: 0, width: contentW }}>
+        <div style={{ position: "absolute", left: leftW, top: 0, width: contentW, clipPath: "var(--tb-clip, none)" }}>
+          <div style={{ transform: "var(--tb-preview, none)", transformOrigin: `${gapX + (slots[0]?.x0 || 0)}px 0` }}>
           {gH > 0 && (graphStyle === "ggraph"
             ? (gStatus === "ok" ? <GraphPlotRow raw={raw} pb={pb} height={gH} width={contentW} minFrac={minFrac} onJunction={(j) => openReads(j, isClade ? null : row.id)} interacting={interacting} unit={unit} /> : <NoteRow text={graphNote} width={contentW} height={gH} />)
             : <CanvasRow kind={isClade ? "clade" : "cell"} unit={unit} row={row} pb={pb} graph={raw} graphH={gH} covH={0} width={contentW} minFrac={minFrac} graphStatus={gStatus} missingAll={missingAll} />)}
@@ -820,6 +862,7 @@ export default function TrackBrowserPanel() {
               unit={unit}
             />
           ))}
+          </div>
         </div>
         </TrackLocusContext.Provider>
         {!pinnedRow && gH > 0 && handle("graph", gH)}
@@ -970,7 +1013,7 @@ export default function TrackBrowserPanel() {
   if (!patientId) return <Alert type="info" showIcon message="Track browser: open a single-cell patient." />;
   if (!cells.length) return <Alert type="info" showIcon message="Track browser: cells not available for this patient." />;
 
-  const tip = hover ? tooltipText(hover, { data, slots, chromoBins, genes, pseudobulk, cellOrder, unitById }) : null;
+  const tip = hover && !interacting ? tooltipText(hover, { data, slots, chromoBins, genes, pseudobulk, cellOrder, unitById }) : null;
   const heightMenu = (
     <div style={{ width: 260 }}>
       {[["graph", "graph rows"], ["coverage", "coverage rows"]].map(([k, lab]) => (

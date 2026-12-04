@@ -78,3 +78,19 @@ describe("smooth zoom gesture (brief 37)", () => {
     expect(f).toBeLessThan(2.1);
   });
 });
+
+describe("single-window zoom preview (brief 37)", () => {
+  const { previewTransform } = require("./gesture");
+  it("moves and stretches the drawn window onto the target window", () => {
+    const base = [{ chrom: "9", start: 1000, end: 2000 }];
+    const W = 500;
+    const px = (w, x) => ((x - w.start) / (w.end - w.start)) * W;
+    [[{ chrom: "9", start: 1200, end: 1700 }], [{ chrom: "9", start: 500, end: 2500 }], [{ chrom: "9", start: 1300, end: 2300 }]].forEach((next) => {
+      const t = previewTransform(base, next, W);
+      [1000, 1500, 1800].forEach((x) => expect(px(base[0], x) * t.scale + t.tx).toBeCloseTo(px(next[0], x), 6));
+    });
+    expect(previewTransform(base, base, W)).toMatchObject({ tx: 0, scale: 1 });
+    expect(previewTransform(base, [{ chrom: "8", start: 1, end: 2 }], W)).toBeNull();
+    expect(previewTransform([base[0], base[0]], [base[0], base[0]], W)).toBeNull();
+  });
+});

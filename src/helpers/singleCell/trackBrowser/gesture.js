@@ -82,3 +82,20 @@ export function wheelFactor(event) {
   const f = wheelZoomFactor({ deltaY: event?.deltaY || event?.deltaX || 0, deltaMode: event?.deltaMode || 0, pinch: Boolean(event?.ctrlKey) });
   return Math.max(0.5, Math.min(2, Number.isFinite(f) ? f : 1));
 }
+
+/**
+ * CSS preview of a single-window zoom / pan (no redraw during the gesture, like the heatmap's preview): the content
+ * drawn for `base` (one window) is moved and stretched so that it sits where `next` would draw it, with the transform
+ * origin at the window's left edge. Returns { tx, scale, css } or null when it cannot be previewed (several windows,
+ * another chromosome).
+ */
+export function previewTransform(base, next, width) {
+  if (!Array.isArray(base) || !Array.isArray(next) || base.length !== 1 || next.length !== 1) return null;
+  const [a, b] = [base[0], next[0]];
+  if (!a || !b || `${a.chrom}` !== `${b.chrom}`) return null;
+  const span = Math.max(1, b.end - b.start);
+  const scale = (a.end - a.start) / span;
+  const tx = ((a.start - b.start) * width) / span;
+  if (!Number.isFinite(scale) || !Number.isFinite(tx)) return null;
+  return { tx, scale, css: `translateX(${tx.toFixed(2)}px) scaleX(${scale.toFixed(5)})` };
+}

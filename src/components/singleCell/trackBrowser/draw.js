@@ -112,8 +112,11 @@ export function drawGenes(ctx, slots, genes, chromoBins, left, y, h, highlight =
       if (genesEndPoint[i] < g0 || genesStartPoint[i] > g1) continue;
       hits.push(i);
     }
-    hits.sort((a, b) => (hl.has(`${geneTitles[b]}`.toUpperCase()) - hl.has(`${geneTitles[a]}`.toUpperCase())) || (genesWeight?.[b] || 0) - (genesWeight?.[a] || 0));
+    // highlighted genes first, then by weight (the flag computed once per gene, not in every comparison)
+    const special = new Map(hits.map((i) => [i, hl.has(`${geneTitles[i]}`.toUpperCase())]));
+    hits.sort((a, b) => (special.get(b) - special.get(a)) || (genesWeight?.[b] || 0) - (genesWeight?.[a] || 0));
     const lanes = [[], []];
+    let tried = 0; // labels tried (level of detail: at most 160 per window; bars for up to 800 genes)
     const x0 = left + s.x0;
     ctx.save();
     ctx.beginPath();
@@ -122,17 +125,19 @@ export function drawGenes(ctx, slots, genes, chromoBins, left, y, h, highlight =
     hits.slice(0, 800).forEach((i) => {
       const a = x0 + ((genesStartPoint[i] - g0) / span) * s.width;
       const b = x0 + ((genesEndPoint[i] - g0) / span) * s.width;
-      const special = hl.has(`${geneTitles[i]}`.toUpperCase());
-      ctx.fillStyle = special ? "#b03060" : "#5b7fa6";
+      const isHl = special.get(i);
+      ctx.fillStyle = isHl ? "#b03060" : "#5b7fa6";
       ctx.fillRect(a, y + h - 8, Math.max(1.5, b - a), 6);
+      if (tried >= 160) return;
+      tried += 1;
       const label = `${geneTitles[i]}`;
-      ctx.font = `${special ? "700" : ""} 11px system-ui, sans-serif`;
+      ctx.font = `${isHl ? "700" : ""} 11px system-ui, sans-serif`;
       const lw = ctx.measureText(label).width + 6;
       const lx = Math.max(x0, Math.min(x0 + s.width - lw, (a + b) / 2 - lw / 2));
       const lane = lanes.findIndex((taken) => !taken.some(([p, q]) => lx < q && lx + lw > p));
       if (lane < 0) return;
       lanes[lane].push([lx, lx + lw]);
-      text(ctx, label, lx + 3, y + h - 16 - lane * 14, { size: 11, color: special ? "#b03060" : "#334", weight: special ? "700" : "" });
+      text(ctx, label, lx + 3, y + h - 16 - lane * 14, { size: 11, color: isHl ? "#b03060" : "#334", weight: isHl ? "700" : "" });
     });
     ctx.restore();
   });
