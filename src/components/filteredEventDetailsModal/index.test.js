@@ -354,10 +354,12 @@ describe("FilteredEventDetailsModal", () => {
     const modal = createModal(); modal.handleModalOpenChange(true);
     const event = { preventDefault: jest.fn(), stopPropagation: jest.fn() };
     getReviewShortcutAction.mockReturnValue("previousTab"); modal.handleReviewKeyDown(event);
-    expect(modal.state.activeTab).toBe("plots");
+    expect(modal.state.activeTab).toBe("reads");
+    modal.handleReviewKeyDown(event); expect(modal.state.activeTab).toBe("plots");
     modal.handleReviewKeyDown(event); expect(modal.state.activeTab).toBe("plots");
     getReviewShortcutAction.mockReturnValue("nextTab"); modal.handleReviewKeyDown(event);
-    expect(modal.state.activeTab).toBe("alteration");
+    expect(modal.state.activeTab).toBe("reads");
+    modal.handleReviewKeyDown(event); expect(modal.state.activeTab).toBe("alteration");
     modal.handleReviewKeyDown(event); expect(modal.state.activeTab).toBe("variantQc");
     modal.handleReviewKeyDown(event); expect(modal.state.activeTab).toBe("variantQc");
   });
