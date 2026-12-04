@@ -421,7 +421,7 @@ export function hicTrack(state) {
     units: state.units || [],
     mode: state.mode === "square" ? "square" : "triangle",
     resolution: state.resolution == null ? "auto" : Number(state.resolution),
-    normalization: ["balanced", "vc", "raw"].includes(state.normalization) ? state.normalization : "auto",
+    normalization: ["balanced", "vc", "raw", "auto"].includes(state.normalization) ? state.normalization : "raw",
     color: { scale: state.log === false ? "linear" : "log", max: state.max == null ? `p${Math.round((state.quantile ?? 0.99) * 100)}` : Number(state.max), palette: "white-red", shared: normShared(state.shareMax) },
     junctions: { overlay: overlays[0].on, source: "graph" },
     overlays,
@@ -441,7 +441,8 @@ export function hicStateFromTrack(t = {}) {
     units: Array.isArray(t.units) ? t.units : [],
     mode: t.mode === "square" ? "square" : "triangle",
     resolution: t.resolution == null || t.resolution === "auto" ? null : Number(t.resolution),
-    normalization: ["balanced", "vc", "raw"].includes(t.normalization) ? t.normalization : "auto",
+    // NYU instances: raw counts by default for every view (single and multi-window); "auto" stays selectable
+    normalization: ["balanced", "vc", "raw", "auto"].includes(t.normalization) ? t.normalization : "raw",
     log: t.color?.scale !== "linear",
     quantile: pm ? Number(pm[1]) / 100 : 0.99,
     max: Number.isFinite(Number(max)) && typeof max !== "string" ? Number(max) : null,
