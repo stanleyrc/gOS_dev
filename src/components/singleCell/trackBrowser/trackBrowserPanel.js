@@ -332,11 +332,12 @@ export default function TrackBrowserPanel() {
   const unitById = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
   const treeLayout = useMemo(() => {
     const source = tree?.data?.source;
-    if (!source || !unitIds.length) return { layout: null, order: unitIds };
+    // a graph-picker report mixes graph types (bulk, clones, pseudobulks, cells): rows stay in type order, no tree
+    if (picker || !source || !unitIds.length) return { layout: null, order: unitIds };
     const built = treeForCells(source, unitIds);
     if (!built.layout) return { layout: null, order: unitIds };
     return { layout: clipLongBranches(built.layout, longBranchCap(built.layout)), order: [...built.layout.leaves, ...built.unplaced] };
-  }, [tree, unitIds]);
+  }, [tree, unitIds, picker]);
   // multi-sample reports grouped by sample (layout.group_by): rows follow the Hi-C unit order (sample, then cluster)
   const cellOrder = useMemo(() => {
     if (!multiSample || hicLayout.groupBy !== "sample" || (mode === "cells" && treeLayout.layout)) return treeLayout.order;
