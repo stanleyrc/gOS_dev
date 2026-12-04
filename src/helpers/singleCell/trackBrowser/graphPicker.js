@@ -104,7 +104,18 @@ const unescapeKey = (k) => `${k}`.replace(/%2C/gi, ",").replace(/%25/g, "%");
 export function readPick(search) {
   try {
     const v = new URLSearchParams(search).get(URL_PARAM);
-    return v == null ? null : `${v}`.split(",").map((s) => unescapeKey(s.trim())).filter(Boolean);
+    if (v == null) return null;
+    // a fragment without a "t:" / "g:" / "u:" prefix after a type / group key is the rest of a name that held a comma
+    // (links whose %2C was decoded on the way): "g:Cells SC28,old (ratio)" -> "g:Cells SC28, old (ratio)"
+    const out = [];
+    `${v}`.split(",").forEach((raw) => {
+      const k = unescapeKey(raw.trim());
+      if (!k) return;
+      const prev = out[out.length - 1];
+      if (prev && /^[tg]:/.test(prev) && !/^[tgu]:/.test(k)) out[out.length - 1] = `${prev}, ${k}`;
+      else out.push(k);
+    });
+    return out;
   } catch (e) {
     return null;
   }

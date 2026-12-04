@@ -32,6 +32,9 @@ export default function RowLabelsCanvas({ labels, bands = [], width, height, nRo
       return;
     }
     ctx.font = "10px system-ui, sans-serif";
+    // every band is labelled, also one-row bands (e.g. the bulk graph or the all-cells pseudobulk), unless the label
+    // would overlap the previous one
+    let lastY = -Infinity;
     bands.forEach((b) => {
       const y0 = b.start * rowH;
       const h = (b.end - b.start + 1) * rowH;
@@ -39,11 +42,13 @@ export default function RowLabelsCanvas({ labels, bands = [], width, height, nRo
         ctx.fillStyle = colorOf(b.value) || "#bbb";
         ctx.fillRect(width - 3, y0, 3, Math.max(1, h - 0.5));
       }
-      if (h < 10) return;
+      const yMid = Math.max(y0 + h / 2, 5);
+      if (yMid - lastY < 10) return;
+      lastY = yMid;
       ctx.fillStyle = "#333";
       let text = `${b.value ?? ""} (${b.end - b.start + 1})`;
       while (text.length > 3 && ctx.measureText(text).width > width - 8) text = `${text.slice(0, -2)}…`;
-      ctx.fillText(text, width - 6, y0 + h / 2);
+      ctx.fillText(text, width - 6, yMid);
     });
   }, [labels, bands, width, height, nRows, pixelRatio, colorOf]);
   const rowAt = (event) => {

@@ -66,6 +66,7 @@ describe("graph picker", () => {
     u.searchParams.set("graphs", writePick(commas));
     expect(readPick(u.search)).toEqual(commas);
     expect(writePick(commas)).toBe("g:Cells SC28%2C old (ratio),u:a%25b,t:Pseudobulk");
+    expect(readPick("?graphs=t:Bulk,g:Cells SC28,old (ratio),u:c1")).toEqual(["t:Bulk", "g:Cells SC28, old (ratio)", "u:c1"]);
     expect(validPick(units, typeById, ["t:Bulk WGS", "t:gone", "g:cells B", "g:gone", "u:c1", "u:gone", "pb1"])).toEqual(["t:Bulk WGS", "g:cells B", "u:c1", "pb1"]);
   });
 });
