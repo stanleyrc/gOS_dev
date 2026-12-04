@@ -1,5 +1,6 @@
 // Row layout of the track browser: pseudobulk-first rows, row heights (slider, presets, per-track overrides,
 // auto-fit) and per-window y scales. d3-free (jest).
+import { extraHeights } from "./trackToggles";
 
 export const HEIGHT_MIN = 12;
 export const HEIGHT_MAX = 200;
@@ -52,7 +53,7 @@ export function subRowHeights(row, base, overrides = {}, tracks = { graph: true,
 export function autoFitBase(rows, base, overrides, tracks, viewH, gap = 3) {
   const total = (b) => rows.reduce((s, r) => {
     const h = subRowHeights(r, b, overrides, tracks);
-    return s + h.graph + h.coverage + gap;
+    return s + h.graph + h.coverage + rowExtras(r, tracks, b, overrides).reduce((x, e) => x + e.h, 0) + gap;
   }, 0);
   let b = Math.max(base, AUTO_FIT_MIN);
   if (total(b) >= viewH) return clampHeight(b);
@@ -68,12 +69,16 @@ export function autoFitBase(rows, base, overrides, tracks, viewH, gap = 3) {
   return clampHeight(b);
 }
 
-/** Cumulative row offsets: [{ row, top, height, graph, coverage }] and the total height. */
+/** Extra sub-rows (allelic CN, het SNPs, SNVs) of a unit row when those tracks are on: [{ key, h }]; none for clades. */
+export const rowExtras = (row, tracks, base, overrides = {}) => (row.kind === "clade" ? [] : extraHeights(tracks, clampHeight(base), overrides || {}));
+
+/** Cumulative row offsets: [{ row, top, height, graph, coverage, extras }] and the total height. */
 export function rowOffsets(rows, base, overrides, tracks, gap = 3) {
   let top = 0;
   const out = rows.map((row) => {
     const h = subRowHeights(row, base, overrides, tracks);
-    const item = { row, top, height: h.graph + h.coverage, graph: h.graph, coverage: h.coverage };
+    const extras = rowExtras(row, tracks, base, overrides);
+    const item = { row, top, height: h.graph + h.coverage + extras.reduce((x, e) => x + e.h, 0), graph: h.graph, coverage: h.coverage, extras };
     top += item.height + gap;
     return item;
   });

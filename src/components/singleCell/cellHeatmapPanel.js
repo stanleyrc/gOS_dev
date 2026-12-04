@@ -37,6 +37,9 @@ import { TMB_TRACK, cellTmbMap, fmtTmb, tmbAxisMax, tmbBarColor, tmbBarFraction,
 import { themePalette } from "../../helpers/singleCell/themes";
 import { layoutTree } from "../../helpers/singleCell/newick";
 import HeatmapLegend from "./heatmapLegend";
+import RowLabelsCanvas from "./rowLabelsCanvas";
+import { pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
+import { rowBands, rowLabel } from "../../helpers/singleCell/trackBrowser/heatmapView";
 import MutationSidePanel, { SNV_CATEGORIES } from "./mutationSidePanel";
 import { snvCategoryLabel } from "../../helpers/singleCell/snvCategoryLabels";
 import { filterSnvColumns, hasCladeScores } from "../../helpers/singleCell/snvSites";
@@ -172,6 +175,13 @@ export default function CellHeatmapPanel() {
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const sc = useSelector((state) => state.SingleCell);
+  // graph-picker reports (metadata graph_picker): rows are genome graphs of several types (bulk, clone WGS, pseudobulk,
+  // cells) in type order, with a type strip, row names (label · ploidy) and type separators
+  const caseMeta = useSelector((state) => state.CaseReport?.metadata);
+  const picker = useMemo(
+    () => (caseMeta && sc.patient && `${caseMeta.caseReportId}` === `${sc.patient.caseReportId}` ? pickerConfig(caseMeta) : null),
+    [caseMeta, sc.patient]
+  );
   const { domains, chromoBins, defaultDomain, genomeLength, zoomedByCmd } = useSelector((state) => state.Settings);
   const expression = useSelector((state) => state.ScAnalysis.expression);
   const geneList = useSelector((state) => state.ScAnalysis.geneList);
@@ -382,6 +392,7 @@ export default function CellHeatmapPanel() {
   const metadataFields = withQcColumn(layout.annotationFields, annotationOptions);
   // with final clades the default strips are the clade label + lineage only (the older named-clade / ecDNA strips stay in the field picker)
   if (!layout.annotationFieldsTouched && !cfDoc) defaultCladeEcdnaFields(annotationOptions).forEach((f) => { if (!metadataFields.includes(f)) metadataFields.push(f); });
+  if (picker && !layout.annotationFieldsTouched && annotationOptions.includes(picker.typeField) && !metadataFields.includes(picker.typeField)) metadataFields.unshift(picker.typeField);
   const cfFields = cfDoc ? cfStripFields(cfDoc, cf.colorBy).filter((f) => annotationOptions.includes(f)) : [];
   Object.values(CF_FIELDS).forEach((f) => {
     const i = metadataFields.indexOf(f);
@@ -412,8 +423,12 @@ export default function CellHeatmapPanel() {
   // Genomic columns start at genomeLeft and leave rightSpace, wide enough for
   // the 50 px-margin genome plots (and the nested cell tracks) to be padded to match.
   // the heatmap canvas starts after the annotation strips, a gap, the strip drag handle and another gap
-  const leftPad = Math.max(0, MIN_GENOME_LEFT - (treeBlock + annotationWidth + STRIP_HANDLE + 2 * GAP));
-  const genomeLeft = leftPad + treeBlock + annotationWidth + STRIP_HANDLE + 2 * GAP;
+  // row names (label · ploidy) left of the strips when there is no tree (on by default in graph-picker reports)
+  const showRowLabels = !hasTree && (layout.rowLabels ?? Boolean(picker));
+  const rowLabelW = Math.round(Math.max(90, Math.min(200, containerWidth * 0.12)));
+  const labelBlock = showRowLabels ? rowLabelW + GAP : 0;
+  const leftPad = Math.max(0, MIN_GENOME_LEFT - (treeBlock + labelBlock + annotationWidth + STRIP_HANDLE + 2 * GAP));
+  const genomeLeft = leftPad + treeBlock + labelBlock + annotationWidth + STRIP_HANDLE + 2 * GAP;
   // Panels right of the strips: CN heatmap | drivers | SNVs beside. Widths are the automatic ones, or the split the
   // user dragged (fractions layout.cnw / drvbw / snbw, URL cnw / drvbw / snbw; live while a splitter moves).
   const [dragSplit, setDragSplit] = useState(null);
@@ -660,6 +675,10 @@ export default function CellHeatmapPanel() {
   }, []);
 
   const rowOf = useMemo(() => new Map(order.map((id, k) => [id, k])), [order]);
+  // row names, group bands (labels of short rows) and type bands (separators) of rows without a tree
+  const rowLabels = useMemo(() => (showRowLabels ? order.map((id) => rowLabel(cellById.get(id), id)) : []), [showRowLabels, order, cellById]);
+  const groupBands = useMemo(() => (showRowLabels ? rowBands(order, (id) => cellById.get(id)?.clone_id ?? "") : []), [showRowLabels, order, cellById]);
+  const typeBands = useMemo(() => (picker && !hasTree ? rowBands(order, (id) => typeOfCell(cellById.get(id), picker)) : []), [picker, hasTree, order, cellById]);
   const selectedRows = useMemo(
     () => new Set(selectedCellIds.map((id) => rowOf.get(id)).filter((r) => r != null)),
     [selectedCellIds, rowOf]
@@ -1366,7 +1385,7 @@ export default function CellHeatmapPanel() {
         ? drawnEntry.label || drawnEntry.name
         : tree.method === "file" && (Array.isArray(sc.altTrees?.data) ? sc.altTrees.data : []).find((x) => x?.name === "gos")?.short_label // tree.nwk named by its index entry (e.g. "SNV tree")
           || t(`components.single-cell.tree.${tree.method}`)
-      : t("components.single-cell.tree.none");
+      : tree.method === "picker" ? t("components.single-cell.tree.picker") : t("components.single-cell.tree.none");
   const altIndex = useSelector((s) => s.SingleCell.altTrees?.data);
   const treeQuality = drawnEntry && tree.method === "file" ? drawnEntry.note || null : treeQualityNote(altIndex); // e.g. "weak: relaxed site set, 356 sites" (trees/index.json note)
   const lengthVariants = useMemo(() => treeVariants(altIndex), [altIndex]); // branch-length versions of the drawn tree (trees/index.json topology_of) and drawable trees
@@ -1594,6 +1613,11 @@ export default function CellHeatmapPanel() {
                 <Button size="small" onClick={() => dispatch(singleCellActions.updateLayout({ selectedClones: [], hiddenClones: [] }))}>Reset clones</Button>
               )}
             </Space>
+          )}
+          {!hasTree && (
+            <Checkbox checked={showRowLabels} onChange={(e) => dispatch(singleCellActions.updateLayout({ rowLabels: e.target.checked }))} data-testid="row-labels-toggle">
+              <Tooltip title="Row names left of the strips (name · ploidy ψ); rows shorter than 7 px show their group instead">Row labels</Tooltip>
+            </Checkbox>
           )}
           {hasPloidy && (
             <Checkbox
@@ -2121,7 +2145,7 @@ export default function CellHeatmapPanel() {
               </>
             )}
             <StripLabels
-              left={hasTree && cfModel ? GAP : leftPad + treeBlock}
+              left={hasTree && cfModel ? GAP : leftPad + treeBlock + labelBlock}
               columnWidth={ANNOTATION_COLUMN}
               labels={[
                 t("components.single-cell.heatmap.strip-selected"),
@@ -2265,6 +2289,20 @@ export default function CellHeatmapPanel() {
                   if (h.kind === "clade") pickClade(h.clade.id);
                   else if (h.kind === "lineage") pickClade(`lineage:${h.index}`);
                 }}
+              />
+            )}
+            {showRowLabels && (
+              <RowLabelsCanvas
+                labels={rowLabels}
+                bands={groupBands}
+                width={rowLabelW}
+                height={height}
+                nRows={nRows}
+                pixelRatio={pixelRatio}
+                colorOf={(g) => cloneColors?.[g]}
+                onHover={({ row }, event) => hoverCell(row, null, event)}
+                onLeave={clearHover}
+                onClick={handleRowClick}
               />
             )}
             <HeatmapCanvas
@@ -2455,6 +2493,14 @@ export default function CellHeatmapPanel() {
             {heatmapType === "cn" && (
               <PinnedGenesOverlay left={genomeLeft} width={heatWidth} top={0} bottom={0} />
             )}
+            {typeBands.slice(1).map((b) => (
+              <div
+                key={`type-sep-${b.start}`}
+                className="sc-type-sep"
+                title={`${b.value}`}
+                style={{ position: "absolute", top: (b.start * height) / nRows - 1, height: 0, left: leftPad + treeBlock, right: 0, borderTop: "2px solid rgba(0,0,0,0.55)", pointerEvents: "none", zIndex: 2 }}
+              />
+            ))}
             {selectedRuns.map(([a, b]) => (
               <div
                 key={`sel${a}`}
@@ -2462,7 +2508,7 @@ export default function CellHeatmapPanel() {
                 style={{
                   top: (a * height) / nRows,
                   height: Math.max(2, ((b - a + 1) * height) / nRows),
-                  left: leftPad + treeBlock,
+                  left: leftPad + treeBlock + labelBlock,
                 }}
               />
             ))}
@@ -2472,7 +2518,7 @@ export default function CellHeatmapPanel() {
                 style={{
                   top: (hoverRange[0] * height) / nRows,
                   height: Math.max(2, ((hoverRange[1] - hoverRange[0] + 1) * height) / nRows),
-                  left: leftPad + treeBlock,
+                  left: leftPad + treeBlock + labelBlock,
                 }}
               />
             )}
@@ -2482,7 +2528,7 @@ export default function CellHeatmapPanel() {
                 style={{
                   top: (hoverRow * height) / nRows,
                   height: Math.max(2, height / nRows),
-                  left: leftPad + treeBlock,
+                  left: leftPad + treeBlock + labelBlock,
                 }}
               />
             )}
@@ -2506,6 +2552,12 @@ export default function CellHeatmapPanel() {
             onReset={() => dispatch(singleCellActions.updateLayout({ heatmapHeight: null }))}
           />}
           <div className="sc-heatmap-footer">
+            {picker && heatmapType === "cn" && (
+              <div className="sc-legend" data-testid="cn-source-graphs" style={{ fontSize: 12 }}>
+                <Text strong type="secondary">CN source = graphs:</Text>{" "}
+                <Text type="secondary">each row is one JaBbA genome graph (its segments' integer CN from complex.json): bulk, clone WGS, pseudobulk or single cell, grouped by type (dark lines) and group, no tree.</Text>
+              </div>
+            )}
             <HeatmapLegend
               type={heatmapType}
               cnMode={cnMode}

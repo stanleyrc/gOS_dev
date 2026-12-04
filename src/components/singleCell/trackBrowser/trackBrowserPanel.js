@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import {
-  Alert, Button, Card, Input, InputNumber, Popover, Segmented, Select, Slider, Space, Switch, Tag, Tooltip, TreeSelect, Typography,
+  Alert, Button, Card, Checkbox, Input, InputNumber, Popover, Segmented, Select, Slider, Space, Switch, Tag, Tooltip, TreeSelect, Typography,
 } from "antd";
 import { DownloadOutlined, LeftOutlined, RightOutlined, SettingOutlined, ZoomInOutlined, ZoomOutOutlined } from "@ant-design/icons";
 import useContainerWidth from "../useContainerWidth";
@@ -26,7 +26,18 @@ import { defaultHicLayout, hicLayoutFromSpec, hicLayoutToSpec, loadHicLayout, sa
 import PairedHicView from "./pairedHicView";
 import useUnitData from "./useUnitData";
 import { COLORS, drawGenes, drawJunctions, drawRuler, drawTree, hitTest, setupCanvas } from "./draw";
-import { CanvasRow, GraphPlotRow, NoteRow } from "./trackRow";
+import { CanvasRow, ExtraRow, GraphPlotRow, NoteRow } from "./trackRow";
+import CellHeatmapPanel from "../cellHeatmapPanel";
+import SingleCellWrapper from "../index.style";
+import singleCellActions from "../../../redux/singleCell/actions";
+import settingsActions from "../../../redux/settings/actions";
+import { createGesture, wheelFactor } from "../../../helpers/singleCell/trackBrowser/gesture";
+import {
+  TRACK_TOGGLES, URL_PARAM as TRACKS_PARAM, availability, availabilityLabel, defaultTracks, readTracks, toggleDisabled, withoutJunctions, writeTracks,
+} from "../../../helpers/singleCell/trackBrowser/trackToggles";
+import {
+  VIEWS, VIEW_PARAM, domainsToWindows, isolateForPick, readView, sameDomains, sameIsolate, showsHeatmap, showsTracks, toggleType, typeCounts, windowsToDomains,
+} from "../../../helpers/singleCell/trackBrowser/heatmapView";
 import { TrackLocusContext } from "./locusContext";
 import HicSection from "./hicTrack";
 import { defaultHicUnits, hicStateFromTrack, hicTrack } from "../../../helpers/singleCell/trackBrowser/hic";
@@ -179,8 +190,28 @@ export default function TrackBrowserPanel() {
   const [windowY, setWindowY] = useState([]);
   const [shareY, setShareY] = useState(false);
   const [locusError, setLocusError] = useState(null);
-  const [showGraph, setShowGraph] = useState(true);
-  const [showCov, setShowCov] = useState(true);
+  // track toggles (Total CN, Coverage, Allelic CN, Het SNPs, SNVs, Junctions), kept in ?tbtracks=
+  const [tracksState, setTracksState] = useState(() => {
+    try {
+      return readTracks(window.location.search, defaultTracks());
+    } catch (e) {
+      return defaultTracks();
+    }
+  });
+  const showGraph = tracksState.graph;
+  const showCov = tracksState.cov;
+  const setShowGraph = useCallback((v) => setTracksState((t) => ({ ...t, graph: Boolean(v) })), []);
+  const setShowCov = useCallback((v) => setTracksState((t) => ({ ...t, cov: Boolean(v) })), []);
+  // view of a graph-picker report: CN heatmap of the picked graphs, the tracks, or both (?tbview=)
+  const [view, setView] = useState(() => {
+    try {
+      return readView(window.location.search);
+    } catch (e) {
+      return "both";
+    }
+  });
+  // smooth zoom / pan: true while a wheel or drag gesture runs (rows draw on canvas, y scales frozen)
+  const [interacting, setInteracting] = useState(false);
   const [mode, setMode] = useState(() => (urlParam("tbmode") === "cells" ? "cells" : "pseudobulk"));
   const [expanded, setExpanded] = useState({});
   // graph rows: the standard gOS genome-graph component ("ggraph", default) or the compact canvas drawing (alternative)
@@ -196,7 +227,7 @@ export default function TrackBrowserPanel() {
     }
   });
   const pickerApplied = useRef(null);
-  const linkAtMount = useRef({ tbmode: urlParam("tbmode"), tblocus: urlParam("tblocus"), trackspec: urlParam("trackspec") });
+  const linkAtMount = useRef({ tbmode: urlParam("tbmode"), tblocus: urlParam("tblocus"), trackspec: urlParam("trackspec"), tbtracks: urlParam(TRACKS_PARAM) });
   const [cladeIds, setCladeIds] = useState(null);
   const [hideNormal, setHideNormal] = useState(false);
   const [reads, setReads] = useState(null);
@@ -239,7 +270,7 @@ export default function TrackBrowserPanel() {
       if (L.hic_mode || L.unit_order || L.group_by || L.interleave != null) setHicLayout(hicLayoutFromSpec(L));
       return null;
     });
-  }, []);
+  }, [setShowGraph, setShowCov]);
   useEffect(() => loadSpec(urlParam("trackspec")), [loadSpec]);
   // view presets: spec files of this report in the dataset's specs/ folder (directory listing), checked by their patient
   useEffect(() => {
@@ -274,7 +305,8 @@ export default function TrackBrowserPanel() {
     if (!haveBins) return;
     const { windows: w, errors } = parseLocus(locusText, chromoBins);
     if (w.length) {
-      setWindows(w);
+      // the same locus (e.g. the text written after a zoom): keep the windows object, no second render
+      setWindows((prev) => (formatLocus(prev) === formatLocus(w) ? prev : w));
       setUrlParam("tblocus", formatLocus(w));
     }
     setLocusError(errors.length ? `could not read: ${errors.join(", ")}` : null);
@@ -283,6 +315,21 @@ export default function TrackBrowserPanel() {
     setWindows(next);
     setLocusText(formatLocus(next));
   }, []);
+  // smooth zoom / pan (brief 37): wheel and drag push target windows; they are drawn at most once per frame with
+  // cheap canvas rows and frozen y scales, and committed (locus text, URL, genome-graph redraw, heatmap) on settle
+  const gestureRef = useRef(null);
+  if (!gestureRef.current) {
+    gestureRef.current = createGesture({
+      onStart: () => setInteracting(true),
+      apply: (next) => setWindows(next),
+      settle: (last) => {
+        setInteracting(false);
+        if (last) applyWindows(last);
+      },
+    });
+  }
+  const gesture = gestureRef.current;
+  useEffect(() => () => gesture.cancel(), [gesture]);
   useEffect(() => setUrlParam("tbmode", mode === (picker?.mode || "pseudobulk") ? null : mode), [mode, picker]);
   // default Hi-C units: the large clusters (>= 100 cells, at most 5), else the first unit
   useEffect(() => {
@@ -307,10 +354,10 @@ export default function TrackBrowserPanel() {
     pickerApplied.current = patientId;
     const link = linkAtMount.current;
     if (!link.tbmode && picker.mode) setMode(picker.mode);
-    if (!link.trackspec && picker.coverage === false) setShowCov(false);
+    if (!link.trackspec && !link.tbtracks && picker.coverage === false) setShowCov(false);
     if (!link.tblocus && !link.trackspec && picker.loci.length) setLocusText(picker.loci[0].locus);
     setPick((p) => (p == null ? (picker.defaultPick.length ? picker.defaultPick : null) : p));
-  }, [picker, patientId]);
+  }, [picker, patientId, setShowCov]);
   useEffect(() => {
     if (picker && pick != null) setUrlParam(PICK_PARAM, writePick(pick) || "none");
   }, [picker, pick]);
@@ -330,6 +377,37 @@ export default function TrackBrowserPanel() {
   }, [allUnits, groups, cladeIds, hideNormal, picker, typeById, pick]);
   const unitIds = useMemo(() => units.map((u) => u.id), [units]);
   const unitById = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
+
+  // ----- graph-picker reports: CN heatmap view of the picked graphs (brief 37)
+  const dispatch = useDispatch();
+  const settingsDomains = useSelector((s) => s.Settings.domains);
+  const defaultDomain = useSelector((s) => s.Settings.defaultDomain);
+  const isolateNow = useSelector((s) => s.SingleCell.layout?.isolateCells);
+  const tracksShown = !picker || showsTracks(view);
+  const heatmapOn = Boolean(picker) && showsHeatmap(view);
+  // the pick drives the heatmap rows too ("show only" list of the Single-Cell heatmap; no pick = every graph)
+  useEffect(() => {
+    if (!picker || !patientId || !allUnits.list.length) return;
+    const want = isolateForPick(patientId, unitIds, pick == null);
+    if (!sameIsolate(want, isolateNow)) dispatch(singleCellActions.updateLayout({ isolateCells: want }));
+  }, [picker, patientId, unitIds, pick, isolateNow, dispatch, allUnits.list.length]);
+  const typeChips = useMemo(() => typeCounts(pickTree), [pickTree]);
+  // the heatmap takes no props: a stable element, so track browser renders (e.g. every zoom frame) never re-render it
+  const heatmapEl = useMemo(() => <CellHeatmapPanel />, []);
+  const typeMembers = useCallback(
+    (key) => {
+      const node = pickTree.find((x) => x.value === key);
+      const out = [];
+      const walk = (n) => (n.children || []).forEach((c) => {
+        out.push(c.value);
+        walk(c);
+      });
+      if (node) walk(node);
+      return out;
+    },
+    [pickTree]
+  );
+  const typeShown = useCallback((key) => pick == null || (pick || []).includes(key), [pick]);
   const treeLayout = useMemo(() => {
     const source = tree?.data?.source;
     // a graph-picker report mixes graph types (bulk, clones, pseudobulks, cells): rows stay in type order, no tree
@@ -348,7 +426,15 @@ export default function TrackBrowserPanel() {
   const rowsList = useMemo(() => buildRows(orderedUnits, mode, expanded), [orderedUnits, mode, expanded]);
   const groupColor = useCallback((g) => allUnits.groups[g]?.color || "#999", [allUnits]);
 
-  const tracksOn = useMemo(() => ({ graph: showGraph, coverage: showCov }), [showGraph, showCov]);
+  const tracksOn = useMemo(
+    () => ({ graph: showGraph, coverage: showCov, allelic: tracksState.allelic, hets: tracksState.hets, snv: tracksState.snv }),
+    [showGraph, showCov, tracksState.allelic, tracksState.hets, tracksState.snv]
+  );
+  const trackDefaults = useMemo(() => defaultTracks({ coverage: picker ? picker.coverage : true }), [picker]);
+  useEffect(() => setUrlParam(TRACKS_PARAM, writeTracks(tracksState, trackDefaults)), [tracksState, trackDefaults]);
+  useEffect(() => {
+    if (picker) setUrlParam(VIEW_PARAM, view === "both" ? null : view);
+  }, [picker, view]);
   const viewH = narrow ? 520 : 680;
   const effBase = autoFit ? autoFitBase(rowsList, base, overrides, tracksOn, viewH, ROW_GAP) : base;
   // the genome-graph component needs room for its bars and axis: graph rows are at least GGRAPH_MIN px in that style
@@ -364,7 +450,20 @@ export default function TrackBrowserPanel() {
     return ids;
   }, [visibleItems, showCov, pinned, hicLayout.hicMode, hic.units]);
 
-  const data = useUnitData({ dataPath, patient: patientId, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles });
+  const extraKeys = useMemo(() => ["allelic", "hets", "snv"].filter((k) => tracksState[k]), [tracksState]);
+  const extraIds = useMemo(() => (extraKeys.length ? visibleItems.filter((it) => it.row.kind === "cell").map((it) => it.row.id) : []), [extraKeys, visibleItems]);
+  // the toggles' files are probed (HEAD) for the shown graphs of picker reports, and for up to 40 rows elsewhere
+  const probeIds = useMemo(() => (picker ? unitIds : unitIds.slice(0, 40)), [picker, unitIds]);
+  const data = useUnitData({
+    dataPath, patient: patientId, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles,
+    extraKeys, extraIds, probeIds, probeKeys: ["cov", "allelic", "hets", "snv"],
+  });
+  const statusOf = useCallback(
+    (k, id) => (k === "graph" ? data.status.get(`graph:${id}`) : data.status.get(`has:${k}:${id}`) || (k === "cov" ? data.status.get(`cov:${id}`) : undefined)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.version]
+  );
+  const avail = useMemo(() => Object.fromEntries(TRACK_TOGGLES.map((t) => [t.key, availability(statusOf, probeIds, t.key)])), [statusOf, probeIds]);
 
   // ----- patient junctions and slice regions
   const [junctions, setJunctions] = useState({ status: "loading", list: [] });
@@ -392,17 +491,41 @@ export default function TrackBrowserPanel() {
   const slots = useMemo(() => layoutWindows(windows, contentW - 2 * gapX, gapX), [windows, contentW, gapX]);
   const domains = useMemo(() => windows.map((w) => windowToPlaces(chromoBins, w)).filter(Boolean), [windows, chromoBins]);
 
+  // ----- one locus for the heatmap and the tracks (graph-picker reports with the heatmap shown): the tracks' windows
+  // set the heatmap's domains when a gesture settles; a heatmap zoom inside one chromosome per domain moves the tracks
+  // (a genome-wide heatmap leaves the tracks where they are)
+  const pushedOnce = useRef(false);
+  useEffect(() => {
+    if (!heatmapOn || interacting || !windows.length) return;
+    const d = windowsToDomains(chromoBins, windows);
+    if (d.length && !sameDomains(d, settingsDomains)) dispatch(settingsActions.updateDomains(d));
+    pushedOnce.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heatmapOn, interacting, windows, chromoBins]);
+  useEffect(() => {
+    if (!heatmapOn || interacting || !pushedOnce.current) return;
+    if (sameDomains(settingsDomains, windowsToDomains(chromoBins, windows))) return;
+    const next = domainsToWindows(chromoBins, settingsDomains);
+    if (next) applyWindows(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsDomains]);
+
   // ----- per-window y scales: auto from the shown units' segment CNs (max or 99th percentile), shared, or manual
+  // (frozen while a zoom / pan gesture runs: no rescan of every graph per frame, no y jumps; recomputed when it ends)
+  const statsRef = useRef(null);
+  const slotsForStats = interacting ? null : slots;
   const windowStats = useMemo(() => {
+    if (interacting && statsRef.current && statsRef.current.length === slots.length) return statsRef.current;
     const vals = slots.map(() => []);
     unitIds.forEach((id) => {
       const g = data.graphs.get(id);
       if (!g) return;
       graphInWindows(g, slots).segments.forEach((sg) => Number.isFinite(sg.cn) && vals[sg.slot].push(sg.cn));
     });
-    return vals.map((v) => ({ max: valueQuantile(v, 1), p99: valueQuantile(v, 0.99) }));
+    statsRef.current = vals.map((v) => ({ max: valueQuantile(v, 1), p99: valueQuantile(v, 0.99) }));
+    return statsRef.current;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unitIds, slots, data.version]);
+  }, [unitIds, slotsForStats, data.version, interacting]);
   const yStates = useMemo(() => slots.map((_, i) => ({ ...DEFAULT_Y, ...(windowY[i] || {}) })), [slots, windowY]);
   const scales = useMemo(() => resolveWindowScales(yStates, windowStats, shareY), [yStates, windowStats, shareY]);
   const differ = scalesDiffer(scales);
@@ -564,7 +687,8 @@ export default function TrackBrowserPanel() {
   // ----- drawing
   const headerRef = useRef(null);
   const hitsRef = useRef({ header: [], body: [], pin: [], tree: [], pinRows: [] });
-  const headerH = HEADER.ruler + HEADER.genes + (junctionTrack ? junctionH : 0);
+  const jxHeader = junctionTrack && tracksState.jx ? junctionTrack : null; // Junctions toggle: the patient junction track too
+  const headerH = HEADER.ruler + HEADER.genes + (jxHeader ? junctionH : 0);
 
   useEffect(() => {
     const ctx = setupCanvas(headerRef.current, width, headerH);
@@ -580,16 +704,16 @@ export default function TrackBrowserPanel() {
     };
     label("genes", HEADER.ruler + 4);
     let hits = [];
-    if (junctionTrack) {
+    if (jxHeader) {
       const y = HEADER.ruler + HEADER.genes;
       const maxCells = junctions.list.reduce((m, j) => Math.max(m, j.nCells), 1);
       hits = drawJunctions(ctx, slots, junctions.list, trackLeft, y, junctionH, maxCells);
       label(junctions.status === "ok" ? "junctions" : `junctions n/a (${junctions.status})`, y + 4);
-      if (!narrow) label(`≥ ${junctionTrack.min?.n_cells_tumour ?? MIN_JUNCTION_CELLS} tumor cells;`, y + 18);
+      if (!narrow) label(`≥ ${jxHeader.min?.n_cells_tumour ?? MIN_JUNCTION_CELLS} tumor cells;`, y + 18);
       if (!narrow) label("height = cells", y + 31);
     }
     hitsRef.current.header = hits;
-  }, [width, headerH, slots, genes, chromoBins, junctions, junctionTrack, trackLeft, junctionH, narrow]);
+  }, [width, headerH, slots, genes, chromoBins, junctions, jxHeader, trackLeft, junctionH, narrow]);
 
   // pinned rows (tall, above the stack)
   const pinnedRows = useMemo(
@@ -635,7 +759,9 @@ export default function TrackBrowserPanel() {
     const members = row.members || [];
     const resolved = isClade && members.every((id) => data.status.get(`graph:${id}`) && data.status.get(`graph:${id}`) !== "loading");
     const missingAll = isClade && resolved && members.length && members.every((id) => data.status.get(`graph:${id}`) !== "ok") ? members.length : 0;
-    const raw = isClade ? null : data.graphs.get(row.id);
+    const rawFull = isClade ? null : data.graphs.get(row.id);
+    const raw = rawFull && !tracksState.jx ? withoutJunctions(rawFull) : rawFull; // Junctions toggle off: no ALT arcs
+    const minFrac = tracksState.jx ? minSupport / 100 : 2;
     const gStatus = isClade ? (pb && pb.n ? "ok" : missingAll ? "missing" : "loading") : data.status.get(`graph:${row.id}`) || "loading";
     const short = isClade ? row.group : picker && unit.label ? `${unit.label}` : `${row.id}`.replace(`${patientId}_`, "");
     const pinKey = row.key;
@@ -651,7 +777,7 @@ export default function TrackBrowserPanel() {
     );
     const graphNote = gStatus === "missing" ? (isClade ? `graph not available (no graph exported for these ${missingAll} cells${row.group === "Normal" ? "; normal cells have no JaBbA fit" : ""})` : "graph not available (no graph exported)") : "graph: loading";
     return (
-      <div key={`${pinnedRow ? "pin" : "row"}:${row.key}`} style={{ position: pinnedRow ? "relative" : "absolute", top: pinnedRow ? undefined : it.top, left: 0, width, height: it.height, marginBottom: pinnedRow ? 6 : 0, borderBottom: "1px solid #eee" }}>
+      <div key={`${pinnedRow ? "pin" : "row"}:${row.key}`} data-tb-row={row.key} style={{ position: pinnedRow ? "relative" : "absolute", top: pinnedRow ? undefined : it.top, left: 0, width, height: it.height, marginBottom: pinnedRow ? 6 : 0, borderBottom: "1px solid #eee" }}>
         <div style={{ position: "absolute", left: treeW, top: 0, width: labelW - 4, height: it.height, overflow: "hidden", borderLeft: `6px solid ${color}`, paddingLeft: 6 + (row.depth ? 10 : 0), fontSize: 11, lineHeight: "14px", background: pinnedRow ? "#fffaf0" : "#fff" }}>
           {isClade ? (
             <>
@@ -671,17 +797,29 @@ export default function TrackBrowserPanel() {
           )}
           {it.height < 44 && <a style={{ fontSize: 11, position: "absolute", right: 2, top: 1 }} onClick={togglePin} title={isPinned ? "unpin" : "pin tall"}>{isPinned ? "×" : "⇕"}</a>}
           {!isClade && it.height >= 60 && !narrow && gH > 0 && cH > 0 && <div style={{ color: COLORS.muted, position: "absolute", top: gH + 2 }}>coverage</div>}
+          {!isClade && !narrow && (it.extras || []).map((e, k) => (e.h >= 18 && it.height >= 60 ? <div key={e.key} style={{ color: COLORS.muted, position: "absolute", top: gH + cH + (it.extras || []).slice(0, k).reduce((x, y) => x + y.h, 0) + 2 }}>{{ allelic: "allelic CN", hets: "het SNPs", snv: "SNVs" }[e.key]}</div> : null))}
         </div>
         <TrackLocusContext.Provider value={sampleScales ? { ...locus, scales: scalesFor(isClade ? members[0] : row.id) } : locus}>
         <div style={{ position: "absolute", left: leftW, top: 0, width: contentW }}>
           {gH > 0 && (graphStyle === "ggraph"
-            ? (gStatus === "ok" ? <GraphPlotRow raw={raw} pb={pb} height={gH} width={contentW} minFrac={minSupport / 100} onJunction={(j) => openReads(j, isClade ? null : row.id)} /> : <NoteRow text={graphNote} width={contentW} height={gH} />)
-            : <CanvasRow kind={isClade ? "clade" : "cell"} unit={unit} row={row} pb={pb} graph={raw} graphH={gH} covH={0} width={contentW} minFrac={minSupport / 100} graphStatus={gStatus} missingAll={missingAll} />)}
+            ? (gStatus === "ok" ? <GraphPlotRow raw={raw} pb={pb} height={gH} width={contentW} minFrac={minFrac} onJunction={(j) => openReads(j, isClade ? null : row.id)} interacting={interacting} unit={unit} /> : <NoteRow text={graphNote} width={contentW} height={gH} />)
+            : <CanvasRow kind={isClade ? "clade" : "cell"} unit={unit} row={row} pb={pb} graph={raw} graphH={gH} covH={0} width={contentW} minFrac={minFrac} graphStatus={gStatus} missingAll={missingAll} />)}
           {cH > 0 && !isClade && (
             <div onMouseMove={(e) => coverageHover(e, it, unit)} onMouseLeave={() => setHover(null)}>
-              <CanvasRow kind="cell" unit={unit} row={row} graph={raw} coverage={data.coverage.get(row.id)} graphH={0} covH={cH} width={contentW} covStatus={data.status.get(`cov:${row.id}`)} />
+              <CanvasRow kind="cell" unit={unit} row={row} graph={raw} coverage={data.coverage.get(row.id)} graphH={0} covH={cH} width={contentW} covStatus={data.status.get(`cov:${row.id}`) === "missing" || data.status.get(`has:cov:${row.id}`) === "missing" ? "missing" : data.status.get(`cov:${row.id}`)} />
             </div>
           )}
+          {!isClade && (it.extras || []).map((e) => (
+            <ExtraRow
+              key={e.key}
+              kind={e.key}
+              data={data.extra.get(`${e.key}:${row.id}`)}
+              status={data.status.get(`x:${e.key}:${row.id}`) === "loading" ? data.status.get(`has:${e.key}:${row.id}`) === "missing" ? "missing" : "loading" : data.status.get(`x:${e.key}:${row.id}`) || data.status.get(`has:${e.key}:${row.id}`)}
+              height={e.h}
+              width={contentW}
+              unit={unit}
+            />
+          ))}
         </div>
         </TrackLocusContext.Provider>
         {!pinnedRow && gH > 0 && handle("graph", gH)}
@@ -716,7 +854,7 @@ export default function TrackBrowserPanel() {
     const [x] = localXY(e);
     const k = slotAt(x);
     if (k < 0) return;
-    drag.current = { k, x: e.clientX, start: windows[k], moved: false };
+    drag.current = { k, x: e.clientX, start: windows[k], all: windows, moved: false };
   };
   const onMove = (e) => {
     const [x, y] = localXY(e);
@@ -727,7 +865,8 @@ export default function TrackBrowserPanel() {
       if (d.moved) {
         const s = slots[d.k];
         const bpPerPx = (d.start.end - d.start.start) / s.width;
-        setWindows(windows.map((w, i) => (i === d.k ? panWindow(d.start, -dx * bpPerPx, chromLength(chromoBins, w.chrom)) : w)));
+        // at most one redraw per animation frame; the full redraw when the drag ends
+        gesture.push(d.all.map((w, i) => (i === d.k ? panWindow(d.start, -dx * bpPerPx, chromLength(chromoBins, w.chrom)) : w)));
       }
       return;
     }
@@ -740,7 +879,7 @@ export default function TrackBrowserPanel() {
     const d = drag.current;
     drag.current = null;
     if (d && d.moved) {
-      setLocusText(formatLocus(windows));
+      gesture.flush();
       return;
     }
     const [x, y] = localXY(e);
@@ -781,7 +920,9 @@ export default function TrackBrowserPanel() {
     if (k < 0) return null;
     const s = slots[k];
     const at = (x - trackLeft - s.x0) / s.width;
-    return applyWindows(windows.map((w, i) => (i === k ? zoomWindow(w, factor, at, chromLength(chromoBins, w.chrom)) : w)));
+    // wheel: zoom from the latest target of the running gesture (steps accumulate), drawn once per frame
+    const cur = gesture.current(windows);
+    return gesture.push(cur.map((w, i) => (i === k ? zoomWindow(w, factor, at, chromLength(chromoBins, w.chrom)) : w)));
   };
   const zoomRef = useRef(zoomAt);
   zoomRef.current = zoomAt;
@@ -790,7 +931,8 @@ export default function TrackBrowserPanel() {
     const handler = (e) => {
       e.preventDefault();
       const r = e.currentTarget.getBoundingClientRect();
-      zoomRef.current((e.deltaY || e.deltaX) > 0 ? 1.25 : 0.8, e.clientX - r.left);
+      // zoom in proportion to the wheel delta (a trackpad's many small events no longer race to the end of the range)
+      zoomRef.current(wheelFactor(e), e.clientX - r.left);
     };
     els.forEach((el) => el.addEventListener("wheel", handler, { passive: false }));
     return () => els.forEach((el) => el.removeEventListener("wheel", handler));
@@ -866,26 +1008,6 @@ export default function TrackBrowserPanel() {
           <Button size="small" icon={<DownloadOutlined />} onClick={exportSpec}>{narrow ? "" : "Export spec"}</Button>
         </Tooltip>
       </Space>
-      <Space wrap style={{ marginBottom: 6 }}>
-        <Segmented size="small" value={mode} onChange={(v) => { setMode(v); setScrollTop(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }} options={[{ label: "clade pseudobulk", value: "pseudobulk" }, { label: "all cells + tree", value: "cells" }]} />
-        {mode === "pseudobulk" && <Space size={4}><Text>clade junctions ≥</Text><InputNumber size="small" min={0} max={100} value={minSupport} onChange={(v) => setMinSupport(v ?? 0)} style={{ width: 62 }} /><Text>% of cells</Text></Space>}
-        {mode === "pseudobulk" && <Button size="small" onClick={() => setExpanded(Object.values(expanded).some(Boolean) ? {} : Object.fromEntries(Object.keys(allUnits.groups).map((g) => [g, true])))}>{Object.values(expanded).some(Boolean) ? "collapse all" : "expand all"}</Button>}
-        <Space size={4}><Switch size="small" checked={showGraph} onChange={setShowGraph} /><Text>graph</Text></Space>
-        <Segmented size="small" value={graphStyle} onChange={setGraphStyle} options={[{ label: "gGraph", value: "ggraph" }, { label: "compact", value: "canvas" }]} />
-        <Space size={4}><Switch size="small" checked={showCov} onChange={setShowCov} /><Text>coverage</Text></Space>
-        <Space size={4}>
-          <Text>row height</Text>
-          <Slider style={{ width: narrow ? 110 : 160, margin: "0 6px" }} min={HEIGHT_MIN} max={HEIGHT_MAX} value={autoFit ? effBase : base} onChange={(v) => { setBase(v); setAutoFit(false); }} />
-          <Text type="secondary" style={{ minWidth: 44 }}>{autoFit ? `${effBase} px (fit)` : `${base} px`}</Text>
-        </Space>
-        <Segmented size="small" value={autoFit ? null : preset} onChange={(v) => { setBase(PRESETS[v]); setOverrides({ graph: null, coverage: null }); setAutoFit(false); }} options={[{ label: "Compact", value: "compact" }, { label: "Readable", value: "readable" }, { label: "Large", value: "large" }]} />
-        <Space size={4}><Switch size="small" checked={autoFit} onChange={setAutoFit} /><Text>auto-fit</Text></Space>
-        <Popover trigger="click" content={heightMenu} title="Per-track heights"><Button size="small" icon={<SettingOutlined />}>{narrow ? "" : "track heights"}</Button></Popover>
-        <Space size={4}><Switch size="small" checked={shareY} onChange={setShareY} /><Text>share y across windows</Text></Space>
-        {!picker && <Select size="small" mode="multiple" allowClear style={{ minWidth: 160 }} placeholder="clones (all)" value={groups} options={groupOptions} onChange={setGroups} />}
-        <Space size={4}><Switch size="small" checked={hideNormal} onChange={setHideNormal} /><Text>hide normal</Text></Space>
-        {cladeIds && <Button size="small" onClick={() => setCladeIds(null)}>show all cells (clade of {cladeIds.length})</Button>}
-      </Space>
       {picker && (
         <Space wrap align="start" style={{ marginBottom: 6 }} data-graph-picker>
           <Text strong>Graphs</Text>
@@ -909,6 +1031,66 @@ export default function TrackBrowserPanel() {
           <Text type="secondary">{units.length} of {allUnits.list.length} graphs shown, in type order; the pick is kept in the link</Text>
         </Space>
       )}
+      {picker && (
+        <Space wrap style={{ marginBottom: 6 }} data-graph-view>
+          <Text strong>View</Text>
+          <Segmented size="small" value={view} onChange={setView} options={VIEWS} />
+          <Text strong style={{ marginLeft: 8 }}>Show all of a type</Text>
+          {typeChips.map((tc) => (
+            <Tag.CheckableTag key={tc.key} checked={typeShown(tc.key)} onChange={() => setPick(toggleType(pick, tc.key, typeMembers(tc.key), pickTree.map((x) => x.value)))} data-type-chip={tc.type}>
+              {tc.type} ({tc.n})
+            </Tag.CheckableTag>
+          ))}
+          {showsHeatmap(view) && (
+            <Tooltip title="Heatmap over the whole genome (the track browser keeps its locus; zooming the heatmap into one chromosome moves the tracks along)">
+              <Button size="small" onClick={() => defaultDomain && dispatch(settingsActions.updateDomains([defaultDomain]))} data-heatmap-genome>genome-wide heatmap</Button>
+            </Tooltip>
+          )}
+        </Space>
+      )}
+      {picker && showsHeatmap(view) && (
+        <SingleCellWrapper>
+          <div data-graph-heatmap style={{ marginBottom: 10 }}>
+            {heatmapEl}
+          </div>
+        </SingleCellWrapper>
+      )}
+      {tracksShown && (
+      <>
+      <Space wrap style={{ marginBottom: 6 }}>
+        <Segmented size="small" value={mode} onChange={(v) => { setMode(v); setScrollTop(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }} options={[{ label: "clade pseudobulk", value: "pseudobulk" }, { label: "all cells + tree", value: "cells" }]} />
+        {mode === "pseudobulk" && <Space size={4}><Text>clade junctions ≥</Text><InputNumber size="small" min={0} max={100} value={minSupport} onChange={(v) => setMinSupport(v ?? 0)} style={{ width: 62 }} /><Text>% of cells</Text></Space>}
+        {mode === "pseudobulk" && <Button size="small" onClick={() => setExpanded(Object.values(expanded).some(Boolean) ? {} : Object.fromEntries(Object.keys(allUnits.groups).map((g) => [g, true])))}>{Object.values(expanded).some(Boolean) ? "collapse all" : "expand all"}</Button>}
+        <Segmented size="small" value={graphStyle} onChange={setGraphStyle} options={[{ label: "gGraph", value: "ggraph" }, { label: "compact", value: "canvas" }]} />
+        <Space size={4}>
+          <Text>row height</Text>
+          <Slider style={{ width: narrow ? 110 : 160, margin: "0 6px" }} min={HEIGHT_MIN} max={HEIGHT_MAX} value={autoFit ? effBase : base} onChange={(v) => { setBase(v); setAutoFit(false); }} />
+          <Text type="secondary" style={{ minWidth: 44 }}>{autoFit ? `${effBase} px (fit)` : `${base} px`}</Text>
+        </Space>
+        <Segmented size="small" value={autoFit ? null : preset} onChange={(v) => { setBase(PRESETS[v]); setOverrides({ graph: null, coverage: null }); setAutoFit(false); }} options={[{ label: "Compact", value: "compact" }, { label: "Readable", value: "readable" }, { label: "Large", value: "large" }]} />
+        <Space size={4}><Switch size="small" checked={autoFit} onChange={setAutoFit} /><Text>auto-fit</Text></Space>
+        <Popover trigger="click" content={heightMenu} title="Per-track heights"><Button size="small" icon={<SettingOutlined />}>{narrow ? "" : "track heights"}</Button></Popover>
+        <Space size={4}><Switch size="small" checked={shareY} onChange={setShareY} /><Text>share y across windows</Text></Space>
+        {!picker && <Select size="small" mode="multiple" allowClear style={{ minWidth: 160 }} placeholder="clones (all)" value={groups} options={groupOptions} onChange={setGroups} />}
+        <Space size={4}><Switch size="small" checked={hideNormal} onChange={setHideNormal} /><Text>hide normal</Text></Space>
+        {cladeIds && <Button size="small" onClick={() => setCladeIds(null)}>show all cells (clade of {cladeIds.length})</Button>}
+      </Space>
+      <Space size={[12, 2]} wrap style={{ marginBottom: 6 }} data-track-toggles>
+        <Text strong>Tracks</Text>
+        {TRACK_TOGGLES.map((t) => {
+          const a = avail[t.key];
+          const none = toggleDisabled(a);
+          const lab = availabilityLabel(a);
+          return (
+            <Tooltip key={t.key} title={none ? `${t.label}: not available (no file) for the shown graphs (${t.file})` : `${t.label} (${t.file}${t.key === "jx" ? ", ALT edges" : ""})${a?.of ? `: ${lab} of the shown graphs have it; the others show "not available (no file)"` : ""}`}>
+              <Checkbox checked={Boolean(tracksState[t.key])} disabled={none && !tracksState[t.key]} onChange={(e) => setTracksState((st) => ({ ...st, [t.key]: e.target.checked }))} data-track-toggle={t.key}>
+                <span style={none ? { color: "#aaa" } : undefined}>{t.label}</span>
+                {lab && <Text type="secondary" style={{ fontSize: 11, marginLeft: 4 }}>{lab}</Text>}
+              </Checkbox>
+            </Tooltip>
+          );
+        })}
+      </Space>
       {hicUnits.length > 0 && (
         <Space wrap style={{ marginBottom: 6 }} data-hic-layout-controls>
           <Text strong>Hi-C layout</Text>
@@ -933,7 +1115,7 @@ export default function TrackBrowserPanel() {
             ? "Clade pseudobulk rows in the gOS genome-graph view: intervals at the median JaBbA CN of the clade's cells (blue band = interquartile range), junctions carried by at least the set % of the clade's cells (hover: cells carrying it). Computed in the browser from the per-cell graphs until the gCells export lands. Click a clade label to list its cells."
             : "Clade pseudobulk rows: black = median JaBbA CN of the clade's cells, blue band = interquartile range, arcs = junctions carried by at least the set % of the clade's cells (thicker = more cells; computed in the browser from the per-cell graphs until the gCells export lands). Click a clade label to list its cells."
           : `${cellOrder.length} ${picker ? "graphs in type order (as picked above)" : "cells in tree order"}. Graph rows: JaBbA segments at CN, arcs = junctions. Coverage rows: grey = binned coverage on the CN scale (each cell's ploidy ψ), red = segments, blue × = expected depth (f × the cell's mean depth, not raw depth).`}
-        {" "}Graph rows use the standard gOS genome-graph view (hover for interval / junction details). Each window has its own y scale. Pin a row to read it tall; click a junction for reads at both breakends; drag the ruler to pan, wheel on it to zoom.
+        {" "}Graph rows use the standard gOS genome-graph view (hover for interval / junction details). Each window has its own y scale. Pin a row to read it tall; click a junction for reads at both breakends; drag the ruler to pan, wheel on it to zoom (smooth: rows draw on canvas while you zoom, the full graph view returns when you stop). Tracks: tick Total CN, Coverage, Allelic CN, Het SNPs, SNVs or Junctions; a graph without the file shows "not available (no file)".
       </div>
       <div ref={wrapRef} style={{ position: "relative", width: "100%" }}>
         <div style={{ position: "relative", height: 26 }}>
@@ -1005,6 +1187,8 @@ export default function TrackBrowserPanel() {
         <Card size="small" style={{ marginTop: 6 }} title={<Space wrap><span>{reads.view.kind === "snv" ? "Reads at SNV / positions (±40 bp)" : "Reads at both breakends"}</span><Text type="secondary" style={{ fontSize: 12 }}>{reads.label} · {reads.carriersNote} · {reads.note}</Text></Space>} extra={<Button size="small" type="text" onClick={() => setReads(null)}>close</Button>}>
           {reads.view.cellIds.length ? <CellIgvPanel key={`${reads.mode}|${reads.view.label}|${readsH}`} view={reads.view} embedded /> : <Alert type="info" showIcon message="reads not available (no cell carries this junction in its graph)" />}
         </Card>
+      )}
+      </>
       )}
     </Card>
     </TrackLocusContext.Provider>

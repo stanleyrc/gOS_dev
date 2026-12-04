@@ -30,6 +30,7 @@ import {
   snvFromMutations,
   snvFromSparse,
 } from "../../helpers/singleCell/cellFiles";
+import { orderUnitsByType, pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
 import { parseRnaSummary } from "../../helpers/singleCell/staticRna";
 import { normalizeFusions } from "../../helpers/singleCell/rnaFusions";
 import { normalizeBreakpointTranscripts, normalizeDnaSupport, normalizeFusionIsoforms } from "../../helpers/singleCell/breakpointRna";
@@ -259,8 +260,15 @@ function* fetchSingleCellData(action = {}) {
         treeVariant = wantVariant;
       }
     }
-    const tree = buildTree(drawnTreeFile, cellIds, snv, cn, genomeLength, rankOf);
+    // a graph-picker report (metadata graph_picker: bulk, clone WGS, pseudobulk and cell graphs side by side) has no tree:
+    // rows stay in type order (declared types, then group, then name); no tree is inferred from these mixed graphs
+    const picker = pickerConfig(metadata?.graph_picker ? metadata : own);
+    const tree = picker && treeFile.status !== "ok" ? { ...missing(), method: "picker" } : buildTree(drawnTreeFile, cellIds, snv, cn, genomeLength, rankOf);
     let order = defaultCellOrder(cells);
+    if (picker) {
+      const typeById = new Map(cells.map((c) => [c.cell_id, typeOfCell(c, picker)]));
+      order = orderUnitsByType(order.map((cid) => ({ id: cid })), typeById, picker).map((u) => u.id);
+    }
     if (tree.status === "ok") {
       const unplaced = new Set(tree.data.unplaced);
       order = [...tree.data.layout.leaves, ...order.filter((c) => unplaced.has(c))];

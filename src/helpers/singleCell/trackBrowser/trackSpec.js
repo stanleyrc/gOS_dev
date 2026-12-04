@@ -37,6 +37,8 @@ export function unitsFromCells(cells, order = [], cloneColors = {}) {
       ploidy: Number(c.ploidy) > 0 ? Number(c.ploidy) : null,
       mean_depth: Number(c.qc_depth) > 0 ? Number(c.qc_depth) : null,
       normal: c.normal === true || c.clone_id === "Normal",
+      // het SNP read counts -> CN (the unit's hets fit), for the Het SNPs track
+      ...(Number.isFinite(Number(c.hets_slope)) && Number(c.hets_slope) > 0 ? { hets_slope: Number(c.hets_slope), hets_intercept: Number(c.hets_intercept) || 0 } : {}),
     };
   });
   const groups = {};

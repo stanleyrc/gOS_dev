@@ -4,7 +4,7 @@ import { dataToGenome } from "../../../helpers/utility";
 import { scaleFrac } from "../../../helpers/singleCell/trackBrowser/layout";
 import { bpToPx } from "../../../helpers/singleCell/trackBrowser/locus";
 import { pseudobulkGenome } from "../../../helpers/singleCell/trackBrowser/pseudobulk";
-import { COLORS, drawCladeRow, drawUnitRow, setupCanvas } from "./draw";
+import { COLORS, drawCladeRow, drawExtraRow, drawUnitRow, setupCanvas } from "./draw";
 import { useTrackLocus } from "./locusContext";
 
 // gGnome.js JSON -> the genome-graph component's genome, cached per raw object (the component compares by identity)
@@ -34,9 +34,23 @@ export const plotMarginsFor = (h, gapX) => ({ gapX, gapTop: 4, gapBottom: 4, bar
  * y scales. Clade rows also get an interquartile band and clip marks on a canvas underneath (no form for those in the
  * component). onJunction(junction) is called when an ALT edge is clicked.
  */
-export function GraphPlotRow({ raw, pb, height, width, minFrac = 0, onJunction }) {
+export function GraphPlotRow({ raw, pb, height, width, minFrac = 0, onJunction, interacting = false, unit = null }) {
   const L = useTrackLocus();
-  const { chromoBins, slots, scales, domains, geometry } = L;
+  const { chromoBins, slots, scales, geometry } = L;
+  // smooth zoom (brief 37): while a wheel / drag gesture runs, the genome-graph component keeps the domains it last drew
+  // (no SVG re-render per frame; it is hidden) and a canvas draws the row at the live windows; the gesture's end redraws it
+  const frozen = useRef(L.domains);
+  if (!interacting) frozen.current = L.domains;
+  const domains = interacting ? frozen.current : L.domains;
+  const live = useRef(null);
+  useEffect(() => {
+    if (!interacting) return;
+    const ctx = setupCanvas(live.current, width, height);
+    if (!ctx) return;
+    const o = { left: geometry.gapX, slots, scales, chromoBins, top: 0 };
+    if (pb) drawCladeRow(ctx, { ...o, pb, graphH: height, clade: { group: "" }, minFrac });
+    else drawUnitRow(ctx, { ...o, unit: unit || { id: "" }, graph: raw, coverage: null, graphH: height, covH: 0, graphStatus: "ok" });
+  }, [interacting, raw, pb, width, height, slots, scales, chromoBins, geometry.gapX, minFrac, unit]);
   const pbJson = useMemo(() => (pb ? pseudobulkGenome(pb, slots, minFrac) : null), [pb, slots, minFrac]);
   const genome = useMemo(() => toPlotGenome(raw || pbJson, chromoBins), [raw, pbJson, chromoBins]);
   const margins = useMemo(() => plotMarginsFor(height, geometry.gapX), [height, geometry.gapX]);
@@ -86,8 +100,9 @@ export function GraphPlotRow({ raw, pb, height, width, minFrac = 0, onJunction }
   if (!genome) return null;
   return (
     <div style={{ position: "relative", width, height }}>
-      <canvas ref={under} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }} />
-      <div style={{ position: "absolute", left: 0, top: 0 }}>
+      <canvas ref={under} style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none", visibility: interacting ? "hidden" : "visible" }} />
+      {interacting && <canvas ref={live} data-tb-live style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none", zIndex: 1 }} />}
+      <div style={{ position: "absolute", left: 0, top: 0, visibility: interacting ? "hidden" : "visible" }}>
         <GenomePlot
           key={genomeKey(genome)}
           width={width}
@@ -119,6 +134,18 @@ export function CanvasRow({ kind, unit, row, pb, graph, coverage, graphH, covH, 
     else drawUnitRow(ctx, { ...o, unit, graph, coverage, graphH, covH, graphStatus, covStatus });
   }, [kind, unit, row, pb, graph, coverage, graphH, covH, width, minFrac, graphStatus, covStatus, missingAll, L.slots, L.scales, L.chromoBins, L.geometry.gapX]);
   return <canvas ref={ref} style={{ display: "block" }} />;
+}
+
+/** Extra sub-row of a unit (allelic CN, het SNPs, SNVs): canvas, redrawn on every locus change (cheap). */
+export function ExtraRow({ kind, data, status, height, width, unit }) {
+  const L = useTrackLocus();
+  const ref = useRef(null);
+  useEffect(() => {
+    const ctx = setupCanvas(ref.current, width, height);
+    if (!ctx) return;
+    drawExtraRow(ctx, { kind, data, status, top: 0, height, left: L.geometry.gapX, slots: L.slots, scales: L.scales, chromoBins: L.chromoBins, hetsSlope: unit?.hets_slope, hetsIntercept: unit?.hets_intercept });
+  }, [kind, data, status, height, width, unit, L.slots, L.scales, L.chromoBins, L.geometry.gapX]);
+  return <canvas ref={ref} data-tb-extra={kind} style={{ display: "block" }} />;
 }
 
 /** Message row in the graph area (missing / loading), with the frame of the windows. */

@@ -1124,7 +1124,8 @@
         "file": "Pipeline phylogeny",
         "snv": "Tree inferred from shared SNVs (UPGMA)",
         "cn": "Tree inferred from copy-number similarity (UPGMA)",
-        "none": "No tree — rows ordered by clone"
+        "none": "No tree — rows ordered by clone",
+        "picker": "No tree — graphs in type order (bulk, clone WGS, pseudobulk, cells)"
       },
       "heatmap": {
         "strip-selected": "Selected",
