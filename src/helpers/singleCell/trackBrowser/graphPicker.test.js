@@ -60,6 +60,12 @@ describe("graph picker", () => {
     expect(readPick(search)).toEqual(keys);
     expect(readPick("?dataset=d")).toBeNull();
     expect(readPick("?graphs=")).toEqual([]);
+    // group names with commas (e.g. "Cells SC28, old (ratio)") survive the link (brief 37)
+    const commas = ["g:Cells SC28, old (ratio)", "u:a%b", "t:Pseudobulk"];
+    const u = new URL("http://x/");
+    u.searchParams.set("graphs", writePick(commas));
+    expect(readPick(u.search)).toEqual(commas);
+    expect(writePick(commas)).toBe("g:Cells SC28%2C old (ratio),u:a%25b,t:Pseudobulk");
     expect(validPick(units, typeById, ["t:Bulk WGS", "t:gone", "g:cells B", "g:gone", "u:c1", "u:gone", "pb1"])).toEqual(["t:Bulk WGS", "g:cells B", "u:c1", "pb1"]);
   });
 });

@@ -320,13 +320,20 @@ export default function TrackBrowserPanel() {
   // One window: a CSS preview (the drawn rows are moved / stretched, the ruler and genes redrawn; no React render per
   // frame); several windows: canvas rows at the live windows. Refs carry the current layout into the callbacks.
   const live = useRef({ windows: [], slots: [], gapX: 40, wrap: null, drawHeader: null, base: null });
-  const clearPreview = useCallback(() => {
+  // the preview sets a transform on each row's content element only (no inherited CSS variable: that restyled the whole
+  // stack, thousands of SVG nodes, every frame) and clips it to the window
+  const setPreview = useCallback((css, clip) => {
     const el = live.current.wrap;
-    if (el) {
-      el.style.removeProperty("--tb-preview");
-      el.style.removeProperty("--tb-clip");
-    }
+    if (!el) return;
+    el.querySelectorAll("[data-tb-pan]").forEach((n) => {
+      n.style.transform = css;
+      n.style.willChange = css ? "transform" : "";
+    });
+    el.querySelectorAll("[data-tb-clip]").forEach((n) => {
+      n.style.clipPath = clip;
+    });
   }, []);
+  const clearPreview = useCallback(() => setPreview("", ""), [setPreview]);
   const gestureRef = useRef(null);
   if (!gestureRef.current) {
     gestureRef.current = createGesture({
@@ -339,8 +346,7 @@ export default function TrackBrowserPanel() {
         const L = live.current;
         const t = L.base ? previewTransform(L.base, next, L.slots[0]?.width || 1) : null;
         if (t) {
-          L.wrap.style.setProperty("--tb-preview", t.css);
-          L.wrap.style.setProperty("--tb-clip", `inset(0 ${L.gapX}px 0 ${L.gapX}px)`);
+          setPreview(t.css, `inset(0 ${L.gapX}px 0 ${L.gapX}px)`);
           if (L.drawHeader) L.drawHeader(next);
           return;
         }
@@ -841,8 +847,8 @@ export default function TrackBrowserPanel() {
           {!isClade && !narrow && (it.extras || []).map((e, k) => (e.h >= 18 && it.height >= 60 ? <div key={e.key} style={{ color: COLORS.muted, position: "absolute", top: gH + cH + (it.extras || []).slice(0, k).reduce((x, y) => x + y.h, 0) + 2 }}>{{ allelic: "allelic CN", hets: "het SNPs", snv: "SNVs" }[e.key]}</div> : null))}
         </div>
         <TrackLocusContext.Provider value={sampleScales ? { ...locus, scales: scalesFor(isClade ? members[0] : row.id) } : locus}>
-        <div style={{ position: "absolute", left: leftW, top: 0, width: contentW, clipPath: "var(--tb-clip, none)" }}>
-          <div style={{ transform: "var(--tb-preview, none)", transformOrigin: `${gapX + (slots[0]?.x0 || 0)}px 0` }}>
+        <div data-tb-clip style={{ position: "absolute", left: leftW, top: 0, width: contentW }}>
+          <div data-tb-pan style={{ transformOrigin: `${gapX + (slots[0]?.x0 || 0)}px 0` }}>
           {gH > 0 && (graphStyle === "ggraph"
             ? (gStatus === "ok" ? <GraphPlotRow raw={raw} pb={pb} height={gH} width={contentW} minFrac={minFrac} onJunction={(j) => openReads(j, isClade ? null : row.id)} interacting={interacting} unit={unit} /> : <NoteRow text={graphNote} width={contentW} height={gH} />)
             : <CanvasRow kind={isClade ? "clade" : "cell"} unit={unit} row={row} pb={pb} graph={raw} graphH={gH} covH={0} width={contentW} minFrac={minFrac} graphStatus={gStatus} missingAll={missingAll} />)}

@@ -497,7 +497,9 @@ export default function CellHeatmapPanel() {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const baseHeight = layout.heatmapHeight || (fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight, viewportH));
+  const fitHeight = fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight, viewportH);
+  // graph-picker reports: a few graphs get readable rows (up to 18 px each, at most 720 px) under "Fit"
+  const baseHeight = layout.heatmapHeight || (picker && layout.rowHeight === "auto" && !fitToViewport ? Math.max(fitHeight, Math.min(720, nRows * 18)) : fitHeight);
   const height = dragHeight ?? baseHeight;
   const clampHeight = (h) => Math.round(Math.max(120, Math.min(6000, h)));
   const heightNow = useRef(height);

@@ -96,18 +96,22 @@ export function pickerTree(units, typeById, config) {
   });
 }
 
+// keys are comma-separated in the URL; a comma (or %) inside a group / graph name is escaped as %2C (%25)
+const escapeKey = (k) => `${k}`.replace(/%/g, "%25").replace(/,/g, "%2C");
+const unescapeKey = (k) => `${k}`.replace(/%2C/gi, ",").replace(/%25/g, "%");
+
 /** Read the pick from a URL search string (null when absent). */
 export function readPick(search) {
   try {
     const v = new URLSearchParams(search).get(URL_PARAM);
-    return v == null ? null : list(v);
+    return v == null ? null : `${v}`.split(",").map((s) => unescapeKey(s.trim())).filter(Boolean);
   } catch (e) {
     return null;
   }
 }
 
-/** URL value of a pick ("" when empty). */
-export const writePick = (keys) => list(keys).join(",");
+/** URL value of a pick ("" when empty); names containing commas survive the round trip. */
+export const writePick = (keys) => (Array.isArray(keys) ? keys : list(keys)).map((k) => escapeKey(`${k}`.trim())).filter(Boolean).join(",");
 
 /**
  * Unit ids a pick keeps, in the order of `units`. An empty pick keeps nothing; a null pick keeps every unit.
