@@ -68,7 +68,7 @@ export default function PaletteEditor() {
   const applyPreset = (preset) =>
     dispatch(singleCellActions.updatePalette({ preset, ...CN_PALETTE_PRESETS[preset] }));
 
-  // long per-state palettes (deck, 0..100) are edited at their legend ticks only
+  // long per-state palettes (deck, 0..500) are edited at their legend ticks only
   const editable = (key) => (palette[key].length > 16 ? LONG_PALETTE_TICKS.filter((k) => k < palette[key].length) : palette[key].map((c, k) => k));
   const row = (key) => (
     <Space size={2} wrap>
