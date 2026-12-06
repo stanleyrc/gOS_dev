@@ -667,8 +667,11 @@ const validHex = (c) => /^#[0-9a-f]{6}$/i.test(`${c || ""}`);
 /** Fill gaps in a user palette from a preset, so stored palettes survive format changes. */
 export function normalizePalette(palette, preset = DEFAULT_CN_PALETTE) {
   const base = CN_PALETTE_PRESETS[preset] || CN_PALETTE_PRESETS[DEFAULT_CN_PALETTE];
+  // a stored long per-state palette of another length (the deck palette was 0..100 before 0..500) is replaced by the preset
   const pick = (list, fallback) =>
-    fallback.map((c, k) => (Array.isArray(list) && validHex(list[k]) ? list[k] : c));
+    fallback.length > 16 && Array.isArray(list) && list.length !== fallback.length
+      ? fallback
+      : fallback.map((c, k) => (Array.isArray(list) && validHex(list[k]) ? list[k] : c));
   const total = pick(palette?.total, base.total);
   const allelic = pick(palette?.allelic, base.allelic);
   return {

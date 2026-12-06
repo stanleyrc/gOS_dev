@@ -1755,7 +1755,7 @@
           "viridis": "Viridis (sequential)",
           "magma": "Magma (sequential)",
           "pgvDark": "pgv dark (CN 2 = dark grey)",
-          "deck": "Amplicon (0-100+, as in the lab's JaBbA heatmaps)"
+          "deck": "Amplicon (0-500+, as in the lab's JaBbA heatmaps)"
         },
         "theme": "Categorical theme",
         "theme-help": "Colors for clones, groups, UMAP fields, violins, signatures and saved groups. The heatmap copy-number colors are set separately below."

@@ -78,7 +78,7 @@ export function singleCellStillLoading(singleCell) {
 }
 
 // View settings carried by a link (committee / figure links), read once on load:
-//   cnpal=<preset>                CN heatmap palette preset (e.g. deck: 0..100+)
+//   cnpal=<preset>                CN heatmap palette preset (e.g. deck: 0..500+)
 //   clonecolors=<clone>:<hex>,..  clone colours (hex with or without #)
 //   clonelabels=<clone>:<label>,..  display names in figure panels (e.g. Clone 4:CI)
 //   treemark=<group>:<hex>,<group>:<hex>  tree tip dots for saved groups; rings where

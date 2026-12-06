@@ -15,4 +15,10 @@ describe("copy-number cap (deck palette 0..500)", () => {
     expect(c(900)).toBe(c(500));
     expect(p.total[500]).toBe("#000000");
   });
+  it("replaces a stored 0..100 deck palette with the 0..500 preset", () => {
+    const old = Array.from({ length: 101 }, () => "#123456");
+    const p = normalizePalette({ preset: "deck", total: old }, "deck");
+    expect(p.total).toHaveLength(501);
+    expect(p.total[100]).toBe(CN_PALETTE_PRESETS.deck.total[100]);
+  });
 });
