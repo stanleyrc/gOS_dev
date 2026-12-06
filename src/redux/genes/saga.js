@@ -51,8 +51,10 @@ function* fetchGenesData(action) {
       );
 
     let titlesColorMap = {};
+    // brief 66: the color column once, not a full row object per gene (474k rows: ~1.5 s of main thread)
+    const geneColors = genesData.getChild("color").toArray();
     geneTitles.forEach((d, i) => {
-      titlesColorMap[d] = color2RGB(genesData.get(i).toJSON().color);
+      titlesColorMap[d] = color2RGB(geneColors[i]);
     });
 
     yield put({
