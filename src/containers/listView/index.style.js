@@ -177,6 +177,7 @@ const Wrapper = styled.div`
   }
   .case-report-card .ant-card-body {
     min-height: 120px;
+    overflow-wrap: anywhere; /* long paths / ids in summaries break instead of widening the page (phone width) */
   }
   .filters-collapse {
     margin-left: -12px;
