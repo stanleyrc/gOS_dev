@@ -1,3 +1,4 @@
+/* global DecompressionStream */
 // File loading for single-cell patients. Patients and cells are ordinary
 // case folders under the dataset's dataPath; these helpers distinguish
 // "missing" (404 or the dev server's HTML fallback) from real errors.
