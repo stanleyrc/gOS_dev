@@ -13,7 +13,7 @@ import actions, {
   SC_PALETTE_STORAGE_KEY,
 } from "./actions";
 import { effectiveTracks, hetBlocksToGraph } from "../../helpers/singleCell/hetTracks";
-import { arrowScatter, casePath, loadCellHeatmapFiles, signatureVersionsPath, tryGet } from "./loaders";
+import { arrowScatter, casePath, cellFilesFromBundle, loadCellHeatmapFiles, loadGraphBundle, signatureVersionsPath, tryGet } from "./loaders";
 import { PRECOMPUTE_FILES, mergePrecomputeIntoCells } from "../../helpers/singleCell/precompute";
 import { getCancelToken } from "../../helpers/cancelToken";
 import { loadConfiguredManifestsWithStatus } from "../../helpers/staticManifests";
@@ -179,20 +179,39 @@ function* fetchSingleCellData(action = {}) {
     });
     const cellFiles = {};
     const genomeErrors = [];
-    for (let k = 0; k < cellIds.length; k += SC_FETCH_CONCURRENCY) {
-      const batch = cellIds.slice(k, k + SC_FETCH_CONCURRENCY);
-      const results = yield all(
-        batch.map((cellId) => call(loadCellHeatmapFiles, dataset, cellId, cancelToken))
-      );
-      results.forEach((r) => {
-        cellFiles[r.cellId] = { genome: r.genome, mutations: r.mutations };
-        if (r.genomeError) genomeErrors.push(r.cellId);
-      });
+    // brief 66: one graph bundle per report (cells_bundle.json) instead of one complex.json + mutations.json per cell;
+    // cells the bundle lacks (added after it was built, or with mutations.json) still load one by one
+    const bundle = yield call(loadGraphBundle, dataset, id, cancelToken);
+    const rest = [];
+    cellIds.forEach((cellId) => {
+      const r = cellFilesFromBundle(bundle, cellId);
+      if (r) cellFiles[r.cellId] = { genome: r.genome, mutations: r.mutations };
+      else rest.push(cellId);
+    });
+    if (typeof window !== "undefined") window.__gosGraphBundle = { cells: cellIds.length, fromBundle: cellIds.length - rest.length, t: performance.now() };
+    // a pool (not lock-step batches): a slow response no longer holds up the other slots
+    const results = [];
+    const step = Math.max(SC_FETCH_CONCURRENCY * 8, Math.ceil(rest.length / 20));
+    for (let k = 0; k < rest.length; k += step) {
+      const chunk = rest.slice(k, k + step);
+      let next = 0;
+      const worker = async () => {
+        while (next < chunk.length) {
+          const cellId = chunk[next];
+          next += 1;
+          results.push(await loadCellHeatmapFiles(dataset, cellId, cancelToken));
+        }
+      };
+      yield call(() => Promise.all(Array.from({ length: Math.min(SC_FETCH_CONCURRENCY, chunk.length) }, worker)));
       yield put({
         type: actions.FETCH_SINGLE_CELL_DATA_PROGRESS,
-        loadingPercentage: Math.round((100 * (k + batch.length)) / Math.max(1, cellIds.length)),
+        loadingPercentage: Math.round((100 * (cellIds.length - rest.length + k + chunk.length)) / Math.max(1, cellIds.length)),
       });
     }
+    results.forEach((r) => {
+      cellFiles[r.cellId] = { genome: r.genome, mutations: r.mutations };
+      if (r.genomeError) genomeErrors.push(r.cellId);
+    });
 
     const genomes = {};
     const mutations = {};

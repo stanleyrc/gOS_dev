@@ -13,6 +13,7 @@ import { hetBlocksToGraph } from "../../helpers/singleCell/hetTracks";
 import { parseRnaSummary, readMatrixBuffers } from "../../helpers/singleCell/staticRna";
 import { GZ_INDEX_FILE, dataRootOf, gunzipText, gzEntry, parseGzIndex, sourceIsFresh } from "../../helpers/singleCell/gzIndex";
 import { resolveUnitFolder } from "../../helpers/singleCell/unitSource";
+import { GRAPH_BUNDLE_FILE, decodeGraph, isGraphBundle, mergeBundles } from "../../helpers/singleCell/graphBundle";
 
 // a combined report's cells (records with source_unit) read their source unit's files
 export const casePath = (dataset, caseReportId, filename) =>
@@ -82,6 +83,18 @@ async function getGzText(path, cancelToken) {
   }
 }
 
+/** A JSON file through its fresh .gz sibling (gz_index.json), parsed, or null (no .gz, stale, unreadable). */
+export async function tryGzJson(path, cancelToken) {
+  try {
+    const text = await getGzText(path, cancelToken);
+    if (!text || text.skip) return null;
+    return JSON.parse(text);
+  } catch (error) {
+    if (axios.isCancel(error)) throw error;
+    return null;
+  }
+}
+
 /** GET a file: resolves to { status: "ok", data } | { status: "missing" } | { status: "error", error }. */
 export async function tryGet(path, { cancelToken, responseType = "json" } = {}) {
   try {
@@ -112,6 +125,27 @@ export async function tryGet(path, { cancelToken, responseType = "json" } = {}) 
     if (isMissingDataError(error)) return { status: "missing" };
     return { status: "error", error };
   }
+}
+
+/**
+ * The patient's graph bundle (<patient>/cells_bundle.json, brief 66; its parts in parallel), merged, or null when the
+ * report has none. Read through tryGet, so a fresh .gz listed in gz_index.json is used.
+ */
+export async function loadGraphBundle(dataset, patientId, cancelToken) {
+  const top = await tryGet(`${dataset.dataPath}${patientId}/${GRAPH_BUNDLE_FILE}`, { cancelToken });
+  if (top.status !== "ok" || !isGraphBundle(top.data)) return null;
+  const parts = Array.isArray(top.data.parts) ? top.data.parts : [];
+  const loaded = parts.length ? await Promise.all(parts.map((p) => tryGet(`${dataset.dataPath}${p}`, { cancelToken }))) : [];
+  return mergeBundles([top.data, ...loaded.filter((r) => r.status === "ok").map((r) => r.data)]);
+}
+
+/** A cell's heat-map files from the bundle: { cellId, genome, mutations, fromBundle }, or null when the bundle lacks it. */
+export function cellFilesFromBundle(bundle, cellId) {
+  if (!bundle) return null;
+  const folder = `${resolveUnitFolder(cellId)}`;
+  if (!bundle.covers(folder) || bundle.mutations.has(folder)) return null; // cells with mutations.json load as before
+  const enc = bundle.units.get(folder);
+  return { cellId, genome: enc ? decodeGraph(enc) : null, mutations: null, genomeError: null, fromBundle: true };
 }
 
 /** The two files every cell contributes to the patient heatmaps. */
