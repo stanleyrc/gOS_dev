@@ -5,8 +5,15 @@ import {
   countTicks,
   expressionRGB,
   junctionColor,
-  LONG_PALETTE_TICKS,
+  CN_DISCRETE_MAX,
+  HIGH_CN_TICKS,
+  PLOIDY_LOG2_MAX,
+  PLOIDY_LOG2_MIN,
+  PLOIDY_NORM_TICKS,
+  highCnFraction,
+  highCnGradientCss,
   normalizePalette,
+  ploidyNormGradientCss,
   snvMissingColor,
   snvNaMode,
   ALT_BINS,
@@ -25,6 +32,19 @@ const Swatch = ({ color, label }) => (
   </span>
 );
 
+/** A continuous colour bar with ticks: ticks = [{ f (0..1), label }]. */
+export const GradientBar = ({ background, ticks, width = 200, testId }) => (
+  <span className="sc-legend-item" data-testid={testId} style={{ display: "inline-block", position: "relative", width, height: 24, verticalAlign: "middle" }}>
+    <span style={{ position: "absolute", left: 0, right: 0, top: 0, height: 10, background, outline: "1px solid #ccc" }} />
+    {ticks.map((k) => (
+      <span key={k.label} style={{ position: "absolute", left: `${100 * k.f}%`, top: 10, transform: "translateX(-50%)", fontSize: 10, lineHeight: "12px", whiteSpace: "nowrap" }}>
+        <span style={{ display: "block", margin: "0 auto", width: 1, height: 3, background: "#888" }} />
+        <Text type="secondary" style={{ fontSize: 10 }}>{k.label}</Text>
+      </span>
+    ))}
+  </span>
+);
+
 const grey = (v) => `rgb(${vafRGB(v).join(",")})`;
 
 export default function HeatmapLegend({
@@ -40,21 +60,36 @@ export default function HeatmapLegend({
   showClones = true,
   expression = null,
   drivers = null,
+  hmNorm = null,
+  nRawRows = 0,
+  darkPlots = false,
 }) {
   const { t } = useTranslation("common");
   const groups = [];
-  if (type === "cn") {
+  if (type === "cn" && hmNorm === "ploidy") {
+    // ploidy-normalized: one diverging bar, 0 = each row's ploidy
+    const span = PLOIDY_LOG2_MAX - PLOIDY_LOG2_MIN;
+    const p = normalizePalette(palette, palette?.preset);
+    groups.push({
+      key: "cn-norm",
+      title: `log2(CN / ${cnMode === "total" ? "ψ" : "ψ/2"}) (${t(`components.single-cell.cn-mode.${cnMode}`)}, ψ = row ploidy)`,
+      bar: { background: ploidyNormGradientCss(darkPlots), ticks: PLOIDY_NORM_TICKS.map((k) => ({ f: (k.v - PLOIDY_LOG2_MIN) / span, label: `${k.v > 0 ? "+" : ""}${k.v} ${k.label}` })), width: 300, testId: "cn-norm-legend" },
+      items: [],
+      after: [{ color: p.missing, label: t("components.single-cell.legend.missing") }],
+      note: `white = the row's ploidy, blue = below (CN 0 darkest), red = above, darkening to black at 256x ψ${nRawRows ? `; ${nRawRows} row${nRawRows === 1 ? "" : "s"} without a ploidy drawn in raw CN, marked magenta in the first strip` : ""}`,
+    });
+  } else if (type === "cn") {
     const p = normalizePalette(palette, palette?.preset);
     const colors = cnMode === "total" ? p.total : p.allelic;
-    // long per-state palettes (deck: 0..500) show a few ticks instead of every state
-    const states = colors.length > 16 ? LONG_PALETTE_TICKS.filter((k) => k < colors.length) : colors.map((c, k) => k);
+    // discrete states 0..10, then the continuous log-scaled ramp 11..500 (brief 63)
+    const states = colors.map((c, k) => k).filter((k) => k <= CN_DISCRETE_MAX);
     groups.push({
       key: "cn",
       title: `${t("components.single-cell.legend.cn")} (${t(`components.single-cell.cn-mode.${cnMode}`)})`,
-      items: [
-        ...states.map((k) => ({ color: colors[k], label: k === colors.length - 1 ? `${k}+` : `${k}` })),
-        { color: p.missing, label: t("components.single-cell.legend.missing") },
-      ],
+      items: states.map((k) => ({ color: colors[k], label: `${k}` })),
+      bar: { background: highCnGradientCss(palette?.preset), ticks: HIGH_CN_TICKS.map((v) => ({ f: highCnFraction(v), label: v === HIGH_CN_TICKS[HIGH_CN_TICKS.length - 1] ? `${v}+` : `${v}` })), width: 200, testId: "cn-high-legend" },
+      after: [{ color: p.missing, label: t("components.single-cell.legend.missing") }],
+      note: "11+ continuous, log scale",
     });
   } else if (type === "junctions") {
     const top = Math.max(1, Math.ceil(maxJunctionCn || 1));
@@ -156,6 +191,10 @@ export default function HeatmapLegend({
             {g.title}
           </Text>
           {g.items.map((d) => (
+            <Swatch key={d.label} {...d} />
+          ))}
+          {g.bar && <GradientBar {...g.bar} />}
+          {(g.after || []).map((d) => (
             <Swatch key={d.label} {...d} />
           ))}
           {g.note && (

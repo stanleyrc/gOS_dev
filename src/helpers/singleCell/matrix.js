@@ -694,15 +694,171 @@ export function distinctNa(candidate, neutrals = [], fallback = CN_NA_COLORS.lig
   return [CN_NA_COLORS.light, CN_NA_COLORS.dark, "#808080"].find(ok) || "#808080";
 }
 
-/** Packed-RGBA lookup for one CN mode: state -> colour (11+ share the last colour). */
+/* ----------------------------------------------------------------------- */
+/* High copy number: discrete 0..10, then a continuous log-scaled ramp      */
+/* ----------------------------------------------------------------------- */
+
+// Brief 63 (user 2026-12-06: "start displaying 11+ CN in a continuous way; hard to distinguish anything in amps"):
+// every preset keeps its discrete colours for CN 0..10; CN 11..CN_STATE_MAX (500, the cap) is a continuous
+// sequential ramp on a log scale, so 11-30 and 30-200 both spread over the ramp. Perceptually uniform,
+// colour-blind safe ramps (lightness rises monotonically): viridis (dark purple 11 -> yellow 500), or magma on the
+// viridis preset, whose 0..10 already are viridis. The ramp is computed, not stored, so a palette saved in a
+// browser before this change (its single 11+ colour, or the deck's 11..500 states) gets the ramp too.
+export const CN_DISCRETE_MAX = 10;
+export const HIGH_CN_MIN = CN_DISCRETE_MAX + 1;
+export const HIGH_CN_TICKS = [11, 20, 50, 100, 200, 500];
+const HIGH_CN_RAMPS = {
+  viridis: ["#440154", "#472D7B", "#3B528B", "#2C728E", "#21918C", "#28AE80", "#5EC962", "#ADDC30", "#FDE725"],
+  magma: ["#000004", "#1C1044", "#4F127B", "#812581", "#B5367A", "#E55064", "#FB8761", "#FEC287", "#FCFDBF"],
+};
+/** Name of the high-CN ramp for a preset (magma on the viridis preset so 11+ never repeats its 0..10 colours). */
+export const highCnRampName = (preset) => (preset === "viridis" ? "magma" : "viridis");
+/** Position 0..1 of CN on the log-scaled high ramp: 11 -> 0, CN_STATE_MAX (500) and above -> 1. */
+export function highCnFraction(cn) {
+  if (!Number.isFinite(cn)) return null;
+  const v = Math.max(HIGH_CN_MIN, Math.min(CN_STATE_MAX, cn));
+  return Math.log(v / HIGH_CN_MIN) / Math.log(CN_STATE_MAX / HIGH_CN_MIN);
+}
+const rampAt = (stops, f) => {
+  const rgb = stops.map(hexToRgb);
+  const t = Math.max(0, Math.min(1, f)) * (rgb.length - 1);
+  const k = Math.min(rgb.length - 2, Math.floor(t));
+  const u = t - k;
+  return rgb[k].map((c, i) => Math.round(c + (rgb[k + 1][i] - c) * u));
+};
+const rgbHex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+/** Hex colour of a CN of 11 or more on the continuous ramp (CN above the cap takes the cap colour). */
+export const highCnHex = (cn, ramp = "viridis") => rgbHex(rampAt(HIGH_CN_RAMPS[ramp] || HIGH_CN_RAMPS.viridis, highCnFraction(cn)));
+
+/**
+ * The full colour scale of a palette for one CN mode, as hex, one entry per integer state 0..CN_STATE_MAX:
+ * the palette's discrete colours for 0..10, the continuous high-CN ramp from 11. Index with floor(CN), clamped.
+ */
+export function cnHexScale(palette, mode = "total") {
+  const p = normalizePalette(palette, palette?.preset);
+  const list = mode === "total" ? p.total : p.allelic;
+  const ramp = highCnRampName(palette?.preset);
+  const out = new Array(CN_STATE_MAX + 1);
+  for (let k = 0; k <= CN_STATE_MAX; k += 1) out[k] = k <= CN_DISCRETE_MAX ? list[Math.min(k, list.length - 1)] : highCnHex(k, ramp);
+  return out;
+}
+
+/** Packed-RGBA lookup for one CN mode: discrete states 0..10, continuous log ramp 11..500 (500+ = the cap colour). */
 export function cnColorer(palette, mode = "total") {
   const p = normalizePalette(palette, palette?.preset);
-  const colors = (mode === "total" ? p.total : p.allelic).map((c) => packRGBA(hexToRgb(c)));
+  const colors = cnHexScale(palette, mode).map((c) => packRGBA(hexToRgb(c)));
   const missing = packRGBA(hexToRgb(p.missing));
   return (state) =>
     Number.isFinite(state)
       ? colors[Math.max(0, Math.min(colors.length - 1, Math.floor(state)))]
       : missing;
+}
+
+/** CSS linear-gradient of the high-CN ramp (11 left .. 500 right) for legends. */
+export function highCnGradientCss(preset) {
+  const ramp = highCnRampName(preset);
+  const stops = [];
+  for (let k = 0; k <= 20; k += 1) {
+    const f = k / 20;
+    const cn = HIGH_CN_MIN * Math.pow(CN_STATE_MAX / HIGH_CN_MIN, f);
+    stops.push(`${highCnHex(cn, ramp)} ${(100 * f).toFixed(1)}%`);
+  }
+  return `linear-gradient(to right, ${stops.join(", ")})`;
+}
+
+/* ----------------------------------------------------------------------- */
+/* Ploidy-normalized CN: log2(CN / ploidy), diverging around the row's ploidy */
+/* ----------------------------------------------------------------------- */
+
+// Brief 63 (user 2026-12-06: "a way to normalize the CN in the heatmap by ploidy"): URL hmnorm=ploidy
+// (layout.hmNorm). Each row is drawn as log2(CN / psi) with psi its record's ploidy (JaBbA ploidy of the cell,
+// pseudobulk or bulk graph); major / minor CN are divided by psi / 2. A diverging scale, 0 = the row's ploidy:
+// blues below (CN 0 is the darkest blue), white at psi, reds above, darkening to black at 256x psi. Lightness
+// falls monotonically away from 0 on each side (ColorBrewer RdBu, colour-blind safe). Rows without a ploidy keep
+// the raw CN scale and are marked.
+export const HM_NORM_PARAM = "hmnorm";
+export const HM_NORM_VALUES = ["ploidy"];
+export const PLOIDY_LOG2_MIN = -2;
+export const PLOIDY_LOG2_MAX = 8;
+export const PLOIDY_NORM_TICKS = [
+  { v: -2, label: "\u2264\u00bc\u03c8" },
+  { v: -1, label: "\u00bd\u03c8" },
+  { v: 0, label: "\u03c8" },
+  { v: 1, label: "2\u03c8" },
+  { v: 2, label: "4\u03c8" },
+  { v: 3, label: "8\u03c8" },
+  { v: 5, label: "32\u03c8" },
+  { v: 8, label: "\u2265256\u03c8" },
+];
+const PLOIDY_NORM_ANCHORS = [
+  [-2, "#053061"], [-1, "#2166AC"], [-0.415, "#92C5DE"], [0, "#F7F7F7"], [0.585, "#FDDBC7"], [1, "#F4A582"],
+  [1.585, "#D6604D"], [2, "#B2182B"], [3, "#67001F"], [5, "#2D0010"], [8, "#000000"],
+];
+// dark plots: the neutral is a dark grey (white would glare across a mostly-at-ploidy genome)
+const PLOIDY_NEUTRAL_DARK = "#3a3a3a";
+
+/** Normalization mode from a layout value or URL value: "ploidy" or null (raw CN). */
+export const hmNormOf = (v) => (HM_NORM_VALUES.includes(v) ? v : null);
+
+/** The row's ploidy when usable (finite, > 0), else null. */
+export function rowPloidy(cell) {
+  const p = Number(cell?.ploidy);
+  return cell?.ploidy != null && Number.isFinite(p) && p > 0 ? p : null;
+}
+
+/**
+ * log2(CN / reference) for the ploidy-normalized heatmap. reference = psi for total CN, psi / 2 for major / minor.
+ * CN 0 gives -Infinity (drawn as the darkest blue); non-finite CN gives NaN (not available); no ploidy gives null.
+ */
+export function ploidyLog2(cn, ploidy, mode = "total") {
+  if (!(Number.isFinite(ploidy) && ploidy > 0)) return null;
+  if (cn == null || !Number.isFinite(cn)) return NaN;
+  const ref = mode === "total" ? ploidy : ploidy / 2;
+  return cn <= 0 ? -Infinity : Math.log2(cn / ref);
+}
+
+/** Hex colour of a log2(CN / psi) value on the diverging scale (clamped to [-2, 8]; NaN -> null). */
+export function ploidyNormHex(v, dark = false) {
+  if (v == null || Number.isNaN(v)) return null;
+  const x = Math.max(PLOIDY_LOG2_MIN, Math.min(PLOIDY_LOG2_MAX, v));
+  const a = PLOIDY_NORM_ANCHORS.map(([s, c]) => [s, dark && s === 0 ? PLOIDY_NEUTRAL_DARK : c]);
+  let k = 0;
+  while (k < a.length - 2 && a[k + 1][0] < x) k += 1;
+  const [s0, c0] = a[k];
+  const [s1, c1] = a[k + 1];
+  const u = s1 > s0 ? Math.max(0, Math.min(1, (x - s0) / (s1 - s0))) : 0;
+  const p = hexToRgb(c0);
+  const q = hexToRgb(c1);
+  return rgbHex(p.map((c, i) => Math.round(c + (q[i] - c) * u)));
+}
+
+/** CSS linear-gradient of the ploidy-normalized scale (-2 left .. 8 right) for legends. */
+export function ploidyNormGradientCss(dark = false) {
+  const span = PLOIDY_LOG2_MAX - PLOIDY_LOG2_MIN;
+  const stops = [];
+  for (let k = 0; k <= 40; k += 1) {
+    const v = PLOIDY_LOG2_MIN + (span * k) / 40;
+    stops.push(`${ploidyNormHex(v, dark)} ${((100 * k) / 40).toFixed(1)}%`);
+  }
+  return `linear-gradient(to right, ${stops.join(", ")})`;
+}
+
+const PLOIDY_LUT_STEP = 0.02;
+/**
+ * Packed-RGBA colourer of the ploidy-normalized heatmap: (cn, ploidy) -> colour. Rows without a ploidy (null)
+ * fall back to `rawColor(cn)` (the raw CN scale); CN not available -> `missing`.
+ */
+export function ploidyNormColorer(rawColor, missing, mode = "total", dark = false) {
+  const n = Math.round((PLOIDY_LOG2_MAX - PLOIDY_LOG2_MIN) / PLOIDY_LUT_STEP) + 1;
+  const lut = new Uint32Array(n);
+  for (let k = 0; k < n; k += 1) lut[k] = packRGBA(hexToRgb(ploidyNormHex(PLOIDY_LOG2_MIN + k * PLOIDY_LUT_STEP, dark)));
+  return (cn, ploidy) => {
+    const v = ploidyLog2(cn, ploidy, mode);
+    if (v === null) return rawColor(cn);
+    if (Number.isNaN(v)) return missing;
+    const x = Math.max(PLOIDY_LOG2_MIN, Math.min(PLOIDY_LOG2_MAX, v));
+    return lut[Math.round((x - PLOIDY_LOG2_MIN) / PLOIDY_LUT_STEP)];
+  };
 }
 
 /* ----------------------------------------------------------------------- */

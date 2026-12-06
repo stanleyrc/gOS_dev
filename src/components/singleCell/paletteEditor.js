@@ -4,13 +4,13 @@ import { useTranslation } from "react-i18next";
 import { Button, ColorPicker, Popover, Select, Space, Tooltip, Typography } from "antd";
 import { BgColorsOutlined } from "@ant-design/icons";
 import singleCellActions from "../../redux/singleCell/actions";
-import { CN_PALETTE_PRESETS, LONG_PALETTE_TICKS } from "../../helpers/singleCell/matrix";
+import { CN_DISCRETE_MAX, CN_PALETTE_PRESETS, LONG_PALETTE_TICKS } from "../../helpers/singleCell/matrix";
 import { THEMES } from "../../helpers/singleCell/themes";
 import { DEFAULT_FIGURE_STYLE, FIGURE_STYLES } from "../../helpers/singleCell/figureStyle";
 
 const { Text } = Typography;
 
-const stateLabel = (k, n) => (k === n - 1 ? `${k}+` : `${k}`);
+const stateLabel = (k) => `${k}`;
 
 /** Pick the chart drawing style (axes, grid, weights, spacing) for every chart and Paper figure. */
 export function ChartStyleSelect({ style }) {
@@ -68,8 +68,9 @@ export default function PaletteEditor() {
   const applyPreset = (preset) =>
     dispatch(singleCellActions.updatePalette({ preset, ...CN_PALETTE_PRESETS[preset] }));
 
-  // long per-state palettes (deck, 0..500) are edited at their legend ticks only
-  const editable = (key) => (palette[key].length > 16 ? LONG_PALETTE_TICKS.filter((k) => k < palette[key].length) : palette[key].map((c, k) => k));
+  // CN 0..10 are the palette's own colours (long per-state palettes, deck, at their legend ticks); 11+ is the
+  // continuous log ramp (brief 63), not edited here
+  const editable = (key) => (palette[key].length > 16 ? LONG_PALETTE_TICKS.filter((k) => k < palette[key].length) : palette[key].map((c, k) => k)).filter((k) => k <= CN_DISCRETE_MAX);
   const row = (key) => (
     <Space size={2} wrap>
       {editable(key).map((k) => [palette[key][k], k]).map(([color, k]) => (
@@ -81,7 +82,7 @@ export default function PaletteEditor() {
             onChangeComplete={(c) => setColor(key, k, c.toHexString())}
           />
           <Text type="secondary" style={{ fontSize: 12.5 }}>
-            {stateLabel(k, palette[key].length)}
+            {stateLabel(k)}
           </Text>
         </Space>
       ))}

@@ -27,7 +27,7 @@ import {
   serializeConvSpec,
 } from "../../helpers/singleCell/convergenceEvidence";
 import { filterSnvColumns } from "../../helpers/singleCell/snvSites";
-import { normalizePalette } from "../../helpers/singleCell/matrix";
+import { cnHexScale, normalizePalette } from "../../helpers/singleCell/matrix";
 
 const { Text } = Typography;
 const GROUP_COLORS = ["#D7191C", "#2C7BB6", "#1A9641", "#7B3294", "#E66101", "#008080", "#A6761D", "#E7298A"];
@@ -360,7 +360,7 @@ export default function ConvergencePanel() {
       values.set(`${id}`, Array.from({ length: nBins }, (_, k) => rowMedian(row, a + k * step, a + (k + 1) * step, Math.max(step / 4, 1e5))));
     });
     const p = normalizePalette(palette, palette?.preset);
-    return { values, nBins, colors: p.total, missing: p.missing, label: target.interval.label, markA: (gStart - a) / (b - a), markB: (gEnd - a) / (b - a), domain: [Math.max(1, a), Math.min(genomeLength || b, b)] };
+    return { values, nBins, colors: cnHexScale(palette, "total"), missing: p.missing, label: target.interval.label, markA: (gStart - a) / (b - a), markB: (gEnd - a) / (b - a), domain: [Math.max(1, a), Math.min(genomeLength || b, b)] };
   }, [target, cn, treeLayout, palette, genomeLength]);
 
   const summary = target && !target.error && groupsRes ? convergenceSummary(target.label, groupsRes, ev, groupsRes.groups.length >= 2 ? snvReason : null) : null;
