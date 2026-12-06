@@ -34,7 +34,7 @@ const Swatch = ({ color, label }) => (
 
 /** A continuous colour bar with ticks: ticks = [{ f (0..1), label }]. */
 export const GradientBar = ({ background, ticks, width = 200, testId }) => (
-  <span className="sc-legend-item" data-testid={testId} style={{ display: "inline-block", position: "relative", width, height: 24, verticalAlign: "middle" }}>
+  <span className="sc-legend-item" data-testid={testId} style={{ display: "inline-block", position: "relative", width, height: 24, verticalAlign: "middle", margin: "0 12px" }}>
     <span style={{ position: "absolute", left: 0, right: 0, top: 0, height: 10, background, outline: "1px solid #ccc" }} />
     {ticks.map((k) => (
       <span key={k.label} style={{ position: "absolute", left: `${100 * k.f}%`, top: 10, transform: "translateX(-50%)", fontSize: 10, lineHeight: "12px", whiteSpace: "nowrap" }}>
@@ -73,7 +73,7 @@ export default function HeatmapLegend({
     groups.push({
       key: "cn-norm",
       title: `log2(CN / ${cnMode === "total" ? "ψ" : "ψ/2"}) (${t(`components.single-cell.cn-mode.${cnMode}`)}, ψ = row ploidy)`,
-      bar: { background: ploidyNormGradientCss(darkPlots), ticks: PLOIDY_NORM_TICKS.map((k) => ({ f: (k.v - PLOIDY_LOG2_MIN) / span, label: `${k.v > 0 ? "+" : ""}${k.v} ${k.label}` })), width: 300, testId: "cn-norm-legend" },
+      bar: { background: ploidyNormGradientCss(darkPlots), ticks: PLOIDY_NORM_TICKS.map((k) => ({ f: (k.v - PLOIDY_LOG2_MIN) / span, label: k.label })), width: 380, testId: "cn-norm-legend" },
       items: [],
       after: [{ color: p.missing, label: t("components.single-cell.legend.missing") }],
       note: `white = the row's ploidy, blue = below (CN 0 darkest), red = above, darkening to black at 256x ψ${nRawRows ? `; ${nRawRows} row${nRawRows === 1 ? "" : "s"} without a ploidy drawn in raw CN, marked magenta in the first strip` : ""}`,

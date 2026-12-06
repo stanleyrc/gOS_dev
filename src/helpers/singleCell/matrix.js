@@ -781,14 +781,14 @@ export const HM_NORM_VALUES = ["ploidy"];
 export const PLOIDY_LOG2_MIN = -2;
 export const PLOIDY_LOG2_MAX = 8;
 export const PLOIDY_NORM_TICKS = [
-  { v: -2, label: "\u2264\u00bc\u03c8" },
+  { v: -2, label: "\u00bc\u03c8" },
   { v: -1, label: "\u00bd\u03c8" },
   { v: 0, label: "\u03c8" },
   { v: 1, label: "2\u03c8" },
   { v: 2, label: "4\u03c8" },
   { v: 3, label: "8\u03c8" },
   { v: 5, label: "32\u03c8" },
-  { v: 8, label: "\u2265256\u03c8" },
+  { v: 8, label: "256\u03c8+" },
 ];
 const PLOIDY_NORM_ANCHORS = [
   [-2, "#053061"], [-1, "#2166AC"], [-0.415, "#92C5DE"], [0, "#F7F7F7"], [0.585, "#FDDBC7"], [1, "#F4A582"],
