@@ -88,6 +88,11 @@ import {
   wheelZoomFactor,
   zoomDomain,
   annotationColors,
+  hmNormOf,
+  isDarkPlots,
+  ploidyLog2,
+  ploidyNormColorer,
+  rowPloidy,
 } from "../../helpers/singleCell/matrix";
 import Wrapper from "./index.style";
 import usePlotTheme from "./usePlotTheme";
@@ -150,6 +155,9 @@ const STRIP_HANDLE = 6; // drag handle between the annotation strips and the hea
 const AXIS_HEIGHT = 18;
 const TICK_HEIGHT = 16;
 const SELECTED_RGBA = packRGBA(hexToRgb("#262626"));
+// ploidy-normalized heatmap: mark of rows drawn in raw CN (no ploidy), in the first annotation strip
+const RAW_CN_MARK = "#D01C8B";
+const RAW_CN_MARK_RGBA = packRGBA(hexToRgb(RAW_CN_MARK));
 
 // "Fit" (brief ho): short rows, so the whole tree, heat map and strips fit one screen (viewport minus the toolbar and
 // axis room), e.g. MGH285 (461 cells) on 1440 x 900 and on a 1920 x 1080 projector; fixed heights stay selectable
@@ -681,7 +689,10 @@ export default function CellHeatmapPanel() {
   // row names, group bands (labels of short rows) and type bands (separators) of rows without a tree
   // rows that differ in coverage normalization show it in their label (helpers/coverageNormalization.js)
   const rowNormMixed = useMemo(() => showRowLabels && mixedNormalization(order.map((id) => cellById.get(id)).filter(Boolean)), [showRowLabels, order, cellById]);
-  const rowLabels = useMemo(() => (showRowLabels ? order.map((id) => rowLabel(cellById.get(id), id, rowNormMixed)) : []), [showRowLabels, order, cellById, rowNormMixed]);
+  const rowLabels = useMemo(
+    () => (showRowLabels ? order.map((id) => rowLabel(cellById.get(id), id, rowNormMixed) + (hmNormOf(layout.hmNorm) && heatmapType === "cn" && rowPloidy(cellById.get(id)) == null ? " · raw CN (no ψ)" : "")) : []),
+    [showRowLabels, order, cellById, rowNormMixed, layout.hmNorm, heatmapType]
+  );
   const groupBands = useMemo(() => (showRowLabels ? rowBands(order, (id) => cellById.get(id)?.clone_id ?? "") : []), [showRowLabels, order, cellById]);
   const typeBands = useMemo(() => (picker && !hasTree ? rowBands(order, (id) => typeOfCell(cellById.get(id), picker)) : []), [picker, hasTree, order, cellById]);
   const selectedRows = useMemo(
@@ -861,6 +872,12 @@ export default function CellHeatmapPanel() {
   /* ---- copy number: total from complex.json, major/minor from allelic.json ---- */
   const cnSource = cnMode === "total" ? cn : allelic;
   const cnColor = useMemo(() => cnColorer(palette, cnMode), [palette, cnMode]);
+  // ploidy normalization (brief 63; URL hmnorm=ploidy): log2(CN / psi) per row on a diverging scale, rows without psi raw
+  const hmNorm = heatmapType === "cn" ? hmNormOf(layout.hmNorm) : null;
+  const darkPlots = isDarkPlots();
+  const normColor = useMemo(() => (hmNorm ? ploidyNormColorer(cnColor, cnColorer(palette, cnMode)(NaN), cnMode, darkPlots) : null), [hmNorm, cnColor, palette, cnMode, darkPlots]);
+  const rowPloidies = useMemo(() => order.map((id) => rowPloidy(cellById.get(id))), [order, cellById]);
+  const nRawRows = useMemo(() => (hmNorm ? rowPloidies.filter((p) => p == null).length : 0), [hmNorm, rowPloidies]);
 
   /* ---- junction columns can be zoomed (wheel/drag/double-click) like the mutation panel ---- */
   const [jRange, setJRange] = useState(null);
@@ -1096,15 +1113,26 @@ export default function CellHeatmapPanel() {
       return {
         cols: colsFor,
         axis,
-        colorAt: (r, c) => cnColor(valuesOf(rows[map[r]])[c]),
+        colorAt: normColor ? (r, c) => normColor(valuesOf(rows[map[r]])[c], rowPloidies[r]) : (r, c) => cnColor(valuesOf(rows[map[r]])[c]),
         describe: (r, c) => {
           const p = map[r];
           if (p < 0 || !rows[p]) return [[label, t("components.single-cell.no-file")]];
           if (c < 0) return null;
-          return [
+          const v = valuesOf(rows[p])[c];
+          const out = [
             [t("components.single-cell.tooltip.segment"), binLabel(rows[p].binIndex, c)],
-            [label, Number.isFinite(valuesOf(rows[p])[c]) ? valuesOf(rows[p])[c] : "not available (no copy number for this bin, or masked)"],
+            [label, Number.isFinite(v) ? v : "not available (no copy number for this bin, or masked)"],
           ];
+          if (normColor) {
+            const psi = rowPloidies[r];
+            const l2 = ploidyLog2(v, psi, cnMode);
+            const ref = cnMode === "total" ? "ψ" : "ψ/2";
+            out.push([
+              `log2(CN / ${ref})`,
+              l2 === null ? "raw CN shown (no ploidy for this row)" : Number.isNaN(l2) ? "not available" : `${l2 === -Infinity ? "-inf (CN 0)" : l2.toFixed(2)} (ψ ${psi.toFixed(2)})`,
+            ]);
+          }
+          return out;
         },
       };
     }
@@ -1143,7 +1171,7 @@ export default function CellHeatmapPanel() {
     if (heatmapType === "drivers" && driverMatrix) return driverMatrix;
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ampZoom, heatmapType, cnSource, cnMode, cnColor, junctions, jRange, jCols, jStats, order, domains, heatWidth, devWidth, pixelRatio, chromoBins, t, driverMatrix, snv, snvRows, cn, stripBlank]);
+  }, [ampZoom, heatmapType, cnSource, cnMode, cnColor, normColor, rowPloidies, junctions, jRange, jCols, jStats, order, domains, heatWidth, devWidth, pixelRatio, chromoBins, t, driverMatrix, snv, snvRows, cn, stripBlank]);
 
   const annotationCols = useMemo(() => {
     const stacked = showSignature && signatureMode === "stacked";
@@ -1191,7 +1219,8 @@ export default function CellHeatmapPanel() {
       if (showPloidy && c === nAnnotation) {
         return packRGBA(hexToRgb(ploidyDeviationColor(ploidyDeviation(cellById.get(order[r])?.ploidy, modalPl))));
       }
-      if (c === 0) return selectedRows.has(r) ? SELECTED_RGBA : stripBlank;
+      // ploidy-normalized heatmap: rows without a ploidy (drawn in raw CN) carry a magenta mark in the first strip
+      if (c === 0) return selectedRows.has(r) ? SELECTED_RGBA : hmNorm && rowPloidies[r] == null ? RAW_CN_MARK_RGBA : stripBlank;
       const cell = cellById.get(order[r]);
       if (c === signatureColumn) {
         const name = dominantSignature(signatureFits.get(order[r]));
@@ -1207,7 +1236,7 @@ export default function CellHeatmapPanel() {
       return hex ? packRGBA(hexToRgb(hex)) : stripBlank;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedRows, cellById, order, cloneColors, expression, annotationLevels, annotationFields.join("|"), stripBlank, showPloidy, showTmb, tmbMap, nAnnotation, modalPl, signatureColumn, signatureFits, signatureNames, layout.theme]
+    [selectedRows, cellById, order, cloneColors, expression, annotationLevels, annotationFields.join("|"), stripBlank, showPloidy, showTmb, tmbMap, nAnnotation, modalPl, signatureColumn, signatureFits, signatureNames, layout.theme, hmNorm, rowPloidies]
   );
 
   /* ---- groups for RNA comparisons from the current (tree / heatmap) selection ---- */
@@ -1511,6 +1540,15 @@ export default function CellHeatmapPanel() {
                   label: t(`components.single-cell.cn-mode.${value}`),
                 }))}
               />
+              <Tooltip title="Colour each row by log2(CN / ψ), ψ = that row's ploidy (JaBbA), on a diverging scale: white = the row's ploidy, blue below, red above (major / minor: CN / (ψ/2)). Rows without a ploidy stay in raw CN, marked magenta in the first strip. Link: hmnorm=ploidy">
+                <Checkbox
+                  checked={hmNorm === "ploidy"}
+                  onChange={(e) => dispatch(singleCellActions.updateLayout({ hmNorm: e.target.checked ? "ploidy" : null }))}
+                  data-testid="hm-norm-ploidy"
+                >
+                  CN / ploidy
+                </Checkbox>
+              </Tooltip>
             </Space>
           )}
           {heatmapType === "junctions" && junctions.status === "ok" && (
@@ -2567,6 +2605,9 @@ export default function CellHeatmapPanel() {
               type={heatmapType}
               cnMode={cnMode}
               palette={palette}
+              hmNorm={hmNorm}
+              nRawRows={nRawRows}
+              darkPlots={darkPlots}
               snvMetric={showSnvControls ? snvMetric : null}
               snvPl={Boolean(snvReady && snv.data?.pl)}
               snvHom={Boolean(snvReady && snv.data?.hom)}
