@@ -221,6 +221,16 @@ const Wrapper = styled.div`
     text-overflow: clip;
     min-width: 0;
   }
+  .case-report-card .ant-card-meta-title,
+  .case-report-card .ant-card-meta-description,
+  .case-report-card .ant-typography-ellipsis,
+  .case-report-card .ant-typography-ellipsis-single-line {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    -webkit-line-clamp: unset;
+    overflow-wrap: anywhere;
+  }
 
   /* Aggregations Panel Styles */
   .aggregation-panel-card {
