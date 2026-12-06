@@ -240,6 +240,19 @@ const Wrapper = styled.div`
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  /* long tags (e.g. a normalization label) and title items shrink and wrap instead of widening the card */
+  .case-report-card .ant-tag {
+    white-space: normal;
+    max-width: 100%;
+    height: auto;
+    overflow-wrap: anywhere;
+  }
+  .case-report-card > .ant-card-head .ant-space,
+  .case-report-card > .ant-card-head .ant-space-item {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
   .case-report-card .ant-typography code {
     white-space: normal;
     overflow-wrap: anywhere;
