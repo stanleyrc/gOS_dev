@@ -1,6 +1,8 @@
 import { all, put, call, select, takeLatest, take } from "redux-saga/effects";
 import * as d3 from "d3";
 import axios from "axios";
+import { tableFromIPC } from "apache-arrow";
+import { tryGzArrayBuffer } from "../singleCell/loaders";
 import {
   loadArrowTable,
   higlassGenesFieldsArrayToObject,
@@ -12,8 +14,12 @@ import { getCurrentState } from "./selectors";
 import actions from "./actions";
 import settingsActions from "../settings/actions";
 
+// brief 66: the gene models (genes/<ref>.arrow, 38 MB for hg19) from a fresh genes/<ref>.arrow.gz listed in
+// genes/gz_index.json (gos/scripts/make_gz_genes.sh), else the plain file
+const loadGenesTable = (path) => tryGzArrayBuffer(path, "genes/").then((buf) => (buf ? tableFromIPC(new Uint8Array(buf)) : loadArrowTable(path)));
+
 function* fetchArrowData(plot) {
-  yield loadArrowTable(plot.path)
+  yield loadGenesTable(plot.path)
     .then((results) => (plot.data = results))
     .catch((error) => {
       console.log(plot.path, error);

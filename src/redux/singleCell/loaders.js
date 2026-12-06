@@ -32,8 +32,7 @@ export function signatureVersionsPath(dataset, caseReportId) {
 
 // gz_index.json of each data root, fetched once (empty set when absent): which files have a .gz sibling
 const gzIndexCache = new Map();
-function gzIndexFor(path) {
-  const root = dataRootOf(path);
+function gzIndexFor(path, root = dataRootOf(path)) {
   if (!root) return Promise.resolve(null);
   if (!gzIndexCache.has(root)) {
     gzIndexCache.set(
@@ -49,8 +48,7 @@ function gzIndexFor(path) {
 
 const sourceFreshCache = new Map();
 /** HEAD of the source file: still the size / mtime the .gz was built from? (once per source) */
-function sourceFresh(path, entry) {
-  const root = dataRootOf(path);
+function sourceFresh(path, entry, root = dataRootOf(path)) {
   const url = `${root}${entry.source}`;
   if (!sourceFreshCache.has(url)) {
     sourceFreshCache.set(
@@ -80,6 +78,24 @@ async function getGzText(path, cancelToken) {
   } catch (error) {
     if (axios.isCancel(error)) throw error;
     return entry.derived ? { skip: true } : null;
+  }
+}
+
+/**
+ * A binary file (e.g. genes/hg19.arrow, 38 MB -> 9 MB) through its fresh .gz sibling listed in <root>gz_index.json,
+ * as an ArrayBuffer, or null (no index / entry, stale source, no DecompressionStream, any error). Brief 66.
+ */
+export async function tryGzArrayBuffer(path, root) {
+  try {
+    if (typeof DecompressionStream === "undefined" || !path.startsWith(root)) return null;
+    const index = await gzIndexFor(path, root);
+    const entry = index && index.get(path.slice(root.length).split(/[?#]/)[0]);
+    if (!entry || !(await sourceFresh(path, entry, root))) return null;
+    const response = await axios.get(`${path}.gz`, { responseType: "arraybuffer" });
+    const stream = new Blob([response.data]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(stream).arrayBuffer();
+  } catch (error) {
+    return null;
   }
 }
 
