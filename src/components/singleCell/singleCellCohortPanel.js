@@ -43,7 +43,8 @@ import { buildPatientReport } from "../../helpers/singleCell/patientReport";
 import { isRescued } from "../../helpers/singleCell/cohortStats";
 import useHotspotRescue from "./cohort/useHotspotRescue";
 import { ecdnaWalks } from "../../helpers/singleCell/cohortHeadline";
-import { COHORT_VIEW_GROUPS, cohortView, paperFigureLabel, paperTabsOf, resolveCohortView, viewsInGroup } from "../../helpers/singleCell/cohortViews";
+import { cohortTabLayout, datasetCohortViews, datasetShowsView, hasDatasetViewList, paperFigureLabel, paperTabsOf, resolveCohortView } from "../../helpers/singleCell/cohortViews";
+import CohortSampleTable from "./cohort/cohortSampleTable";
 import CohortEventDrawer from "./cohort/cohortEventDrawer";
 import PaperFigurePage, { PaperFigureLinks, usePaperManifest } from "./paper/paperFigurePage";
 import HelpDrawer from "./helpDrawer";
@@ -196,6 +197,23 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
       return "overview";
     }
   });
+  // datasets may restrict the views (datasets.json `cohortViews`); fall back to their first view
+  const shownViews = useMemo(() => datasetCohortViews(tsgDataset), [tsgDataset]);
+  // a dataset with its own view list opens on its first view, unless a ?scview= link chose one
+  const datasetDefaultDone = React.useRef(false);
+  useEffect(() => {
+    if (!datasetShowsView(tsgDataset, view)) setView(hasDatasetViewList(tsgDataset) ? shownViews[0].key : "overview");
+    else if (!datasetDefaultDone.current && hasDatasetViewList(tsgDataset)) {
+      datasetDefaultDone.current = true;
+      let linked = null;
+      try {
+        linked = new URLSearchParams(window.location.search).get("scview");
+      } catch (error) {
+        linked = null;
+      }
+      if (!linked) setView(shownViews[0].key);
+    }
+  }, [shownViews, view, tsgDataset]);
   useEffect(() => announceCohortView(view), [view]);
   useEffect(() => subscribeHelpTarget((target) => target?.scope === "cohort" && target.view && setView(resolveCohortView(target.view))), []);
   const [rnaGene, setRnaGene] = useState(null); // { gene, nonce }: opens this gene in the RNA view's expression plot
@@ -505,13 +523,11 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
 
   const openCell = (cell) => cell?._patient && dispatch(datasetsActions.openCaseReport(cell._patient.record.datasetId, cell.cell_id));
   // two-level navigation: a row of groups, then the views of the active group (every ?scview= key still resolves)
-  const activeGroup = cohortView(view)?.group || COHORT_VIEW_GROUPS[0];
-  const groupTabs = COHORT_VIEW_GROUPS.map((g) => ({ key: g, label: <span style={{ fontWeight: 600 }}>{t(`components.single-cell.cohort.group-${g}`)}</span> }));
-  // paper tabs follow the manifest (main figures, then supplements), other groups the static view list
-  const analysisTabs =
-    activeGroup === "paper"
-      ? paperTabs.map((n) => ({ key: `paperfig${n}`, label: <span>{`Fig ${n}`}</span> }))
-      : viewsInGroup(activeGroup).map((v) => ({ key: v.key, label: <span>{t(`components.single-cell.cohort.view-${v.key}`)}</span> }));
+  // datasets without a `cohortViews` list keep the full GBM layout (paper tabs from the manifest); others show their list
+  const tabLayout = cohortTabLayout(tsgDataset, view, paperTabs);
+  const activeGroup = tabLayout.activeGroup;
+  const groupTabs = tabLayout.groups.map((g) => ({ key: g, label: <span style={{ fontWeight: 600 }}>{t(`components.single-cell.cohort.group-${g}`)}</span> }));
+  const analysisTabs = tabLayout.views.map((v) => ({ key: v.key, label: <span>{v.figure ? `Fig ${v.figure}` : t(`components.single-cell.cohort.view-${v.key}`)}</span> }));
 
   const geneDataset = datasets.find((d) => `${d.id}` === `${summaries[0]?.record.datasetId}`) || null;
   const quickLook = {
@@ -570,11 +586,19 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
             <HelpDrawer />
             </Space>
           </div>
-          <Tabs size="middle" className="sc-cohort-tabs sc-cohort-group-tabs" activeKey={activeGroup} onChange={(g) => setView(viewsInGroup(g)[0].key)} items={groupTabs} />
+          <Tabs size="middle" className="sc-cohort-tabs sc-cohort-group-tabs" activeKey={activeGroup} onChange={(g) => setView(tabLayout.firstView(g))} items={groupTabs} />
           <Tabs size="small" type="card" className="sc-cohort-tabs sc-cohort-view-tabs" activeKey={view} onChange={setView} items={analysisTabs} />
           <div className="sc-view-purpose">{paperPurpose || t(`components.single-cell.cohort.purpose-${view}`)}</div>
         </Col>
         <React.Suspense fallback={<Col span={24}><Text type="secondary">{t("components.single-cell.loading")}</Text></Col>}>
+        {view === "samples" && (
+          <Col span={24}>
+            <CohortSampleTable
+              dataset={geneDataset}
+              onOpenReport={(id) => geneDataset && dispatch(datasetsActions.openCaseReport(geneDataset.id, id, { allowNewTab: true }))}
+            />
+          </Col>
+        )}
         {view === "story" && (
           <Col span={24}>
             <CohortStory
@@ -639,7 +663,7 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
             </Col>
           </>
         )}
-        {view === "overview" && (
+        {view === "overview" && !geneDataset?.overviewHeatmapOnly && (
           <>
             <Col span={24}>
               <PaperFigureLinks onView={setView} views={paperTabs.map((n) => ({ key: `paperfig${n}`, label: `Fig ${n}` }))} />

@@ -1,4 +1,4 @@
-import { COHORT_VIEWS, COHORT_VIEW_GROUPS, cohortView, paperFigureLabel, resolveCohortView, startsGroup } from "./cohortViews";
+import { COHORT_VIEWS, COHORT_VIEW_GROUPS, cohortTabLayout, cohortView, datasetCohortViews, datasetShowsView, groupsOfViews, paperFigureLabel, resolveCohortView, startsGroup } from "./cohortViews";
 import en from "../../translations/en/common.json";
 
 describe("cohort views", () => {
@@ -52,5 +52,47 @@ describe("cohort views", () => {
       expect([v.key, typeof c[`purpose-${v.key}`]]).toEqual([v.key, "string"]);
     });
     COHORT_VIEW_GROUPS.forEach((g) => expect(typeof c[`group-${g}`]).toBe("string"));
+  });
+});
+
+describe("dataset cohort views", () => {
+  it("keeps every view without a dataset list", () => {
+    expect(datasetCohortViews({})).toBe(COHORT_VIEWS);
+    expect(datasetCohortViews(null)).toBe(COHORT_VIEWS);
+  });
+  it("restricts to the listed known views, in order", () => {
+    const v = datasetCohortViews({ cohortViews: ["samples", "nonsense", "amplicons", "overview"] });
+    expect(v.map((x) => x.key)).toEqual(["samples", "amplicons", "overview"]);
+    expect(groupsOfViews(v)).toEqual(["findings", "genome"]);
+  });
+});
+
+describe("cohort tab layout (integration of dataset view lists with manifest paper tabs)", () => {
+  it("keeps the full GBM layout and manifest paper tabs for datasets without a list", () => {
+    const paper = cohortTabLayout(null, "paperfigS10", ["1", "2", "S10"]);
+    expect(paper.groups).toEqual(COHORT_VIEW_GROUPS);
+    expect(paper.activeGroup).toBe("paper");
+    expect(paper.views).toEqual([{ key: "paperfig1", figure: "1" }, { key: "paperfig2", figure: "2" }, { key: "paperfigS10", figure: "S10" }]);
+    expect(paper.firstView("paper")).toBe("paperfig1");
+    const genome = cohortTabLayout({ id: "gbm-sc" }, "drivers", ["1"]);
+    expect(genome.activeGroup).toBe("genome");
+    expect(genome.views.map((v) => v.key)[0]).toBe("drivers");
+    expect(genome.views.every((v) => v.figure === null)).toBe(true);
+    expect(cohortTabLayout({ cohortViews: [] }, "overview").groups).toEqual(COHORT_VIEW_GROUPS);
+  });
+  it("shows only listed groups and views for datasets with a list", () => {
+    const ds = { cohortViews: ["overview", "samples", "amplicons", "methods"] };
+    const l = cohortTabLayout(ds, "amplicons", ["1", "2"]);
+    expect(l.groups).toEqual(["findings", "genome", "guide"]);
+    expect(l.activeGroup).toBe("genome");
+    expect(l.views).toEqual([{ key: "amplicons", figure: null }]);
+    expect(l.firstView("findings")).toBe("overview");
+    expect(cohortTabLayout(ds, "paperfig1").activeGroup).toBe("findings");
+  });
+  it("decides which views a dataset can show", () => {
+    expect(datasetShowsView(null, "paperfigS99")).toBe(true);
+    expect(datasetShowsView(null, "nope")).toBe(false);
+    expect(datasetShowsView({ cohortViews: ["samples"] }, "samples")).toBe(true);
+    expect(datasetShowsView({ cohortViews: ["samples"] }, "overview")).toBe(false);
   });
 });

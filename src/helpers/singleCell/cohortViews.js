@@ -17,6 +17,7 @@ export const COHORT_VIEWS = [
   { key: "portrait", group: "findings" },
   { key: "reports", group: "findings" },
   { key: "story", group: "findings" },
+  { key: "samples", group: "findings" },
   { key: "drivers", group: "genome" },
   { key: "subclonal", group: "genome" },
   { key: "oncoprint", group: "genome" },
@@ -90,4 +91,55 @@ export const viewsInGroup = (group) => COHORT_VIEWS.filter((v) => v.group === gr
 export function paperFigureLabel(key) {
   const m = PAPER_KEY.exec(`${key ?? ""}`);
   return m ? `Fig ${m[1]}` : null;
+}
+
+/**
+ * Views a dataset shows: its `cohortViews` list (dataset entry in datasets.json, e.g. a bulk cohort shown
+ * single-cell style that has no trees, SNVs or RNA), in that order; every view when the list is absent.
+ */
+export function datasetCohortViews(dataset) {
+  const keys = Array.isArray(dataset?.cohortViews) ? dataset.cohortViews.filter((k) => KEYS.has(k)) : null;
+  if (!keys || !keys.length) return COHORT_VIEWS;
+  return keys.map((k) => COHORT_VIEWS.find((v) => v.key === k));
+}
+
+/** Groups that still have a view in `views`, in the standard group order. */
+export function groupsOfViews(views) {
+  const present = new Set(views.map((v) => v.group));
+  return COHORT_VIEW_GROUPS.filter((g) => present.has(g));
+}
+
+/** Whether a dataset restricts its views (a non-empty `cohortViews` list with at least one known key). */
+export function hasDatasetViewList(dataset) {
+  return Array.isArray(dataset?.cohortViews) && dataset.cohortViews.some((k) => KEYS.has(k));
+}
+
+/** Whether `key` is a view the dataset can show: any resolvable view (incl. manifest paper figures) unless it has a list. */
+export function datasetShowsView(dataset, key) {
+  if (!hasDatasetViewList(dataset)) return resolveCohortView(key) === key;
+  return datasetCohortViews(dataset).some((v) => v.key === key);
+}
+
+/**
+ * Tab bar layout of the cohort panel. Datasets without `cohortViews` get every group, the paper group's tabs from the
+ * manifest (`paperTabs`) and the static views elsewhere (the single-cell GBM layout). Datasets with a list get only the
+ * groups and views on it, in list order. Returns { groups, activeGroup, views: [{ key, figure }], firstView(group) };
+ * `figure` is the paper figure number ("4", "S10") for paper tabs, else null.
+ */
+export function cohortTabLayout(dataset, view, paperTabs = PAPER_FIGURE_TABS) {
+  const figureOf = (key) => PAPER_KEY.exec(`${key ?? ""}`)?.[1] ?? null;
+  if (!hasDatasetViewList(dataset)) {
+    const activeGroup = cohortView(view)?.group || COHORT_VIEW_GROUPS[0];
+    const views =
+      activeGroup === "paper"
+        ? (paperTabs?.length ? paperTabs : PAPER_FIGURE_TABS).map((n) => ({ key: `paperfig${n}`, figure: n }))
+        : viewsInGroup(activeGroup).map((v) => ({ key: v.key, figure: null }));
+    return { groups: COHORT_VIEW_GROUPS, activeGroup, views, firstView: (g) => viewsInGroup(g)[0]?.key };
+  }
+  const shown = datasetCohortViews(dataset);
+  const groups = groupsOfViews(shown);
+  const activeGroup = shown.find((v) => v.key === view)?.group || groups[0];
+  const inGroup = (g) => shown.filter((v) => v.group === g);
+  const views = inGroup(activeGroup).map((v) => ({ key: v.key, figure: figureOf(v.key) }));
+  return { groups, activeGroup, views, firstView: (g) => (inGroup(g)[0] || viewsInGroup(g)[0])?.key };
 }

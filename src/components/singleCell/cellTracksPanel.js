@@ -9,7 +9,7 @@ import ScatterPlotPanel from "../scatterPlotPanel";
 import MutationsPanel from "../mutationsPanel";
 import PinnedGenesOverlay from "./pinnedGenesOverlay";
 import PinGenesControl from "./pinGenesControl";
-import singleCellActions, { SC_FETCHED_TRACKS, SC_MAX_TRACK_CELLS, SC_TRACKS } from "../../redux/singleCell/actions";
+import singleCellActions, { SC_FETCHED_TRACKS, SC_MAX_TRACK_CELLS, datasetTracks } from "../../redux/singleCell/actions";
 import datasetsActions from "../../redux/datasets/actions";
 import { dataRanges, dataToGenome } from "../../helpers/utility";
 import { effectiveTracks, HET_MODES, storedTrack } from "../../helpers/singleCell/hetTracks";
@@ -82,10 +82,10 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
   const cellLabels = useCellLabels();
   const label = t(`components.single-cell.tracks.${track}`);
   if (status !== "ok" || !data) return <TrackNote status={status === "ok" ? "missing" : status} error={error} label={label} />;
-  if (track === "total" || track === "mutations") {
-    const genome = toGenome(data, chromoBins, track === "total" ? highlightLocation : "");
+  if (track === "total" || track === "mutations" || track === "aa") {
+    const genome = toGenome(data, chromoBins, track !== "mutations" ? highlightLocation : "");
     if (!genome) return <TrackNote status="missing" label={label} />;
-    const Panel = track === "total" ? GenomePanel : MutationsPanel;
+    const Panel = track === "mutations" ? MutationsPanel : GenomePanel;
     return (
       <Panel
         {...{
@@ -93,9 +93,9 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
           loadingPercentage: 100,
           genome,
           error: null,
-          filename: track === "total" ? "complex.json" : "mutations.json",
+          filename: track === "total" ? "complex.json" : track === "aa" ? "aa_graph.json" : "mutations.json",
           title: `${label} · ${cellLabels.label(cellId)}`,
-          yAxisTitle: track === "total" ? t("components.tracks-modal.genome-y-axis-title") : t("components.tracks-modal.mutations-plot-y-axis-title"),
+          yAxisTitle: track !== "mutations" ? t("components.tracks-modal.genome-y-axis-title") : t("components.tracks-modal.mutations-plot-y-axis-title"),
           chromoBins,
           visible: true,
           index: 0,
@@ -180,7 +180,7 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const sc = useSelector((state) => state.SingleCell);
-  const { chromoBins, domains } = useSelector((state) => state.Settings);
+  const { chromoBins, domains, dataset: settingsDataset } = useSelector((state) => state.Settings);
   const { selectedCellIds, perCell, cellFiles, cells, cloneColors, patient, plotInsets } = sc;
   // Embedded (event popup): its own track choice, CN graph + coverage first.
   const [localTracks, setLocalTracks] = React.useState(["total", "coverage"]);
@@ -335,7 +335,8 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
     const windowed = wr && track === "coverage" && entry?.data?.hasFit;
     return <TrackPlot cellId={cellId} track={storedTrack(track, hetMode)} data={entry?.data} status={entry?.status || "loading"} error={entry?.error} chromoBins={chromoBins} commonRangeY={windowed ? null : cnRange} windowRangesY={windowed ? wr.coverage : null} height={height} />;
   };
-  const orderedTracks = SC_TRACKS.filter((track) => visibleTracks.includes(track));
+  const trackChoices = datasetTracks(settingsDataset);
+  const orderedTracks = trackChoices.filter((track) => visibleTracks.includes(track));
 
   return (
     <Wrapper>
@@ -349,7 +350,7 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
             <Checkbox.Group
               value={visibleTracks}
               onChange={setTracks}
-              options={SC_TRACKS.map((track) => ({ value: track, label: label(track) }))}
+              options={trackChoices.map((track) => ({ value: track, label: label(track) }))}
             />
             {!embedded && <PinGenesControl maxWidth={260} />}
             {!embedded && (

@@ -3,6 +3,13 @@ import { withTranslation } from "react-i18next";
 import { connect } from "react-redux";
 import Wrapper from "./index.style";
 import TracksModal from "../../components/tracksModal";
+import useOptionalGraphs from "../../components/tracksModal/useOptionalGraphs";
+
+// extra graph tracks (e.g. the AmpliconArchitect graph) need a hook: pass them in from a function wrapper
+function WithOptionalGraphs(props) {
+  const extraGraphs = useOptionalGraphs();
+  return <TracksModal {...props} extraGraphs={extraGraphs} />;
+}
 
 class TracksTab extends Component {
   render() {
@@ -23,7 +30,7 @@ class TracksTab extends Component {
 
     return (
       <Wrapper>
-        <TracksModal
+        <WithOptionalGraphs
           {...{
             loading: genome.loading,
             genome,

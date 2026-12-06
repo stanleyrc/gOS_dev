@@ -14,7 +14,13 @@ export const SC_FETCHED_TRACKS = {
   hetsnps: "hetsnps.arrow",
   // het SNPs aggregated per allelic-CN segment; shown instead of hetsnps in block mode (not a toggle of its own)
   hetblocks: "hetblocks.json",
+  // AmpliconArchitect amplicon graph (gGraph json); only offered when the dataset lists it in extraCellTracks
+  aa: "aa_graph.json",
 };
+// Tracks a dataset can opt into (datasets.json `extraCellTracks`), e.g. ["aa"] for bulk AA comparisons.
+export const SC_OPTIONAL_TRACKS = ["aa"];
+/** Track toggles of a dataset: the standard ones plus its opted-in optional tracks. */
+export const datasetTracks = (dataset) => [...SC_TRACKS, ...SC_OPTIONAL_TRACKS.filter((t) => (dataset?.extraCellTracks || []).includes(t))];
 // Each coverage/het-SNP plot is its own WebGL canvas; browsers cap live contexts.
 export const SC_MAX_TRACK_CELLS = 6;
 // Cells fetched in parallel while building the patient view.

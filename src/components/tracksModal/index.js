@@ -94,6 +94,7 @@ export class TracksModal extends Component {
       nextProps.genomeCoverage?.dataPointsX !== this.props.genomeCoverage?.dataPointsX ||
       nextProps.mutations?.data !== this.props.mutations?.data ||
       nextProps.allelic?.data !== this.props.allelic?.data ||
+      nextProps.extraGraphs !== this.props.extraGraphs ||
       nextProps.genes?.list !== this.props.genes?.list ||
       nextProps.genes?.loading !== this.props.genes?.loading
     )
@@ -179,6 +180,7 @@ export class TracksModal extends Component {
       metadata,
       genes,
       allelic,
+      extraGraphs,
       igv,
       chromoBins,
       modalTitle,
@@ -335,6 +337,25 @@ export class TracksModal extends Component {
             />
           </Col>
         )}
+        {(extraGraphs || []).map((g) => (
+          <Col className="gutter-row" span={24} key={g.key}>
+            <GenomePanel
+              {...{
+                loading: false,
+                genome: g.data,
+                error: null,
+                filename: g.filename,
+                title: g.title,
+                yAxisTitle: genomePlotYAxisTitle,
+                chromoBins,
+                visible: true,
+                index: 0,
+                height,
+                commonRangeY: null,
+              }}
+            />
+          </Col>
+        ))}
         {genomeCoverage && !genomeCoverage.missing && (
           <Col className="gutter-row" span={24}>
             <ScatterPlotPanel
