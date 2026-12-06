@@ -91,7 +91,7 @@ export function pickerTree(units, typeById, config) {
   // graphs that differ in coverage normalization carry it in their label ("PB all cells [GC/map, no PON]")
   const mixed = mixedNormalization(units);
   const name = (u) => (u.label && `${u.label}` !== `${u.id}` ? `${u.label}` : `${u.id}`);
-  const leaf = (u) => ({ title: mixed ? withNormalization(name(u), u.normalization) : name(u), value: `u:${u.id}`, key: `u:${u.id}` });
+  const leaf = (u) => ({ title: mixed ? withNormalization(name(u), u.normalization, u.normalization_short) : name(u), value: `u:${u.id}`, key: `u:${u.id}` });
   return [...types.entries()].map(([t, groups]) => {
     const n = [...groups.values()].reduce((s, g) => s + g.length, 0);
     const children =

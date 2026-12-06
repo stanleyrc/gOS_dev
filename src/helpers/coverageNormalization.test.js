@@ -1,4 +1,4 @@
-import { mixedNormalization, normalizationNoteOf, normalizationOf, reportNormalization, withNormalization } from "./coverageNormalization";
+import { cardFullText, mixedNormalization, normalizationNoteOf, normalizationOf, normalizationShortOf, reportNormalization, withNormalization } from "./coverageNormalization";
 import { pickerTree } from "./singleCell/trackBrowser/graphPicker";
 import { rowLabel } from "./singleCell/trackBrowser/heatmapView";
 import { unitsFromCells } from "./singleCell/trackBrowser/trackSpec";
@@ -56,5 +56,28 @@ describe("coverage normalization flag", () => {
     expect(tree2[1].children[0].title).toBe("PB all cells");
     // records without the field: no key on the unit
     expect("normalization" in unitsFromCells([{ cell_id: "a" }]).list[0]).toBe(false);
+  });
+
+  test("short form: used in tags, and a label naming either form is left alone", () => {
+    const rec = { normalization: "GC/map + dryclean (nf-gos default hg38 PON)", normalization_short: "dryclean (nf-gos PON)" };
+    expect(normalizationShortOf(rec)).toBe("dryclean (nf-gos PON)");
+    expect(normalizationShortOf({ normalization: "ratio (old)" })).toBe("ratio (old)");
+    expect(withNormalization("Bulk T", rec.normalization, rec.normalization_short)).toBe("Bulk T [dryclean (nf-gos PON)]");
+    expect(withNormalization("Bulk T · dryclean (nf-gos PON)", rec.normalization, rec.normalization_short)).toBe("Bulk T · dryclean (nf-gos PON)");
+    const cells = [
+      { cell_id: "a", label: "PB all cells · ratio (old) · 97 c", graph_type: "Pseudobulk", normalization: "ratio (old)" },
+      { cell_id: "b", label: "Bulk T", graph_type: "Bulk WGS", ...rec },
+    ];
+    const units = unitsFromCells(cells).list;
+    const tree = pickerTree(units, new Map(cells.map((c) => [c.cell_id, c.graph_type])), { types: ["Bulk WGS", "Pseudobulk"] });
+    expect(tree.map((t) => t.children[0].title)).toEqual(["Bulk T [dryclean (nf-gos PON)]", "PB all cells · ratio (old) · 97 c"]);
+    expect(rowLabel(cells[1], "b", true)).toBe("Bulk T [dryclean (nf-gos PON)]");
+  });
+
+  test("cardFullText: the whole card text for its title= tooltip", () => {
+    expect(cardFullText({ pair: "HG008_all_graphs", tumor_type: "HG008 · bulk + clones", normalization: "mixed (per graph)" }, "All graphs"))
+      .toBe("All graphs · HG008 · bulk + clones · coverage normalization: mixed (per graph)");
+    expect(cardFullText({ pair: "X", tumor_type: "GBM", disease: "gbm" }, "X")).toBe("X · GBM");
+    expect(cardFullText(null, "Y")).toBe("Y");
   });
 });

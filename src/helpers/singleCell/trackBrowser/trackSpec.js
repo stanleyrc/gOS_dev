@@ -1,7 +1,7 @@
 // gos-track-spec (docs/track_spec.md): build, validate and resolve the JSON view spec shared with gCells / gTrack.
 import { formatLocus, parseLocus } from "./locus";
 import { resolveUnitFolder } from "../unitSource";
-import { normalizationOf } from "../../coverageNormalization";
+import { normalizationOf, normalizationShortOf } from "../../coverageNormalization";
 
 export const SPEC_NAME = "gos-track-spec";
 export const SPEC_VERSION = "0.5";
@@ -39,7 +39,7 @@ export function unitsFromCells(cells, order = [], cloneColors = {}) {
       mean_depth: Number(c.qc_depth) > 0 ? Number(c.qc_depth) : null,
       normal: c.normal === true || c.clone_id === "Normal",
       // coverage normalization flag (helpers/coverageNormalization.js), only when the record carries one
-      ...(normalizationOf(c) ? { normalization: normalizationOf(c) } : {}),
+      ...(normalizationOf(c) ? { normalization: normalizationOf(c), normalization_short: normalizationShortOf(c) } : {}),
       // het SNP read counts -> CN (the unit's hets fit), for the Het SNPs track
       ...(Number.isFinite(Number(c.hets_slope)) && Number(c.hets_slope) > 0 ? { hets_slope: Number(c.hets_slope), hets_intercept: Number(c.hets_intercept) || 0 } : {}),
     };

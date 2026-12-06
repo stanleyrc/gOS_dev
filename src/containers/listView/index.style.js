@@ -204,8 +204,22 @@ const Wrapper = styled.div`
     width: 100%;
   }
   .case-report-ellipsis-text {
-    max-width: 150px;
     font-size: 16px;
+    overflow-wrap: anywhere;
+  }
+  /* case-list cards: the title row wraps (names, tumor type and normalization tell the cards apart); the card grows */
+  .case-report-card > .ant-card-head {
+    min-height: auto;
+    padding-block: 6px;
+  }
+  .case-report-card > .ant-card-head .ant-card-head-wrapper {
+    align-items: flex-start;
+  }
+  .case-report-card > .ant-card-head .ant-card-head-title {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    min-width: 0;
   }
 
   /* Aggregations Panel Styles */

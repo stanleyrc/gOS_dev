@@ -130,7 +130,7 @@ import { mixedNormalization } from "../../helpers/coverageNormalization";
 const CN_MAPPED_IDLE = { status: "idle", data: null, error: null };
 
 const { Text } = Typography;
-const NOT_ANNOTATIONS = new Set(["pair", "well", "entry_type", "patient_id", "clone_id", "cell_id", "tumor_type", "disease", "primary_site", "summary", "caseReportId", "normalization_note"]);
+const NOT_ANNOTATIONS = new Set(["pair", "well", "entry_type", "patient_id", "clone_id", "cell_id", "tumor_type", "disease", "primary_site", "summary", "caseReportId", "normalization_note", "normalization_short"]);
 const GAP = 4;
 const TRACK_LABEL_ROOM = 92; // px kept free right of the beside-SNV annotation strips for their track names
 // Genome plots (navigation genes/cytobands, cell tracks) keep 50 px margins

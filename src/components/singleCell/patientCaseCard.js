@@ -1,5 +1,5 @@
 import { cardName } from "../../helpers/homeTabLabel";
-import { normalizationNoteOf, normalizationOf } from "../../helpers/coverageNormalization";
+import { cardFullText, normalizationNoteOf, normalizationOf } from "../../helpers/coverageNormalization";
 import React, { useEffect, useMemo, useState } from "react";
 import { Card, Space, Tag, Tooltip, Typography } from "antd";
 import { casePath, tryGet } from "../../redux/singleCell/loaders";
@@ -79,7 +79,7 @@ function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) 
       style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}
       styles={{ body: { flex: 1, display: "flex", flexDirection: "column", gap: 10, minWidth: 0 } }}
       title={
-        <Space size={8} wrap style={{ rowGap: 2 }}>
+        <Space size={8} wrap style={{ rowGap: 2 }} title={cardFullText(record, cardName({ ...record, entry_type: "patient" }))}>
           <Tooltip title={pair}><Text strong style={{ fontSize: 16 }}>{cardName({ ...record, entry_type: "patient" })}</Text></Tooltip>
           <Text type="secondary">{[record.tumor_type, record.disease, record.primary_site].filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).join(" · ")}</Text>
           {normalizationOf(record) && (
@@ -93,7 +93,7 @@ function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) 
     >
       {v?.headline ? (
         <Tooltip title={v.headline.text} overlayStyle={{ maxWidth: 520 }}>
-          <div style={{ fontSize: 14, lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+          <div style={{ fontSize: 14, lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
             <Text strong>{v.headline.short}</Text>
             <Text type="secondary">{`: ${v.headline.text}`}</Text>
           </div>
@@ -150,7 +150,7 @@ function SampleCard({ record, dataset, onClick, extraTitle = null }) {
   const lines = `${record.summary || ""}`.split("\n").filter(Boolean).map((l) => (dataset?.sourceLabel && record.data_label ? l.replace(record.data_label, dataset.sourceLabel) : l));
   return (
     <Card className="case-report-card sc-patient-card" hoverable onClick={onClick} variant="borderless" size="small" style={{ flex: 1 }}
-      title={<Space size={6} wrap><Tooltip title={record.pair}><Text strong style={{ fontSize: 16 }}>{cardName(record)}</Text></Tooltip>{extraTitle}</Space>}>
+      title={<Space size={6} wrap title={cardFullText(record, cardName(record))}><Tooltip title={record.pair}><Text strong style={{ fontSize: 16 }}>{cardName(record)}</Text></Tooltip>{extraTitle}</Space>}>
       {(dataset?.sourceLabel || record.data_label) && <Tag color="gold" style={{ marginBottom: 6 }}>{dataset?.sourceLabel || record.data_label}</Tag>}
       {record.disease && <div><Text type="secondary">{record.disease}</Text></div>}
       {lines.slice(1).map((l) => <div key={l}><Text style={{ fontSize: 13 }}>{l}</Text></div>)}

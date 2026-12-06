@@ -2,7 +2,7 @@
 // switch of the Track browser tab (?tbview=), and the locus shared between the heatmap (gOS domains, places) and the
 // track browser (windows). d3-free (jest).
 import { placesToWindow, windowToPlaces } from "./locus";
-import { normalizationOf, withNormalization } from "../../coverageNormalization";
+import { normalizationOf, normalizationShortOf, withNormalization } from "../../coverageNormalization";
 
 export const VIEW_PARAM = "tbview";
 export const VIEWS = [
@@ -78,7 +78,7 @@ export function sameDomains(a, b, tol = 2) {
  */
 export function rowLabel(cell, id, showNormalization = false) {
   const base = cell?.label != null && `${cell.label}` !== "" ? `${cell.label}` : `${id ?? cell?.cell_id ?? ""}`;
-  const name = showNormalization ? withNormalization(base, normalizationOf(cell)) : base;
+  const name = showNormalization ? withNormalization(base, normalizationOf(cell), normalizationShortOf(cell)) : base;
   const p = Number(cell?.ploidy);
   return Number.isFinite(p) && p > 0 ? `${name} · ψ ${p.toFixed(2)}` : name;
 }

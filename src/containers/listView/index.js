@@ -60,6 +60,7 @@ import {
 } from "../../helpers/browseScope";
 import { userAuthRepository } from "../../helpers/userAuth";
 import PatientCaseCard from "../../components/singleCell/patientCaseCard";
+import { cardFullText } from "../../helpers/coverageNormalization";
 import { currentCohortView, peekHelpTarget, subscribeCohortView, subscribeHelpTarget } from "../../helpers/singleCell/helpNav";
 import {
   isCellRecord,
@@ -1312,11 +1313,10 @@ export class ListView extends Component {
                                   onClick={(e) => handleCardClick(e, d)}
                                   hoverable
                                   title={
-                                    <Space>
+                                    <Space wrap size={[8, 2]} title={cardFullText(d, cardName(d))}>
                                       <Tooltip title={d.pair}>
                                         <Text
                                           strong
-                                          ellipsis
                                           className="case-report-ellipsis-text"
                                         >
                                           {cardName(d)}
