@@ -231,6 +231,18 @@ const Wrapper = styled.div`
     -webkit-line-clamp: unset;
     overflow-wrap: anywhere;
   }
+  /* summary lines (tags) are drawn as divider texts and code chips: let them wrap inside the card */
+  .case-report-card .ant-divider-horizontal.ant-divider-with-text {
+    white-space: normal;
+  }
+  .case-report-card .ant-divider-inner-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .case-report-card .ant-typography code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 
   /* Aggregations Panel Styles */
   .aggregation-panel-card {
