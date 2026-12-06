@@ -24,6 +24,20 @@ describe("rows", () => {
     const h = subRowHeights({ kind: "pbgraph" }, 30, {}, tracks);
     expect(h).toEqual(subRowHeights({ kind: "clade" }, 30, {}, tracks));
   });
+  test("pseudobulk graphs flagged as a section (no clade among the cells) get a header and follow the clades", () => {
+    const pb = [
+      { id: "C1_jabba", group: "C1" },
+      { id: "ao1", group: "ATAC-only c1", section: "ATAC-only libraries", section_note: "no dATAC clade" },
+      { id: "C3_jabba", group: "C3" },
+      { id: "ao2", group: "ATAC-only c2", section: "ATAC-only libraries" },
+    ];
+    expect(buildRows(units, "pseudobulk", {}, pb).map((r) => r.key)).toEqual(["clade:C1", "pbgraph:C1_jabba", "clade:C2", "pbsec:ATAC-only c1", "pbgraph:ao1", "pbsec:ATAC-only c2", "pbgraph:ao2"]);
+    expect(buildRows(units, "cells", {}, pb).map((r) => r.key)).toEqual(["pbgraph:C1_jabba", "pbsec:ATAC-only c1", "pbgraph:ao1", "pbsec:ATAC-only c2", "pbgraph:ao2", "cell:a", "cell:b", "cell:c"]);
+    const sec = buildRows(units, "pseudobulk", {}, pb).find((r) => r.kind === "pbsection");
+    expect(sec).toMatchObject({ group: "ATAC-only c1", n: 1, note: "no dATAC clade" });
+    expect(subRowHeights(sec, 30, {}, tracks)).toMatchObject({ graph: 0, coverage: 0, atac: 0 });
+    expect(subRowHeights(sec, 30, {}, tracks).note).toBeGreaterThan(0);
+  });
   test("heights: clamp, overrides, clade rows taller and graph only", () => {
     expect(clampHeight(5)).toBe(12);
     expect(clampHeight(999)).toBe(200);

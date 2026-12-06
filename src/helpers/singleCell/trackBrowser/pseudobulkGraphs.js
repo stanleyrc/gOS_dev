@@ -32,6 +32,8 @@ export function normalizePseudobulkGraphs(manifest) {
       role: e.role || "",
       method: e.method || "",
       plate: e.plate != null && `${e.plate}` !== "" ? `${e.plate}` : null,
+      section: e.section ? `${e.section}` : null,
+      section_note: e.section_note ? `${e.section_note}` : "",
       url: e.url || PSEUDOBULK_GRAPH_URL,
       order: i,
     }));

@@ -17,6 +17,11 @@ describe("exported pseudobulk graphs", () => {
     expect(normalizePseudobulkGraphs(null)).toEqual([]);
     expect(normalizePseudobulkGraphs([{ id: 7 }])[0].id).toBe("7");
   });
+  test("normalize: section flag and note kept (ATAC-only units)", () => {
+    const out = normalizePseudobulkGraphs([{ id: "ao1", group: "ATAC-only c1", section: "ATAC-only libraries", section_note: "TEST note" }, { id: "c1", group: "c1" }]);
+    expect(out[0]).toMatchObject({ section: "ATAC-only libraries", section_note: "TEST note" });
+    expect(out[1]).toMatchObject({ section: null, section_note: "" });
+  });
   test("loci presets and grouping", () => {
     expect(manifestLoci({ loci: [{ label: "chr4 amp", locus: "chr4:10,000,000-50,000,000" }, { label: "bad" }] })).toEqual([{ label: "chr4 amp", locus: "chr4:10,000,000-50,000,000" }]);
     expect(manifestLoci({})).toEqual([]);

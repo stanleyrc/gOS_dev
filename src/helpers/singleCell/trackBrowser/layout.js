@@ -13,6 +13,7 @@ export const clampHeight = (h) => Math.max(HEIGHT_MIN, Math.min(HEIGHT_MAX, Math
 export const PB_COLLAPSE_OVER = 3;
 export const PB_SUMMARY_H = 22;
 export const PB_PLATE_H = 16;
+export const PB_SECTION_H = 22;
 
 const plateRank = (p) => {
   const m = `${p ?? ""}`.match(/T(\d+)_?([AB])?/i);
@@ -49,14 +50,16 @@ export function pbRowsOf(group, entries, pbExpanded = {}, collapseOver = PB_COLL
  * in tree order), then that group's exported pseudobulk graphs (`pbGraphs`, entries with { id, group, plate? }; e.g.
  * the cluster's JaBbA fit; collapsed into a summary row when more than PB_COLLAPSE_OVER, see pbRowsOf), then its cells
  * when expanded. mode "cells": the exported pseudobulk graphs of the shown groups first, then one row per unit.
- * Returns [{ key, kind: "clade" | "pbgraph" | "pbsummary" | "pbplate" | "cell", group, id?, members?, depth }].
+ * Pseudobulk graphs of groups that are not clades of `units` follow in sections (see sectionRows).
+ * Returns [{ key, kind: "clade" | "pbgraph" | "pbsummary" | "pbplate" | "pbsection" | "cell", group, id?, members?, depth }].
  */
 export function buildRows(units, mode = "pseudobulk", expanded = {}, pbGraphs = [], pbExpanded = {}) {
   const pbOf = (g) => (pbGraphs || []).filter((e) => (e.group ?? "no clone") === g);
   if (mode !== "pseudobulk") {
     const shown = [...new Set(units.map((u) => u.group ?? "no clone"))];
     const pb = shown.flatMap((g) => pbRowsOf(g, pbOf(g), pbExpanded));
-    return [...pb, ...units.map((u) => ({ key: `cell:${u.id}`, kind: "cell", id: u.id, group: u.group, depth: 0 }))];
+    const sec = sectionRows(pbGraphs, new Set(shown), pbExpanded);
+    return [...pb, ...sec, ...units.map((u) => ({ key: `cell:${u.id}`, kind: "cell", id: u.id, group: u.group, depth: 0 }))];
   }
   const order = [];
   const members = new Map();
@@ -74,7 +77,27 @@ export function buildRows(units, mode = "pseudobulk", expanded = {}, pbGraphs = 
     pbRowsOf(g, pbOf(g), pbExpanded).forEach((r) => rows.push(r));
     if (expanded[g]) members.get(g).forEach((id) => rows.push({ key: `cell:${id}`, kind: "cell", id, group: g, depth: 1 }));
   });
+  sectionRows(pbGraphs, new Set(order), pbExpanded).forEach((r) => rows.push(r));
   return rows;
+}
+
+/**
+ * Exported pseudobulk graphs flagged `section` (a section title) whose group is not a clade of the shown cells, e.g.
+ * the ATAC-only library units (group "ATAC-only c1", no dATAC clade): one header row per group
+ * ({ kind: "pbsection", group, n, note }), then the group's graphs (collapsed as in pbRowsOf). Unflagged graphs of
+ * groups without shown cells stay hidden, as before.
+ */
+export function sectionRows(pbGraphs, cladeGroups, pbExpanded = {}) {
+  const orphan = [];
+  (pbGraphs || []).forEach((e) => {
+    const g = e.group ?? "no clone";
+    if (e.section && !cladeGroups.has(g) && !orphan.includes(g)) orphan.push(g);
+  });
+  return orphan.flatMap((g) => {
+    const list = pbGraphs.filter((e) => e.section && (e.group ?? "no clone") === g);
+    const note = list.find((e) => e.section_note)?.section_note || "";
+    return [{ key: `pbsec:${g}`, kind: "pbsection", group: g, n: list.length, note, depth: 0 }, ...pbRowsOf(g, list, pbExpanded)];
+  });
 }
 
 /**
@@ -89,6 +112,7 @@ export function subRowHeights(row, base, overrides = {}, tracks = { graph: true,
   const a = tracks.atac ? clampHeight(overrides.atac ?? Math.max(24, Math.round(base * 0.75))) : 0;
   if (row.kind === "pbsummary") return { graph: 0, coverage: 0, atac: 0, note: PB_SUMMARY_H };
   if (row.kind === "pbplate") return { graph: 0, coverage: 0, atac: 0, note: PB_PLATE_H };
+  if (row.kind === "pbsection") return { graph: 0, coverage: 0, atac: 0, note: PB_SECTION_H };
   if (row.kind === "clade" || row.kind === "pbgraph") {
     const graph = tracks.graph || tracks.coverage ? clampHeight(Math.max(g, AUTO_FIT_MIN) * PSEUDOBULK_FACTOR) : 0;
     return { graph, coverage: 0, atac: row.kind === "clade" ? a : 0 };

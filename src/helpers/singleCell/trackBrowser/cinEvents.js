@@ -91,10 +91,10 @@ export function cinEventLines(ev) {
 
 /**
  * clade_rates.json (contract v0.5) -> { unit, source, notAvailable, rows: [{ clade, plate, n_cells, rate, lo, hi, p }],
- * byDataset, contrast }. `plate`: keep only that plate's rows (per-plate datasets; the file may already be filtered).
+ * byDataset, contrast, notes }. `notes`: optional free-text lines shown under the table (e.g. the ATAC-only libraries). `plate`: keep only that plate's rows (per-plate datasets; the file may already be filtered).
  */
 export function normalizeCladeRates(json, plate = null) {
-  if (!json || typeof json !== "object") return { unit: "", source: null, notAvailable: "no clade_rates.json", rows: [], byDataset: [], contrast: [] };
+  if (!json || typeof json !== "object") return { unit: "", source: null, notAvailable: "no clade_rates.json", rows: [], byDataset: [], contrast: [], notes: [] };
   const rows = (Array.isArray(json.by_clade_plate) ? json.by_clade_plate : [])
     .map((r) => ({ clade: `${r.clade ?? ""}`, plate: `${r.plate ?? r.sample ?? ""}`, n_cells: num(r.n_cells), rate: num(r.rate), lo: num(r.lo), hi: num(r.hi), p: num(r.p_per_chrom) }))
     .filter((r) => r.clade && (!plate || r.plate === `${plate}`));
@@ -106,6 +106,7 @@ export function normalizeCladeRates(json, plate = null) {
     rows,
     byDataset: Array.isArray(json.by_dataset) ? json.by_dataset : [],
     contrast: Array.isArray(json.contrast) ? json.contrast : [],
+    notes: (Array.isArray(json.notes) ? json.notes : []).filter((x) => typeof x === "string" && x.trim()),
   };
 }
 

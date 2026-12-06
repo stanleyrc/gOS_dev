@@ -76,6 +76,12 @@ export function CladeRatesBlock({ rates, clades, groupColor, leftW, width }) {
           </div>
         )}
       </div>
+      {(rates.notes || []).map((n, i) => (
+        <div key={`note${i}`} style={{ display: "flex", gap: 8 }}>
+          <div style={{ width: leftW - 6, flex: "none" }} />
+          <div style={{ color: COLORS.muted }}>{n}</div>
+        </div>
+      ))}
     </div>
   );
 }

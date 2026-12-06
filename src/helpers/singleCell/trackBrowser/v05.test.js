@@ -100,6 +100,8 @@ describe("clade rates", () => {
     const r = normalizeCladeRates({ not_available: "no JW-07 rates for this line (TEST)" });
     expect(r.notAvailable).toBe("no JW-07 rates for this line (TEST)");
     expect(normalizeCladeRates(null).notAvailable).toMatch(/no clade_rates/);
+    expect(normalizeCladeRates(null).notes).toEqual([]);
+    expect(normalizeCladeRates({ not_available: "x", notes: ["ATAC-only: not available (TEST)", 3, " "] }).notes).toEqual(["ATAC-only: not available (TEST)"]);
   });
   test("plate of a dataset id", () => {
     expect(plateOfDataset("datac_sw620_t0_a")).toBe("T0_A");

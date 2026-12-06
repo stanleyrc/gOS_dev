@@ -8,8 +8,12 @@ const caseId = "ACTN01020002T";
 const fixturePath = (...parts) =>
   path.join(process.cwd(), "public", "data", caseId, ...parts);
 
+// The fixtures live under public/data/ (gitignored, not in the repo); skip instead of failing when they are absent.
+const hasFixtures = fs.existsSync(fixturePath("filtered.events.json"));
+const itFixtures = hasFixtures ? it : it.skip;
+
 describe("Case Interpretation Import fixtures", () => {
-  it("imports exact weighted history for multiple events in one case", () => {
+  itFixtures("imports exact weighted history for multiple events in one case", () => {
     const events = JSON.parse(
       fs.readFileSync(fixturePath("filtered.events.json"), "utf8"),
     )

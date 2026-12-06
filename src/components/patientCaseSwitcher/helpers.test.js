@@ -86,7 +86,9 @@ describe("patient case manifest scan", () => {
     ]);
   });
 
-  it("finds the bundled cases whose patient IDs power filters and case switching", () => {
+  // needs public/data_filtered_events_test/ and public/data2/ (gitignored fixture data, not in the repo): skip when absent
+  const bundled = ["public/data_filtered_events_test/datafiles.json", "public/data2/datafiles.json"].every((f) => fs.existsSync(path.join(process.cwd(), f)));
+  (bundled ? it : it.skip)("finds the bundled cases whose patient IDs power filters and case switching", () => {
     const manifests = [
       {
         datasetId: "filtered-events-refactor",

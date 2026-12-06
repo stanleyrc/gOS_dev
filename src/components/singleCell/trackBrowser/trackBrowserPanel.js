@@ -1000,6 +1000,16 @@ export default function TrackBrowserPanel() {
   // (genome-graph component, or the canvas alternative) and the coverage sub-row (canvas, two axes)
   const renderRow = (it, { pinnedRow = false } = {}) => {
     const { row } = it;
+    if (row.kind === "pbsection") {
+      return (
+        <div key={`row:${row.key}`} style={{ position: "absolute", top: it.top, left: 0, width, height: it.height, borderTop: "2px solid #d9d9d9", borderBottom: "1px solid #eee", background: "#f5f5f5", fontSize: 11, display: "flex", alignItems: "center" }}>
+          <div style={{ position: "absolute", left: treeW, top: 0, width: labelW - 4, height: it.height, borderLeft: `6px solid ${groupColor(row.group)}` }} />
+          <span style={{ position: "absolute", left: treeW + 14, whiteSpace: "nowrap", fontWeight: 600 }} title={row.note || ""}>
+            {row.group} · {row.n} JaBbA fit{row.n === 1 ? "" : "s"}{row.note ? <span style={{ fontWeight: 400, color: COLORS.muted }}> · {row.note}</span> : null}
+          </span>
+        </div>
+      );
+    }
     if (row.kind === "pbsummary" || row.kind === "pbplate") {
       const color = groupColor(row.group);
       const toggle = () => setPbExpanded((ex) => ({ ...ex, [row.group]: !ex[row.group] }));
