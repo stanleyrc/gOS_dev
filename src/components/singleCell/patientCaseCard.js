@@ -1,4 +1,5 @@
 import { cardName } from "../../helpers/homeTabLabel";
+import { normalizationNoteOf, normalizationOf } from "../../helpers/coverageNormalization";
 import React, { useEffect, useMemo, useState } from "react";
 import { Card, Space, Tag, Tooltip, Typography } from "antd";
 import { casePath, tryGet } from "../../redux/singleCell/loaders";
@@ -81,6 +82,11 @@ function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) 
         <Space size={8} wrap style={{ rowGap: 2 }}>
           <Tooltip title={pair}><Text strong style={{ fontSize: 16 }}>{cardName({ ...record, entry_type: "patient" })}</Text></Tooltip>
           <Text type="secondary">{[record.tumor_type, record.disease, record.primary_site].filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).join(" · ")}</Text>
+          {normalizationOf(record) && (
+            <Tooltip title={normalizationNoteOf(record) || "Coverage normalization"}>
+              <Tag style={{ marginInlineEnd: 0 }} data-testid="card-normalization">{normalizationOf(record)}</Tag>
+            </Tooltip>
+          )}
           {extraTitle}
         </Space>
       }

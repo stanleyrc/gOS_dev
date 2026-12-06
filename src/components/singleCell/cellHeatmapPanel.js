@@ -125,11 +125,12 @@ import { ANNOTATION_PARAMS, ANNOTATION_WIDTHS, SIGNATURE_FIELD, annotationToSear
 import { signatureColor } from "../../helpers/singleCell/signatureColors";
 import { useTooltipGuard } from "./useTooltipGuard";
 import { displayLabel, walkName, walkTip } from "../../helpers/singleCell/egfrLabels";
+import { mixedNormalization } from "../../helpers/coverageNormalization";
 
 const CN_MAPPED_IDLE = { status: "idle", data: null, error: null };
 
 const { Text } = Typography;
-const NOT_ANNOTATIONS = new Set(["pair", "well", "entry_type", "patient_id", "clone_id", "cell_id", "tumor_type", "disease", "primary_site", "summary", "caseReportId"]);
+const NOT_ANNOTATIONS = new Set(["pair", "well", "entry_type", "patient_id", "clone_id", "cell_id", "tumor_type", "disease", "primary_site", "summary", "caseReportId", "normalization_note"]);
 const GAP = 4;
 const TRACK_LABEL_ROOM = 92; // px kept free right of the beside-SNV annotation strips for their track names
 // Genome plots (navigation genes/cytobands, cell tracks) keep 50 px margins
@@ -678,7 +679,9 @@ export default function CellHeatmapPanel() {
 
   const rowOf = useMemo(() => new Map(order.map((id, k) => [id, k])), [order]);
   // row names, group bands (labels of short rows) and type bands (separators) of rows without a tree
-  const rowLabels = useMemo(() => (showRowLabels ? order.map((id) => rowLabel(cellById.get(id), id)) : []), [showRowLabels, order, cellById]);
+  // rows that differ in coverage normalization show it in their label (helpers/coverageNormalization.js)
+  const rowNormMixed = useMemo(() => showRowLabels && mixedNormalization(order.map((id) => cellById.get(id)).filter(Boolean)), [showRowLabels, order, cellById]);
+  const rowLabels = useMemo(() => (showRowLabels ? order.map((id) => rowLabel(cellById.get(id), id, rowNormMixed)) : []), [showRowLabels, order, cellById, rowNormMixed]);
   const groupBands = useMemo(() => (showRowLabels ? rowBands(order, (id) => cellById.get(id)?.clone_id ?? "") : []), [showRowLabels, order, cellById]);
   const typeBands = useMemo(() => (picker && !hasTree ? rowBands(order, (id) => typeOfCell(cellById.get(id), picker)) : []), [picker, hasTree, order, cellById]);
   const selectedRows = useMemo(

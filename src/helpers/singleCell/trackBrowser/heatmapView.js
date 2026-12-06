@@ -2,6 +2,7 @@
 // switch of the Track browser tab (?tbview=), and the locus shared between the heatmap (gOS domains, places) and the
 // track browser (windows). d3-free (jest).
 import { placesToWindow, windowToPlaces } from "./locus";
+import { normalizationOf, withNormalization } from "../../coverageNormalization";
 
 export const VIEW_PARAM = "tbview";
 export const VIEWS = [
@@ -71,9 +72,13 @@ export function sameDomains(a, b, tol = 2) {
   return a.every((d, i) => Math.abs(d[0] - b[i][0]) <= tol && Math.abs(d[1] - b[i][1]) <= tol);
 }
 
-/** Row label of a graph in the heatmap: its label (else id) and ploidy ("WGS 2D6 · ψ 1.50"). */
-export function rowLabel(cell, id) {
-  const name = cell?.label != null && `${cell.label}` !== "" ? `${cell.label}` : `${id ?? cell?.cell_id ?? ""}`;
+/**
+ * Row label of a graph in the heatmap: its label (else id) and ploidy ("WGS 2D6 · ψ 1.50"); with showNormalization
+ * (rows that differ in coverage normalization) the label carries it in brackets ("PB all [ratio (old)] · ψ 1.46").
+ */
+export function rowLabel(cell, id, showNormalization = false) {
+  const base = cell?.label != null && `${cell.label}` !== "" ? `${cell.label}` : `${id ?? cell?.cell_id ?? ""}`;
+  const name = showNormalization ? withNormalization(base, normalizationOf(cell)) : base;
   const p = Number(cell?.ploidy);
   return Number.isFinite(p) && p > 0 ? `${name} · ψ ${p.toFixed(2)}` : name;
 }

@@ -15,6 +15,8 @@
 // Units are the report's cell records; their group is clone_id (as everywhere in the track browser).
 // Keys: "t:<type>" a whole type, "g:<group>" a whole group, "u:<unit id>" one graph.
 
+import { mixedNormalization, withNormalization } from "../../coverageNormalization";
+
 export const URL_PARAM = "graphs";
 export const DEFAULT_TYPE_FIELD = "graph_type";
 const OTHER = "other";
@@ -73,7 +75,8 @@ export function orderUnitsByType(units, typeById, config) {
 
 /**
  * Tree for a checkable tree select: type -> group -> graph. A type with a single group lists its graphs directly.
- * units: ordered units ({ id, label, group }); typeById: Map id -> type.
+ * units: ordered units ({ id, label, group, normalization }); typeById: Map id -> type.
+ * When the units differ in coverage normalization, each graph's title carries it in brackets.
  */
 export function pickerTree(units, typeById, config) {
   const types = new Map();
@@ -85,7 +88,10 @@ export function pickerTree(units, typeById, config) {
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(u);
   });
-  const leaf = (u) => ({ title: u.label && `${u.label}` !== `${u.id}` ? `${u.label}` : `${u.id}`, value: `u:${u.id}`, key: `u:${u.id}` });
+  // graphs that differ in coverage normalization carry it in their label ("PB all cells [GC/map, no PON]")
+  const mixed = mixedNormalization(units);
+  const name = (u) => (u.label && `${u.label}` !== `${u.id}` ? `${u.label}` : `${u.id}`);
+  const leaf = (u) => ({ title: mixed ? withNormalization(name(u), u.normalization) : name(u), value: `u:${u.id}`, key: `u:${u.id}` });
   return [...types.entries()].map(([t, groups]) => {
     const n = [...groups.values()].reduce((s, g) => s + g.length, 0);
     const children =
