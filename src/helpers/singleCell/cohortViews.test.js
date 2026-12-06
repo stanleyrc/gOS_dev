@@ -96,3 +96,15 @@ describe("cohort tab layout (integration of dataset view lists with manifest pap
     expect(datasetShowsView({ cohortViews: ["samples"] }, "overview")).toBe(false);
   });
 });
+
+describe("cohort tab layout with hidden paper figures (scDefaults.noPaperFigures)", () => {
+  it("drops the paper group and moves off paper tabs", () => {
+    const l = cohortTabLayout(null, "paperfig2", ["1", "2"], { hidePaper: true });
+    expect(l.groups).toEqual(COHORT_VIEW_GROUPS.filter((g) => g !== "paper"));
+    expect(l.activeGroup).toBe("findings");
+    expect(l.views[0].key).toBe("overview");
+    const g = cohortTabLayout(null, "drivers", ["1"], { hidePaper: true });
+    expect(g.activeGroup).toBe("genome");
+    expect(cohortTabLayout(null, "drivers", ["1"]).groups).toEqual(COHORT_VIEW_GROUPS);
+  });
+});

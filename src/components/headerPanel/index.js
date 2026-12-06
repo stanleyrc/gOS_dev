@@ -413,7 +413,7 @@ export class HeaderPanel extends Component {
                 </Space>
               ) : null}
               <Space size="small" className="metadata-header-actions">
-                {this.renderPatientLevelViewButton()}
+                {/* "View Patient Aggregations" removed (brief ho: not relevant to these instances) */}
                 <ReportButtonsPanel />
                 <Tooltip
                   title={
@@ -620,6 +620,7 @@ export class HeaderPanel extends Component {
                 )}
               </div>
               {isSingleCellPatient && <PatientSummaryStrip metadata={metadata} />}
+              {[...[].concat(this.props.dataset?.data_type || []), ...[].concat(metadata?.data_type || [])].some((t) => /hic/i.test(`${t}`)) && <Tag color="gold">{this.props.dataset?.sourceLabel || "public droplet Hi-C; not our cohort"}</Tag>}
             </div>
           </div>
           )}

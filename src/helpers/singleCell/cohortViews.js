@@ -124,9 +124,19 @@ export function datasetShowsView(dataset, key) {
  * Tab bar layout of the cohort panel. Datasets without `cohortViews` get every group, the paper group's tabs from the
  * manifest (`paperTabs`) and the static views elsewhere (the single-cell GBM layout). Datasets with a list get only the
  * groups and views on it, in list order. Returns { groups, activeGroup, views: [{ key, figure }], firstView(group) };
- * `figure` is the paper figure number ("4", "S10") for paper tabs, else null.
+ * `figure` is the paper figure number ("4", "S10") for paper tabs, else null. `hidePaper` (scDefaults.noPaperFigures)
+ * drops the paper group.
  */
-export function cohortTabLayout(dataset, view, paperTabs = PAPER_FIGURE_TABS) {
+export function cohortTabLayout(dataset, view, paperTabs = PAPER_FIGURE_TABS, { hidePaper = false } = {}) {
+  const full = cohortTabLayoutAll(dataset, view, paperTabs);
+  if (!hidePaper) return full;
+  const groups = full.groups.filter((g) => g !== "paper");
+  if (full.activeGroup !== "paper") return { ...full, groups };
+  const fallback = cohortTabLayoutAll(dataset, full.firstView(groups[0]) || "overview", paperTabs);
+  return { ...fallback, groups };
+}
+
+function cohortTabLayoutAll(dataset, view, paperTabs) {
   const figureOf = (key) => PAPER_KEY.exec(`${key ?? ""}`)?.[1] ?? null;
   if (!hasDatasetViewList(dataset)) {
     const activeGroup = cohortView(view)?.group || COHORT_VIEW_GROUPS[0];

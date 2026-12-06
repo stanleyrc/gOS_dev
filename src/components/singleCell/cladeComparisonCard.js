@@ -272,7 +272,7 @@ export default function CladeComparisonCard() {
       extra={
         <Space wrap>
           <Button size="small" disabled={!aIsNode} title={aIsNode ? "" : "A must be a clade or tree node"} onClick={() => setSide("B", `sister:${specA}`)}>A vs its sister clade</Button>
-          <Button size="small" disabled={!idsA.length} onClick={() => setSide("B", `rest:${specA}`)}>A vs rest of tumour</Button>
+          <Button size="small" disabled={!idsA.length} onClick={() => setSide("B", `rest:${specA}`)}>A vs rest of tumor</Button>
           <Button size="small" icon={<SwapOutlined />} disabled={!groups.A && !groups.B} onClick={swap}>Swap</Button>
           <Button size="small" disabled={!groups.A && !groups.B} onClick={() => dispatch(scaActions.clearGroups())}>Clear</Button>
           <SvgExportButton containerRef={ref} name="clade-comparison" />

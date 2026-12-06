@@ -1,3 +1,4 @@
+import { cardName } from "../../helpers/homeTabLabel";
 import React, { useEffect, useMemo, useState } from "react";
 import { Card, Space, Tag, Tooltip, Typography } from "antd";
 import { casePath, tryGet } from "../../redux/singleCell/loaders";
@@ -38,7 +39,7 @@ function Stat({ label, children, tip }) {
  * Compact home-page card for a single-cell patient: cells, clones, tree source, TMB, RNA cells, key drivers and a
  * one-line headline. Replaces the bulk-WGS card (SV count, TMB, coverage, purity/ploidy are all N/A here).
  */
-export default function PatientCaseCard({ record, dataset, onClick }) {
+function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) {
   const pair = record.caseReportId || record.pair;
   const vig = useCohortExport(dataset, "vignettes.json");
   const tmbDoc = useCohortExport(dataset, "tmb.json");
@@ -56,8 +57,10 @@ export default function PatientCaseCard({ record, dataset, onClick }) {
   const clones = useMemo(() => parseClones(record.summary), [record.summary]);
   const tumour = tumourClones(clones);
   const tree = treeSource(record);
-  const v = useMemo(() => cardVignette(vig.data, pair), [vig.data, pair]);
-  const tmb = useMemo(() => cardTmb(tmbDoc.data, pair), [tmbDoc.data, pair]);
+  // cohort exports are keyed by the patient (BWH69), report ids carry a version (BWH69_v7d5_c11): try both
+  const patientName = record.patient || cardName({ ...record, entry_type: "patient" });
+  const v = useMemo(() => cardVignette(vig.data, pair) || cardVignette(vig.data, patientName), [vig.data, pair, patientName]);
+  const tmb = useMemo(() => cardTmb(tmbDoc.data, pair) || cardTmb(tmbDoc.data, patientName), [tmbDoc.data, pair, patientName]);
   const drivers = useMemo(() => keyDrivers(events, 3), [events]);
   const tsg = useTsgBadges(dataset, pair, events);
   const normalFromClones = clones.filter((c) => /^normal$/i.test(c.name)).reduce((s, c) => s + c.n, 0);
@@ -75,9 +78,10 @@ export default function PatientCaseCard({ record, dataset, onClick }) {
       style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}
       styles={{ body: { flex: 1, display: "flex", flexDirection: "column", gap: 10, minWidth: 0 } }}
       title={
-        <Space size={8}>
-          <Text strong style={{ fontSize: 16 }}>{pair}</Text>
+        <Space size={8} wrap style={{ rowGap: 2 }}>
+          <Tooltip title={pair}><Text strong style={{ fontSize: 16 }}>{cardName({ ...record, entry_type: "patient" })}</Text></Tooltip>
           <Text type="secondary">{[record.tumor_type, record.disease, record.primary_site].filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).join(" · ")}</Text>
+          {extraTitle}
         </Space>
       }
     >
@@ -132,4 +136,24 @@ export default function PatientCaseCard({ record, dataset, onClick }) {
       </div>
     </Card>
   );
+}
+
+/** Card of a non-cohort sample (droplet Hi-C cell lines): name, data label and summary only; no patient exports. */
+function SampleCard({ record, dataset, onClick, extraTitle = null }) {
+  // the dataset's source label (datasets.json sourceLabel, e.g. a citation) replaces the generic data label in the summary too
+  const lines = `${record.summary || ""}`.split("\n").filter(Boolean).map((l) => (dataset?.sourceLabel && record.data_label ? l.replace(record.data_label, dataset.sourceLabel) : l));
+  return (
+    <Card className="case-report-card sc-patient-card" hoverable onClick={onClick} variant="borderless" size="small" style={{ flex: 1 }}
+      title={<Space size={6} wrap><Tooltip title={record.pair}><Text strong style={{ fontSize: 16 }}>{cardName(record)}</Text></Tooltip>{extraTitle}</Space>}>
+      {(dataset?.sourceLabel || record.data_label) && <Tag color="gold" style={{ marginBottom: 6 }}>{dataset?.sourceLabel || record.data_label}</Tag>}
+      {record.disease && <div><Text type="secondary">{record.disease}</Text></div>}
+      {lines.slice(1).map((l) => <div key={l}><Text style={{ fontSize: 13 }}>{l}</Text></div>)}
+    </Card>
+  );
+}
+
+export default function PatientCaseCard(props) {
+  const types = [].concat(props.record?.data_type || []);
+  if (types.some((t) => /hic/i.test(`${t}`))) return <SampleCard {...props} />;
+  return <SingleCellPatientCard {...props} />;
 }

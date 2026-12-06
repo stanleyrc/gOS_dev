@@ -10,19 +10,26 @@ import { cloneNamesOf, effectiveHiddenClones } from "../../helpers/singleCell/cl
  * (tree re-pruned) and long branches shortened, following the layout preferences.
  */
 export default function useTreeView() {
-  const { order: fullOrder, cells, tree, layout } = useSelector((state) => state.SingleCell);
+  const { order: fullOrder, cells, tree, layout, patient } = useSelector((state) => state.SingleCell);
   const cellById = useMemo(() => new Map(cells.map((c) => [c.cell_id, c])), [cells]);
   const excluded = useMemo(
     () => excludedCellIds(cells, layout.qcExcludeRules, layout.excludedCells, { on: layout.hideLowQc, thresholds: layout.covQcThresholds }),
     [cells, layout.qcExcludeRules, layout.excludedCells, layout.hideLowQc, layout.covQcThresholds]
   );
-  const hiddenKey = `${(layout.hiddenClones || []).join("|")}@${(layout.selectedClones || []).join("|")}#${[...excluded].join("|")}`;
+  // "Show only selected" (final clades row): the listed cells only
+  // ({ patient, cells }; saved layouts carry it, so it applies only to the patient it was made on)
+  const iso = layout.isolateCells;
+  const isolate = useMemo(
+    () => (iso && iso.patient === patient?.caseReportId && Array.isArray(iso.cells) && iso.cells.length ? new Set(iso.cells.map(String)) : null),
+    [iso, patient]
+  );
+  const hiddenKey = `${(layout.hiddenClones || []).join("|")}@${(layout.selectedClones || []).join("|")}#${[...excluded].join("|")}!${isolate ? [...isolate].join("|") : ""}`;
   return useMemo(() => {
     const hidden = effectiveHiddenClones(cloneNamesOf(cells), layout.hiddenClones, layout.selectedClones);
     let rows = fullOrder;
     let treeLayout = tree.status === "ok" ? tree.data?.layout || null : null;
-    if (hidden.size || excluded.size) {
-      rows = fullOrder.filter((id) => !hidden.has(cellById.get(id)?.clone_id) && !excluded.has(`${id}`));
+    if (hidden.size || excluded.size || isolate) {
+      rows = fullOrder.filter((id) => !hidden.has(cellById.get(id)?.clone_id) && !excluded.has(`${id}`) && (!isolate || isolate.has(`${id}`)));
       if (tree.status === "ok" && tree.data?.source) {
         const built = treeForCells(tree.data.source, rows);
         treeLayout = built.layout;

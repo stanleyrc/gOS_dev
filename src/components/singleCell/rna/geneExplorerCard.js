@@ -16,6 +16,7 @@ import { BoxStrips } from "../cohort/charts";
 import { SC_GUTTER } from "../density";
 import { INK, TYPE } from "../../../helpers/singleCell/plotTheme";
 import { Provenance } from "../hintLine";
+import useCfFieldColors from "../useCfFieldColors";
 
 const { Text } = Typography;
 const UMAP_H = 300;
@@ -29,6 +30,7 @@ export default function GeneExplorerCard({ summary, matrix, defaultGene = "EGFR"
   const { t } = useTranslation("common");
   const dispatch = useDispatch();
   const { cells, cloneColors, selectedCellIds, hoveredCellId, layout } = useSelector((s) => s.SingleCell);
+  const cfColors = useCfFieldColors(); // shared final-clade color map (same colors as the tree / strip)
   const [ref, width] = useContainerWidth(1000);
   const [gene, setGene] = useState(defaultGene);
   const [options, setOptions] = useState([]);
@@ -39,7 +41,7 @@ export default function GeneExplorerCard({ summary, matrix, defaultGene = "EGFR"
   const fields = (summary?.fields || []).filter((f) => !f.numeric).map((f) => f.name);
   const groupOf = useCallback((c) => (groupBy === "clone" ? (c.cell_id ? cloneOf.get(c.cell_id) : null) : c[groupBy]), [groupBy, cloneOf]);
   const levels = useMemo(() => [...new Set((summary?.cells || []).map(groupOf).filter((v) => v != null && v !== ""))].map(String).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [summary, groupOf]);
-  const colors = groupBy === "clone" ? cloneColors : annotationColors(levels, themePalette(layout.theme));
+  const colors = groupBy === "clone" ? cloneColors : cfColors(groupBy) || annotationColors(levels, themePalette(layout.theme));
   const groups = useMemo(() => {
     if (!values) return [];
     return levels.map((lv) => {

@@ -336,7 +336,7 @@ export function SnvTrackControls({ annot, nShown = null, onIsolate = null, fitBu
         {tracks.includes("driver") && annot.cat.signature && (
           <Tooltip title={SIGNATURE_METHOD_HINT()}>
             <Checkbox checked={layout.snvDriverBySig !== false} onChange={(e) => dispatch(singleCellActions.updateLayout({ snvDriverBySig: e.target.checked }))}>
-              Colour driver ticks by signature
+              Color driver ticks by signature
             </Checkbox>
           </Tooltip>
         )}

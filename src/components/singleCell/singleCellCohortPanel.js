@@ -43,7 +43,7 @@ import { buildPatientReport } from "../../helpers/singleCell/patientReport";
 import { isRescued } from "../../helpers/singleCell/cohortStats";
 import useHotspotRescue from "./cohort/useHotspotRescue";
 import { ecdnaWalks } from "../../helpers/singleCell/cohortHeadline";
-import { cohortTabLayout, datasetCohortViews, datasetShowsView, hasDatasetViewList, paperFigureLabel, paperTabsOf, resolveCohortView } from "../../helpers/singleCell/cohortViews";
+import { cohortTabLayout, cohortView, datasetCohortViews, datasetShowsView, hasDatasetViewList, paperFigureLabel, paperTabsOf, resolveCohortView } from "../../helpers/singleCell/cohortViews";
 import CohortSampleTable from "./cohort/cohortSampleTable";
 import CohortEventDrawer from "./cohort/cohortEventDrawer";
 import PaperFigurePage, { PaperFigureLinks, usePaperManifest } from "./paper/paperFigurePage";
@@ -161,6 +161,8 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const datasetRecords = useSelector((state) => state.Datasets.records);
+  // a dataset may hide the interactive paper figures (datasets.json scDefaults.noPaperFigures; the talk demo)
+  const hidePaper = useSelector((state) => Boolean(state.Settings.dataset?.scDefaults?.noPaperFigures));
   const datasets = useMemo(() => datasetRecords || [], [datasetRecords]);
   const { chromoBins, genomeLength } = useSelector((state) => state.Settings);
   const palette = useSelector((state) => state.SingleCell.palette);
@@ -216,6 +218,9 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
   }, [shownViews, view, tsgDataset]);
   useEffect(() => announceCohortView(view), [view]);
   useEffect(() => subscribeHelpTarget((target) => target?.scope === "cohort" && target.view && setView(resolveCohortView(target.view))), []);
+  useEffect(() => {
+    if (hidePaper && cohortView(view)?.group === "paper") setView(resolveCohortView("overview"));
+  }, [hidePaper, view]);
   const [rnaGene, setRnaGene] = useState(null); // { gene, nonce }: opens this gene in the RNA view's expression plot
   const [deFocus, setDeFocus] = useState(null); // { id, nonce }: preselects a test in the Covariate DE view
   const openCovariateDe = (id) => {
@@ -524,7 +529,7 @@ export default function SingleCellCohortPanel({ datafiles = [] }) {
   const openCell = (cell) => cell?._patient && dispatch(datasetsActions.openCaseReport(cell._patient.record.datasetId, cell.cell_id));
   // two-level navigation: a row of groups, then the views of the active group (every ?scview= key still resolves)
   // datasets without a `cohortViews` list keep the full GBM layout (paper tabs from the manifest); others show their list
-  const tabLayout = cohortTabLayout(tsgDataset, view, paperTabs);
+  const tabLayout = cohortTabLayout(tsgDataset, view, paperTabs, { hidePaper });
   const activeGroup = tabLayout.activeGroup;
   const groupTabs = tabLayout.groups.map((g) => ({ key: g, label: <span style={{ fontWeight: 600 }}>{t(`components.single-cell.cohort.group-${g}`)}</span> }));
   const analysisTabs = tabLayout.views.map((v) => ({ key: v.key, label: <span>{v.figure ? `Fig ${v.figure}` : t(`components.single-cell.cohort.view-${v.key}`)}</span> }));

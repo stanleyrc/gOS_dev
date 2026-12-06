@@ -10,6 +10,7 @@ import usePixelRatio from "./usePixelRatio";
 import { annotationColors } from "../../helpers/singleCell/matrix";
 import { themePalette } from "../../helpers/singleCell/themes";
 import { cnAtPosition, geneLocus } from "../../helpers/singleCell/dosage";
+import { isDarkLike } from "../../helpers/singleCell/plotTheme";
 import { searchGeneNames, topVariableGenes } from "../../helpers/singleCell/staticRna";
 import { kmeans, pca, scaledExpression } from "../../helpers/singleCell/rnaStats";
 import useRnaData from "./rna/useRnaData";
@@ -31,6 +32,7 @@ import { loadUmap3d } from "../../redux/singleCell/loaders";
 import { ZERO_STYLE, themeKey, expressionModel, exprColor, exprDrawOrder, rampGradient } from "../../helpers/singleCell/exprColour";
 import { readPref as vsReadPref, writePref as vsWritePref } from "../../helpers/singleCell/viewSettingsStore";
 import { useTooltipGuard } from "./useTooltipGuard";
+import useCfFieldColors from "./useCfFieldColors";
 
 
 const readPref = (key, fallback) => {
@@ -92,6 +94,7 @@ export default function UmapPanel() {
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const { rna, cells, order, cloneColors, selectedCellIds, hoveredCellId, cn, layout } = useSelector((s) => s.SingleCell);
+  const cfColors = useCfFieldColors(); // shared final-clade color map (same colors as the tree / strip)
   const genesState = useSelector((s) => s.Genes);
   // colour by copy number at this gene's locus (from the cells' genome graphs)
   const [cnGene, setCnGene] = useState("EGFR");
@@ -293,7 +296,7 @@ export default function UmapPanel() {
       };
     }
     if (field) {
-      const colors = annotationColors(field.levels, themePalette(layout.theme));
+      const colors = cfColors(field.name) || annotationColors(field.levels, themePalette(layout.theme));
       return {
         kind: "categorical",
         color: (p) => colors[`${p.cell[field.name]}`] || NO_DATA,
@@ -312,7 +315,7 @@ export default function UmapPanel() {
       levels: cloneColors,
       title: t("components.single-cell.legend.clones"),
     };
-  }, [colorBy, geneReady, expression, field, allPoints, cloneOf, cloneColors, t, cnOfCell, cnLocus, cnGene, selectedCellIds, layout.theme, exprScale, pt.mode]);
+  }, [colorBy, geneReady, expression, field, allPoints, cloneOf, cloneColors, t, cnOfCell, cnLocus, cnGene, selectedCellIds, layout.theme, exprScale, pt.mode, cfColors]);
 
   // cells with no value for the colour field are hidden instead of drawn grey
   const [hideNa, setHideNa] = useHideNa();
@@ -695,7 +698,7 @@ export default function UmapPanel() {
                   onPick={on3dPick}
                   hoveredIndex={hoveredIndex3d}
                   ink={pt.text}
-                  haloColor={pt.mode === "light" ? [0.08, 0.08, 0.08] : [0.95, 0.95, 0.95]}
+                  haloColor={!isDarkLike(pt.mode) ? [0.08, 0.08, 0.08] : [0.95, 0.95, 0.95]}
                 />
               ) : (
                 <div ref={zoom.bindRef} style={{ width, height }} onDoubleClick={zoom.reset}>

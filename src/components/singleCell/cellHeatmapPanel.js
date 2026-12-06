@@ -1,3 +1,5 @@
+import { ampliconOptions, optionDomains } from "../../helpers/singleCell/ampliconPicker";
+import { fitHeatmapHeight } from "../../helpers/singleCell/heatmapFit";
 import { findEntryByKey } from "../../helpers/singleCell/complexFamilies";
 import { splitMissingGenomes } from "../../helpers/singleCell/missingGenomes";
 import { treeNoteDisplay, treeQualityNote } from "../../helpers/singleCell/compareChoices";
@@ -10,6 +12,10 @@ import { ApartmentOutlined, ColumnWidthOutlined, CloseOutlined, ExpandOutlined, 
 import { AiOutlineDownload, AiOutlineZoomIn, AiOutlineZoomOut } from "react-icons/ai";
 import { FOCUS_STORAGE_KEY, focusHeatmapHeight, initialFocus, isFocusToggleKey, searchWithFocus } from "../../helpers/singleCell/focusMode";
 import HeatmapCanvas from "./heatmapCanvas";
+import { CF_FIELDS, CF_FIELD_NAMES, cfSettings, cfStripFields, cfKeyOfField, lowSupportIds, groupMembers, stripLegend, subtreeGroups, cladeAtNode, cladeOverlay, cladeTooltip, drawnMembers, icicleModel, visibleClades, withCladeFinalFields } from "../../helpers/singleCell/cladesFinal";
+import CladeIcicleCanvas, { ICICLE_COL, ICICLE_GAP, LINEAGE_COL, icicleWidth } from "./cladeIcicleCanvas";
+import CladeFinalControls from "./cladeFinalControls";
+import useCfFieldColors from "./useCfFieldColors";
 import StripLabels from "./stripLabels";
 import HintLine, { Provenance } from "./hintLine";
 import PhylogenyCanvas from "./phylogenyCanvas";
@@ -135,16 +141,16 @@ const MIN_GENOME_RIGHT = GENOME_MARGIN + 24;
 const HANDLE_WIDTH = 10;
 const TREE_MIN = 80;
 const TREE_MAX = 900;
+const CF_LEVEL_COLORS = ["#1f5fa8", "#d4661a", "#2e8b3d", "#8e44ad", "#c0392b", "#0f8a8a", "#8c6d1f", "#d6338a"]; // final-clade boxes by level
 const STRIP_HANDLE = 6; // drag handle between the annotation strips and the heatmap (the row adds a GAP on each side)
 const AXIS_HEIGHT = 18;
 const TICK_HEIGHT = 16;
 const SELECTED_RGBA = packRGBA(hexToRgb("#262626"));
 
-const heatmapHeight = (nRows, rowHeight = "auto") =>
-  rowHeight === "auto"
-    ? Math.min(720, Math.max(160, nRows * 6))
-    : Math.min(6000, Math.max(160, nRows * Number(rowHeight)));
-const ROW_HEIGHTS = ["auto", 4, 6, 10, 14, 20];
+// "Fit" (brief ho): short rows, so the whole tree, heat map and strips fit one screen (viewport minus the toolbar and
+// axis room), e.g. MGH285 (461 cells) on 1440 x 900 and on a 1920 x 1080 projector; fixed heights stay selectable
+const heatmapHeight = (nRows, rowHeight = "auto", viewportH = 900) => fitHeatmapHeight(nRows, rowHeight, viewportH);
+const ROW_HEIGHTS = ["auto", 1, 2, 3, 4, 6, 10, 14, 20];
 const sidePanelWidth = (containerWidth) => Math.round(Math.min(420, Math.max(180, containerWidth * 0.22)));
 const isMulti = (event) => event.metaKey || event.ctrlKey;
 
@@ -249,10 +255,14 @@ export default function CellHeatmapPanel() {
   const qcCells = useQcCells(rawCells); // + live QC / QC reason annotation fields
   const cladesForTracks = usePatientClades();
   const ecdnaForTracks = useEcdnaStatus();
+  // the paper's final clades (clades_final.json): per-cell group / deepest clade / lineage strips, tree overlay, icicle
+  const cfDoc = sc.cladesFinal?.status === "ok" ? sc.cladesFinal.data : null;
+  const cfFieldColors = useCfFieldColors(); // one color map per clade label, shared with the RNA panels
+  const cf = cfSettings(layout, cfDoc); // one label per cell by default; nested clades only when switched on
   const cells = useMemo(
-    () => withCladeEcdnaFields(qcCells, cladesForTracks.status === "ok" ? cladesForTracks.data : null, ecdnaForTracks.status === "ok" ? ecdnaForTracks.data : null),
-    [qcCells, cladesForTracks, ecdnaForTracks]
-  ); // + Clade (named clades) and ecDNA classifier call strips
+    () => withCladeFinalFields(withCladeEcdnaFields(qcCells, cladesForTracks.status === "ok" ? cladesForTracks.data : null, ecdnaForTracks.status === "ok" ? ecdnaForTracks.data : null), cfDoc),
+    [qcCells, cladesForTracks, ecdnaForTracks, cfDoc]
+  ); // + Clade (named clades), ecDNA classifier call and final-clade strips
   const cellById = useMemo(() => new Map(cells.map((c) => [c.cell_id, c])), [cells]);
   const cellSignatureSource = useCellSignatures();
   const signatureMode = !layout.cellSignatureMode || layout.cellSignatureMode === "auto"
@@ -286,7 +296,16 @@ export default function CellHeatmapPanel() {
   const treeWidth = hasTree
     ? Math.max(TREE_MIN, Math.min(TREE_MAX, dragTreeWidth ?? layout.treeWidth, containerWidth - 400))
     : 0;
-  const treeBlock = hasTree ? treeWidth + HANDLE_WIDTH : 0;
+  const cfModel = useMemo(() => (cfDoc && cf.icicle && hasTree ? icicleModel(cfDoc, order, { minStem: cf.minStem }) : null), [cfDoc, cf.icicle, hasTree, order, cf.minStem]);
+  const cfIcicleW = cfModel ? icicleWidth(cfModel, cf.lineages) : 0;
+  const treeBlock = hasTree ? treeWidth + HANDLE_WIDTH + (cfIcicleW ? cfIcicleW + GAP : 0) : 0;
+  const cfTumor = useMemo(() => (cfDoc ? new Set(Object.keys(cfDoc.cells)) : null), [cfDoc]);
+  const cfShown = useMemo(() => (cfDoc ? visibleClades(cfDoc, { level: cf.level, minStem: cf.minStem }) : []), [cfDoc, cf.level, cf.minStem]);
+  const cfOverlayRects = useMemo(() => (cf.overlay && hasTree ? cladeOverlay(treeLayout, order, cfShown, cfTumor) : []), [cf.overlay, hasTree, treeLayout, order, cfShown, cfTumor]);
+  const cfShading = useMemo(
+    () => (cfOverlayRects.length ? cfOverlayRects.map((o) => ({ ...o, color: CF_LEVEL_COLORS[(o.clade.level - 1) % CF_LEVEL_COLORS.length], label: o.clade.short || o.id, selected: o.id === cf.picked })) : null),
+    [cfOverlayRects, cf.picked]
+  );
   const snvReady = snv.status === "ok";
   // GT (PL genotype call) is the default; a matrix without calls falls back to VAF
   const snvMetric = effectiveSnvMetric(snvMetricChoice, snvReady ? snv.data : null);
@@ -355,18 +374,26 @@ export default function CellHeatmapPanel() {
     cells.forEach((c) => Object.keys(c).forEach((k) => keys.add(k)));
     return [...keys].filter((k) => {
       if (NOT_ANNOTATIONS.has(k)) return false;
+      if (CF_FIELD_NAMES.has(k)) return true; // final clades: many levels, colored by cladeFieldColors
       const values = new Set(cells.map((c) => c[k]).filter((v) => v != null && v !== "" && typeof v !== "object"));
       return values.size >= 2 && values.size <= 24 && [...values].every((v) => typeof v === "string");
     });
   }, [cells]);
   const metadataFields = withQcColumn(layout.annotationFields, annotationOptions);
-  if (!layout.annotationFieldsTouched) defaultCladeEcdnaFields(annotationOptions).forEach((f) => { if (!metadataFields.includes(f)) metadataFields.push(f); });
+  // with final clades the default strips are the clade label + lineage only (the older named-clade / ecDNA strips stay in the field picker)
+  if (!layout.annotationFieldsTouched && !cfDoc) defaultCladeEcdnaFields(annotationOptions).forEach((f) => { if (!metadataFields.includes(f)) metadataFields.push(f); });
+  const cfFields = cfDoc ? cfStripFields(cfDoc, cf.colorBy).filter((f) => annotationOptions.includes(f)) : [];
+  Object.values(CF_FIELDS).forEach((f) => {
+    const i = metadataFields.indexOf(f);
+    if (i >= 0 && !cfFields.includes(f)) metadataFields.splice(i, 1);
+  });
+  [...cfFields].reverse().forEach((f) => { if (!metadataFields.includes(f)) metadataFields.unshift(f); });
   const annotationFields = [...metadataFields, ...(showSignature ? [SIGNATURE_FIELD] : [])];
   const signatureColumn = showSignature ? 2 + metadataFields.length : -1;
   const annotationLevels = useMemo(
-    () => Object.fromEntries(metadataFields.map((f) => [f, annotationColors(cells.map((c) => c[f]).filter((v) => v != null && v !== ""), themePalette(layout.theme))])),
+    () => Object.fromEntries(metadataFields.map((f) => [f, CF_FIELD_NAMES.has(f) ? cfFieldColors(f) : annotationColors(cells.map((c) => c[f]).filter((v) => v != null && v !== ""), themePalette(layout.theme))])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [layout.theme, cells, annotationFields.join("|")]
+    [layout.theme, cells, annotationFields.join("|"), cfFieldColors]
   );
   const nAnnotation = 2 + annotationFields.length + (showExpression ? 1 : 0);
   const ANNOTATION_COLUMN = normaliseAnnotationWidth(layout.stripWidth);
@@ -449,7 +476,13 @@ export default function CellHeatmapPanel() {
   );
   const [dragHeight, setDragHeight] = useState(null);
   const fitToViewport = focus && layout.rowHeight === "auto" && focusHeight != null;
-  const baseHeight = layout.heatmapHeight || (fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight));
+  const [viewportH, setViewportH] = useState(() => (typeof window !== "undefined" ? window.innerHeight : 900));
+  useEffect(() => {
+    const on = () => setViewportH(window.innerHeight);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  const baseHeight = layout.heatmapHeight || (fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight, viewportH));
   const height = dragHeight ?? baseHeight;
   const clampHeight = (h) => Math.round(Math.max(120, Math.min(6000, h)));
   const heightNow = useRef(height);
@@ -647,6 +680,13 @@ export default function CellHeatmapPanel() {
     () => (hasTree ? treeLayout.leaves.map((id) => cellById.get(id)?.clone_id ?? null) : []),
     [hasTree, treeLayout, cellById]
   );
+  // final clades: each clade's whole subtree drawn in the clade's color (the "Color cells by" label; shared color map)
+  const cfNodeColors = useMemo(() => {
+    if (!cfDoc || !hasTree || !cf.treeColor || !CF_FIELDS[cf.colorBy]) return null;
+    const field = CF_FIELDS[cf.colorBy];
+    const colors = cfFieldColors(field) || {};
+    return subtreeGroups(treeLayout, treeLayout.leaves.map((id) => cellById.get(id)?.[field] ?? null)).map((g) => (g != null ? colors[g] || null : null));
+  }, [cfDoc, hasTree, cf.treeColor, cf.colorBy, treeLayout, cellById, cfFieldColors]);
   const selectedLeafRange = useMemo(() => {
     if (!hasTree || !selectedRows.size) return null;
     const rows = [...selectedRows];
@@ -828,6 +868,64 @@ export default function CellHeatmapPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ampZoom, ampKey]);
   const toggleAmpZoom = () => dispatch(singleCellActions.updateLayout({ ampZoom: ampZoom ? null : true }));
+  // "Zoom to an amplicon" (brief ho): one amplicon / ecDNA (or a combination) at a time; "Whole genome" goes back
+  const ampOptions = useMemo(() => ampliconOptions(sc.ampliconCatalog?.status === "ok" ? sc.ampliconCatalog.data : null, walkList), [sc.ampliconCatalog, walkList]);
+  const [ampPick, setAmpPick] = useState(null);
+  useEffect(() => setAmpPick(null), [sc.patient]);
+  const pickAmplicon = (value) => {
+    if (!value || value === "genome") {
+      setAmpPick(null);
+      if (ampZoom) dispatch(singleCellActions.updateLayout({ ampZoom: null }));
+      if (defaultDomain) dispatch(settingsActions.updateDomains([defaultDomain]));
+      return;
+    }
+    const o = ampOptions.find((x) => x.value === value);
+    const d = optionDomains(o, chromoBins);
+    if (!d.length) return;
+    setAmpPick(value);
+    if (ampZoom) dispatch(singleCellActions.updateLayout({ ampZoom: null }));
+    dispatch(settingsActions.updateDomains(d));
+  };
+  // one-click jumps (catalog `buttons: true`, e.g. the droplet Hi-C cell lines: EGFR, MYC, MDM2 and all three) and the
+  // ?ampsel=<id> link: the genome view (and the Hi-C maps that follow it) jump to that amplicon
+  const ampButtons = sc.ampliconCatalog?.status === "ok" && sc.ampliconCatalog.data?.buttons && ampOptions.length <= 8;
+  const ampselApplied = useRef(null);
+  useEffect(() => {
+    const want = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("ampsel") : null;
+    if (!want || !chromoBins || !ampOptions.length || ampselApplied.current === `${sc.patient?.caseReportId}|${want}`) return;
+    if (!ampOptions.some((o) => o.value === want)) return;
+    ampselApplied.current = `${sc.patient?.caseReportId}|${want}`;
+    pickAmplicon(want);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ampOptions, chromoBins, sc.patient]);
+  const ampQuick = ampButtons ? (
+    <Space size={4} wrap data-amp-buttons>
+      {ampOptions.map((o) => (
+        <Tooltip key={o.value} title={o.label}>
+          <Button size="small" type={ampPick === o.value ? "primary" : "default"} onClick={() => pickAmplicon(o.value)}>
+            {o.short || o.value}
+          </Button>
+        </Tooltip>
+      ))}
+      <Button size="small" type={!ampPick ? "primary" : "default"} onClick={() => pickAmplicon("genome")}>
+        Whole genome
+      </Button>
+    </Space>
+  ) : null;
+  const ampPicker = ampOptions.length ? (
+    <Select
+      size="small"
+      showSearch
+      optionFilterProp="label"
+      style={{ width: 280 }}
+      placeholder="Zoom to an amplicon…"
+      value={ampPick || undefined}
+      onChange={pickAmplicon}
+      aria-label="Zoom to an amplicon"
+      options={[{ value: "genome", label: "Whole genome" }, ...ampOptions.map(({ value, label, title }) => ({ value, label, title }))]}
+      popupMatchSelectWidth={false}
+    />
+  ) : null;
   const jStats = useMemo(() => (junctions.status === "ok" ? junctionStats(junctions.data) : []), [junctions]);
   const jZoomed = isZoomed(domains, defaultDomain);
   const jChoiceOk = jFilterChoice && (jFilterChoice.mode !== "walk" || walkList.some((w) => `${w.id}` === `${jFilterChoice.walkId}`));
@@ -981,7 +1079,7 @@ export default function CellHeatmapPanel() {
           if (c < 0) return null;
           return [
             [t("components.single-cell.tooltip.segment"), binLabel(rows[p].binIndex, c)],
-            [label, valuesOf(rows[p])[c]],
+            [label, Number.isFinite(valuesOf(rows[p])[c]) ? valuesOf(rows[p])[c] : "not available (no copy number for this bin, or masked)"],
           ];
         },
       };
@@ -1128,6 +1226,47 @@ export default function CellHeatmapPanel() {
     setSelection(isMulti(event) || event.shiftKey ? [...selectedCellIds, ...clade] : clade);
   };
 
+  /* ---- final clades: pick a clade or lineage -> select its cells (all panels follow the selection) ---- */
+  const pickClade = (value) => {
+    if (!cfDoc || !value) {
+      dispatch(singleCellActions.updateLayout({ cfPicked: null }));
+      return;
+    }
+    const full = sc.order || order;
+    let ids = [];
+    if (`${value}`.startsWith("group:")) {
+      // "group:<label key>:<id>": every cell carrying that per-cell label (clade, lineage, flat clade ...)
+      const rest = `${value}`.slice(6);
+      const k = rest.indexOf(":");
+      ids = groupMembers(cfDoc, rest.slice(0, k), rest.slice(k + 1), full);
+    } else if (`${value}`.startsWith("lineage:")) {
+      const l = (cfDoc.lineages || [])[Number(`${value}`.slice(8))];
+      const set = new Set((l?.members || []).map(String));
+      ids = full.filter((id) => set.has(`${id}`));
+    } else {
+      ids = drawnMembers(cfDoc.clades.find((c) => c.id === value), full);
+    }
+    dispatch(singleCellActions.updateLayout({ cfPicked: value }));
+    setSelection(ids);
+  };
+  const cfLineageLines = (l) => [
+    ["Lineage", l.name],
+    ["Cells", `${l.cells}`],
+    ["Monophyletic", l.monophyletic === false ? "no" : l.monophyletic ? "yes" : "not available"],
+    ...(l.relation ? [["On the clades", l.relation]] : []),
+  ];
+  const rowRange = (ids) => {
+    const set = new Set(ids.map(String));
+    let a = -1;
+    let b = -1;
+    order.forEach((id, i) => {
+      if (!set.has(`${id}`)) return;
+      if (a < 0) a = i;
+      b = i;
+    });
+    return a < 0 ? null : [a, b];
+  };
+
   /* ---- hover: tooltip here, highlighted cell shared with the tree and UMAP ---- */
   const hoveredRef = useRef(null);
   const [hoverRange, setHoverRange] = useState(null);
@@ -1225,7 +1364,8 @@ export default function CellHeatmapPanel() {
     tree.status === "ok"
       ? drawnEntry && tree.method === "file"
         ? drawnEntry.label || drawnEntry.name
-        : t(`components.single-cell.tree.${tree.method}`)
+        : tree.method === "file" && (Array.isArray(sc.altTrees?.data) ? sc.altTrees.data : []).find((x) => x?.name === "gos")?.short_label // tree.nwk named by its index entry (e.g. "SNV tree")
+          || t(`components.single-cell.tree.${tree.method}`)
       : t("components.single-cell.tree.none");
   const altIndex = useSelector((s) => s.SingleCell.altTrees?.data);
   const treeQuality = drawnEntry && tree.method === "file" ? drawnEntry.note || null : treeQualityNote(altIndex); // e.g. "weak: relaxed site set, 356 sites" (trees/index.json note)
@@ -1533,6 +1673,22 @@ export default function CellHeatmapPanel() {
           )}
             </Space>
           </div>
+          {cfDoc && hasTree && (
+            <CladeFinalControls
+              doc={cfDoc}
+              settings={cf}
+              advancedOpen={Boolean(layout.cfAdvancedOpen)}
+              nShown={cfOverlayRects.length}
+              onChange={(patch) => dispatch(singleCellActions.updateLayout(patch))}
+              onPick={pickClade}
+              isolate={Boolean(layout.isolateCells && layout.isolateCells.patient === sc.patient?.caseReportId && layout.isolateCells.cells?.length)}
+              onIsolate={() => dispatch(singleCellActions.updateLayout({ isolateCells: { patient: sc.patient?.caseReportId, cells: [...selectedCellIds] } }))}
+              onShowAll={() => dispatch(singleCellActions.updateLayout({ isolateCells: null }))}
+              selectedCount={selectedCellIds.length}
+              treeIsPaper={!cfDoc.tree?.name || sc.treeVariant === cfDoc.tree.name}
+              onDrawPaper={() => dispatch(singleCellActions.requestTreeVariant(cfDoc.tree?.name))}
+            />
+          )}
           {(heatmapType === "drivers" || showCnDrivers) && (
             <div className="sc-toolbar-row">
               <Text strong className="sc-toolbar-row-label">Drivers</Text>
@@ -1783,6 +1939,8 @@ export default function CellHeatmapPanel() {
                 />
               </Tooltip>
             )}
+            {(heatmapType === "cn" || heatmapType === "junctions") && ampPicker}
+            {(heatmapType === "cn" || heatmapType === "junctions") && ampQuick}
             {(heatmapType === "cn" || heatmapType === "junctions") && (
               <Tooltip title={ampRegions.domains.length ? `Zoom to the ${ampRegions.domains.length} amplicon region${ampRegions.domains.length > 1 ? "s" : ""} of this report (${ampRegions.regions.map((r) => r.label).join("; ")}), side by side. Copy-number and junction views follow; the SNV columns and the drivers view are unaffected.` : `Zoom to amplicons: not available (${ampRegions.reason})`}>
                 <Button size="small" type={ampZoom ? "primary" : "default"} disabled={!ampRegions.domains.length} onClick={toggleAmpZoom} data-amp-zoom>
@@ -1833,6 +1991,8 @@ export default function CellHeatmapPanel() {
                 />
               </Tooltip>
             )}
+            {(heatmapType === "cn" || heatmapType === "junctions") && ampPicker}
+            {(heatmapType === "cn" || heatmapType === "junctions") && ampQuick}
             {(heatmapType === "cn" || heatmapType === "junctions") && (
               <Tooltip title={ampRegions.domains.length ? `Zoom to the ${ampRegions.domains.length} amplicon region${ampRegions.domains.length > 1 ? "s" : ""} of this report (${ampRegions.regions.map((r) => r.label).join("; ")}), side by side. Copy-number and junction views follow; the SNV columns and the drivers view are unaffected.` : `Zoom to amplicons: not available (${ampRegions.reason})`}>
                 <Button size="small" type={ampZoom ? "primary" : "default"} disabled={!ampRegions.domains.length} onClick={toggleAmpZoom} data-amp-zoom>
@@ -1944,8 +2104,24 @@ export default function CellHeatmapPanel() {
         ))}
         <div ref={containerRef} className="sc-heatmap-container">
           <div style={{ display: "flex", alignItems: "flex-end" }}>
+            {hasTree && cfModel && (
+              <>
+                <StripLabels
+                  left={leftPad + treeWidth + HANDLE_WIDTH}
+                  columnWidth={ICICLE_COL}
+                  labels={Array.from({ length: cfModel.levels }, (_, i) => `L${i + 1}`)}
+                />
+                {cf.lineages && cfModel.lineages.length > 0 && (
+                  <StripLabels
+                    left={ICICLE_GAP}
+                    columnWidth={LINEAGE_COL}
+                    labels={cfModel.lineages.map((l) => `${l.name.replace(`${cfDoc.patient} `, "")}${l.monophyletic === false ? " *" : ""}`)}
+                  />
+                )}
+              </>
+            )}
             <StripLabels
-              left={leftPad + treeBlock}
+              left={hasTree && cfModel ? GAP : leftPad + treeBlock}
               columnWidth={ANNOTATION_COLUMN}
               labels={[
                 t("components.single-cell.heatmap.strip-selected"),
@@ -2016,6 +2192,7 @@ export default function CellHeatmapPanel() {
                 pixelRatio={pixelRatio}
                 leafClones={leafClones}
                 cloneColors={cloneColors}
+                nodeColors={cfNodeColors}
                 selectedLeafRange={selectedLeafRange}
                 selectedRows={selectedRows}
                 hoverRow={hoverRow}
@@ -2023,6 +2200,7 @@ export default function CellHeatmapPanel() {
                 branchCounts={branchCounts}
                 branchMarks={driverMarks}
                 cladeLabels={cladeLabels}
+                cladeShading={cfShading}
                 onSelectNode={(k) => (snvsByBranch?.has(k) || treeLayout?.nodes[k]?.isLeaf === false) && setBranchNode(k)}
                 hoverRange={hoverRange}
                 onHoverNode={(node, event) => {
@@ -2032,13 +2210,18 @@ export default function CellHeatmapPanel() {
                     return hoverCell(node.firstLeaf, [], event);
                   }
                   // A clade: highlight all of it, not its first cell.
+                  const finalClade = cladeAtNode(cfOverlayRects, node);
                   hoverCell(
                     node.firstLeaf,
-                    [[
-                      t("components.single-cell.tooltip.clade"),
-                      t("components.single-cell.heatmap.cell-count", { count: node.lastLeaf - node.firstLeaf + 1 }),
-                    ]],
-                    event
+                    [
+                      [
+                        t("components.single-cell.tooltip.clade"),
+                        t("components.single-cell.heatmap.cell-count", { count: node.lastLeaf - node.firstLeaf + 1 }),
+                      ],
+                      ...(finalClade ? cladeTooltip(finalClade.clade) : []),
+                    ],
+                    event,
+                    Boolean(finalClade)
                   );
                   shareHover(null);
                   setHoverRange([node.firstLeaf, node.lastLeaf]);
@@ -2053,6 +2236,35 @@ export default function CellHeatmapPanel() {
                 title={t("components.single-cell.heatmap.resize-tree")}
                 onMouseDown={startTreeDrag}
                 onDoubleClick={() => dispatch(singleCellActions.updateLayout({ treeWidth: 220 }))}
+              />
+            )}
+            {hasTree && cfModel && (
+              <CladeIcicleCanvas
+                model={cfModel}
+                nRows={nRows}
+                height={height}
+                pixelRatio={pixelRatio}
+                showLineages={cf.lineages}
+                selectedId={cf.picked}
+                onHover={(h, event) => {
+                  if (!h) return clearHover();
+                  if (h.kind === "clade") {
+                    hoverCell(h.row, cladeTooltip(h.clade), event, true);
+                    setHoverRange(rowRange(h.clade.members || []));
+                    return undefined;
+                  }
+                  if (h.kind === "lineage") {
+                    hoverCell(h.row, cfLineageLines(h.lineage), event, true);
+                    setHoverRange(null);
+                    return undefined;
+                  }
+                  setHoverRange(null);
+                  return hoverCell(h.row, null, event);
+                }}
+                onClick={(h) => {
+                  if (h.kind === "clade") pickClade(h.clade.id);
+                  else if (h.kind === "lineage") pickClade(`lineage:${h.index}`);
+                }}
               />
             )}
             <HeatmapCanvas
@@ -2307,7 +2519,18 @@ export default function CellHeatmapPanel() {
               expression={showExpression ? expression : null}
               drivers={heatmapType === "drivers" ? { snvView: layout.driverSnvView === "call" ? "call" : "vaf", colors: driverColors(), palette, entries: driverEntries.map((c) => c.entry), vafColumns: driverEntries.some((c) => c.vafs) } : null}
             />
-            {metadataFields.map((f) => (
+            {metadataFields.map((f) => (CF_FIELD_NAMES.has(f) ? (
+              <Space key={f} size={[6, 0]} wrap className="sc-legend" data-testid="cf-strip-legend" style={{ fontSize: 11 }}>
+                <Text strong type="secondary">{f}</Text>
+                {lowSupportIds(cfDoc, cfKeyOfField(f)).size > 0 && <Text type="secondary" style={{ fontSize: 11 }}>lighter = TBE &lt; 0.9</Text>}
+                {stripLegend(annotationLevels[f] || {}, cells, f, cfDoc?.patient).map((g) => (
+                  <span key={g.value} className="sc-legend-item" title={`${g.value} · ${g.cells} cells`}>
+                    <span className="sc-legend-swatch" style={{ background: g.color, outline: "1px solid #ccc" }} />
+                    <Text type="secondary" style={{ fontSize: 11 }}>{`${g.label} (${g.cells})`}</Text>
+                  </span>
+                ))}
+              </Space>
+            ) : (
               <Space key={f} size={4} wrap className="sc-legend">
                 <Text strong type="secondary">{fieldLabel(f)}</Text>
                 {Object.entries(annotationLevels[f] || {}).map(([level, color]) => (
@@ -2317,7 +2540,7 @@ export default function CellHeatmapPanel() {
                   </span>
                 ))}
               </Space>
-            ))}
+            )))}
             {showSignature && <Space size={6} wrap className="sc-legend" data-testid="cell-signature-legend">
               <Text strong type="secondary">{signatureLabel}</Text>
               {signatureNames.map((name) => <span key={name} className="sc-legend-item"><span className="sc-legend-swatch" style={{ background: signatureColor(name, layout.theme) }} /><Text type="secondary">{name}</Text></span>)}

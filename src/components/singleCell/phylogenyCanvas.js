@@ -14,7 +14,8 @@ const HIT_RADIUS = 5;
  * Rectangular phylogeny drawn on canvas, rows aligned with the heatmap.
  * layout: output of layoutTree (leaf rows 0..leaves-1); nRows may exceed the
  * number of leaves when some cells are not in the tree (drawn as empty rows).
- * Branches whose leaves all share a clone take that clone's colour.
+ * Branches whose leaves all share a clone take that clone's colour; nodeColors (one color or null per layout node, e.g.
+ * final clades' subtrees) replaces the clone coloring when given (null = default branch color).
  * Drawn at device resolution (pixelRatio); hoverRow and selectedRows mark
  * leaves picked in any linked view (heatmap, cell browser, UMAP).
  */
@@ -36,6 +37,8 @@ export default function PhylogenyCanvas({
   branchCounts = null,
   branchMarks = null,
   cladeLabels = null,
+  cladeShading = null,
+  nodeColors = null,
   showScaleBar = true,
 }) {
   const ref = useRef(null);
@@ -117,10 +120,31 @@ export default function PhylogenyCanvas({
       ctx.fillRect(0, y0, width, y1 - y0);
     }
 
+    // Final clades (clades_final.json): a tinted box from the clade's node to the tips over its rows; nested clades
+    // stack, so deeper clades read darker. Dashed outline = the clade's cells are not contiguous on the drawn tree.
+    const shadeRowH = height / nRows;
+    if (cladeShading && cladeShading.length) {
+      cladeShading.forEach((c) => {
+        const x0 = Math.max(0, px(c.x) - 3);
+        const y0 = c.row0 * shadeRowH;
+        const h = Math.max(1, (c.row1 - c.row0 + 1) * shadeRowH);
+        ctx.save();
+        ctx.globalAlpha = c.selected ? 0.22 : 0.09;
+        ctx.fillStyle = c.color;
+        ctx.fillRect(x0, y0, width - x0, h);
+        ctx.globalAlpha = c.selected ? 1 : 0.75;
+        ctx.strokeStyle = c.selected ? pt.select : c.color;
+        ctx.lineWidth = c.selected ? 2 : 1;
+        if (!c.contiguous) ctx.setLineDash([3, 2]);
+        ctx.strokeRect(x0 + 0.5, y0 + 0.5, width - x0 - 1, h - 1);
+        ctx.restore();
+      });
+    }
+
     const lineWidth = nRows > 400 ? 0.6 : 1;
     ctx.lineWidth = lineWidth;
     layout.nodes.forEach((n, k) => {
-      const color = nodeClones[k] != null ? cloneColors[nodeClones[k]] : null;
+      const color = nodeColors ? nodeColors[k] || null : nodeClones[k] != null ? cloneColors[nodeClones[k]] : null;
       const picked = nodeSelected && nodeSelected[k];
       const hovered = hoverRange && n.firstLeaf >= hoverRange[0] && n.lastLeaf <= hoverRange[1];
       ctx.strokeStyle = hovered ? pt.hover : picked ? pt.select : (marks && marks.branch.get(k)) || color || pt.branch;
@@ -219,6 +243,25 @@ export default function PhylogenyCanvas({
       ctx.textAlign = "start";
     }
 
+    // Final clade names at the top-left corner of their box, where the box is tall enough.
+    if (cladeShading && cladeShading.length) {
+      ctx.font = fontCss(TYPE.micro);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      cladeShading.forEach((c) => {
+        const h = (c.row1 - c.row0 + 1) * shadeRowH;
+        if (!c.label || (h < 10 && !c.selected)) return;
+        const x0 = Math.max(0, px(c.x) - 3) + 2;
+        const tw = ctx.measureText(c.label).width;
+        if (x0 + tw > width) return;
+        ctx.fillStyle = pt.labelBg;
+        ctx.fillRect(x0 - 1, c.row0 * shadeRowH + 1, tw + 2, 10);
+        ctx.fillStyle = c.selected ? pt.select : c.color;
+        ctx.fillText(c.label, x0, c.row0 * shadeRowH + 1);
+      });
+      ctx.textAlign = "start";
+    }
+
     if (geometry.showLabels) {
       ctx.font = fontCss(geometry.fontSize);
       ctx.textBaseline = "middle";
@@ -308,7 +351,7 @@ export default function PhylogenyCanvas({
       ctx.fillRect(0, hoverRow * rowH, width, Math.max(1, rowH));
       dot(hoverRow, pt.hover, dotR + 1);
     }
-  }, [layout, geometry, nodeClones, nodeSelected, cloneColors, width, height, nRows, selectedLeafRange, selectedRows, hoverRow, hoverRange, pixelRatio, branchCounts, branchMarks, cladeLabels, pt, showScaleBar, marks, cellLabel]);
+  }, [layout, geometry, nodeClones, nodeColors, nodeSelected, cloneColors, width, height, nRows, selectedLeafRange, selectedRows, hoverRow, hoverRange, pixelRatio, branchCounts, branchMarks, cladeLabels, cladeShading, pt, showScaleBar, marks, cellLabel]);
 
   const nodeAt = (event) => {
     const canvas = ref.current;

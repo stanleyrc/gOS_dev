@@ -50,7 +50,7 @@ const sameDomain = (a, b, tolerance = 2) =>
  * Laid out on the heatmap's genomic columns. With "zoom genome views" on, the
  * heatmap, navigation and cell tracks follow IGV's window and vice versa.
  */
-export default function CellIgvPanel({ view: viewProp = null, embedded = false, dataset: datasetProp = null }) {
+function CellIgvPanelInner({ view: viewProp = null, embedded = false, dataset: datasetProp = null }) {
   const { t } = useTranslation("common");
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
@@ -117,7 +117,7 @@ export default function CellIgvPanel({ view: viewProp = null, embedded = false, 
       pooled: view.pooled || null,
       pathFor: (folder, file) => casePath(dataset, folder, file),
       sortAt: { chromosome: view.chromosome, position: view.position },
-      dnaHeight: rnaTracks.length ? 200 : 260,
+      dnaHeight: view.dnaHeight || (rnaTracks.length ? 200 : 260),
       labelFor: cellLabels.label,
     });
     const ids = tracks.map((tr) => tr.id);
@@ -281,4 +281,12 @@ export default function CellIgvPanel({ view: viewProp = null, embedded = false, 
       </Card>
     </Wrapper>
   );
+}
+
+// A dataset may turn read views off (datasets.json scDefaults.noReads, e.g. the talk demo: no BAM / read slices served).
+export default function CellIgvPanel(props) {
+  const ds = useSelector((state) => state.Settings.dataset);
+  const own = props?.dataset || ds;
+  if (own?.scDefaults?.noReads) return null;
+  return <CellIgvPanelInner {...props} />;
 }

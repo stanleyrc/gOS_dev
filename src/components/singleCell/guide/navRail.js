@@ -1,3 +1,4 @@
+import { homeTabLabel } from "../../../helpers/homeTabLabel";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -38,6 +39,7 @@ export default function NavRail() {
   const tab = useSelector((s) => s.Settings.tab);
   const availability = useSelector(getDetailTabAvailability);
   const datafiles = useSelector((s) => s.CaseReports.datafiles);
+  const hidePaper = useSelector((s) => Boolean(s.Settings.dataset?.scDefaults?.noPaperFigures)); // talk demo: no interactive figures
   const hasCohort = useMemo(() => (datafiles || []).some(isPatientRecord), [datafiles]);
   const ctx = railContext({ report, singleCellTabAvailable: availability[7] === true, hasCohort });
   const width = useWidth();
@@ -71,6 +73,12 @@ export default function NavRail() {
     if (report) dispatch(settingsActions.updateCaseReport(null));
     setOpen(false);
   };
+  // sidebar home button: the Patients / Samples list (brief ho)
+  const goHome = () => {
+    requestHelpTarget({ scope: "home" });
+    if (report) dispatch(settingsActions.updateCaseReport(null));
+    setOpen(false);
+  };
   const goTab = (n) => {
     dispatch(settingsActions.updateTab(`${n}`));
     setOpen(false);
@@ -82,7 +90,7 @@ export default function NavRail() {
     icon: g.icon,
     items: g.tabs.map((x) => ({ id: `tab${x.tab}`, label: t(`containers.detail-view.tabs.tab${x.tab}`), desc: x.desc, disabled: availability[x.tab] === false, current: `${tab}` === `${x.tab}` || (x.tab === 12 && `${tab}` === "16") || (x.tab === 7 && `${tab}` === "17"), go: () => goTab(x.tab) })),
   }));
-  const cohortGs = cohortGroups.map((g) => ({
+  const cohortGs = cohortGroups.filter((g) => !(hidePaper && g.key === "paper")).map((g) => ({
     key: g.key,
     label: g.label,
     icon: GROUP_ICON[g.key],
@@ -91,9 +99,10 @@ export default function NavRail() {
   const groups = ctx === "patient" ? patientGroups : cohortGs;
   const currentGroup = ctx === "patient" ? patientGroupOfTab(tab) : cohortGroupOfView(COHORT_VIEWS, view || "overview");
   const extras = [
-    ctx === "patient" && { id: "to-paper", label: "Paper figures", icon: "FileImageOutlined", desc: "The manuscript figures, one tab each.", go: () => goCohort("paperfig1") },
+    ctx === "patient" && !hidePaper && { id: "to-paper", label: "Paper figures", icon: "FileImageOutlined", desc: "The manuscript figures, one tab each.", go: () => goCohort("paperfig1") },
     ctx === "patient" && { id: "to-cohort", label: "Cohort", icon: "TeamOutlined", desc: "Back to the cohort pages.", go: () => goCohort(view || "overview") },
-    { id: "welcome", label: "Welcome", icon: "HomeOutlined", desc: "How to use gOS and where to find things.", go: () => goCohort("welcome") },
+    { id: "home", label: homeTabLabel(datafiles), icon: "HomeOutlined", desc: "All patients / samples of this dataset.", go: goHome },
+    { id: "welcome", label: "Welcome", icon: "SmileOutlined", desc: "How to use gOS and where to find things.", go: () => goCohort("welcome") },
     { id: "methods", label: "Methods", icon: "ReadOutlined", desc: "How each result is produced.", go: () => goCohort("methods") },
     { id: "concepts", label: "Concepts", icon: "ExperimentOutlined", desc: "Interactive explainers of the methods (toy examples).", go: () => goCohort("concepts") },
     { id: "help", label: "Help", icon: "QuestionCircleOutlined", desc: "Search definitions and find analyses.", go: () => { openHelpCenter(); setOpen(false); } },

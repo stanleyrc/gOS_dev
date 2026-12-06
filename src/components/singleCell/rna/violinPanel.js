@@ -14,6 +14,7 @@ import { INK } from "../../../helpers/singleCell/plotTheme";
 import { XBaseline, YAxis, useChartText } from "../cohort/charts";
 import { Provenance } from "../hintLine";
 import { fieldLabel } from "../../../helpers/singleCell/fieldLabels";
+import useCfFieldColors from "../useCfFieldColors";
 
 const { Text } = Typography;
 const ROW_HEIGHT = 240;
@@ -30,6 +31,7 @@ const jitter = (k) => (((Math.sin(k * 12.9898) * 43758.5453) % 1) + 1) % 1 - 0.5
 /** Groups of matrix rows to compare: A/B, clones, or levels of a metadata field. */
 export function useViolinGroups(summary, rowsFor, groupBy) {
   const { cells, cloneColors, layout } = useSelector((state) => state.SingleCell);
+  const cfColors = useCfFieldColors(); // shared final-clade color map (same colors as the tree / strip)
   const palette = themePalette(layout.theme);
   const abGroups = useSelector((state) => state.ScAnalysis.groups);
   return useMemo(() => {
@@ -58,10 +60,10 @@ export function useViolinGroups(summary, rowsFor, groupBy) {
       .map(([level, rows], k) => ({
         key: level,
         label: level,
-        color: (groupBy === "clone" && cloneColors[level]) || palette[k % palette.length],
+        color: (groupBy === "clone" && cloneColors[level]) || cfColors(groupBy)?.[level] || palette[k % palette.length],
         rows,
       }));
-  }, [summary, rowsFor, groupBy, abGroups, cells, cloneColors, palette]);
+  }, [summary, rowsFor, groupBy, abGroups, cells, cloneColors, palette, cfColors]);
 }
 
 function GeneViolins({ gene, values, groups, width, test }) {
