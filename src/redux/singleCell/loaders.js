@@ -12,7 +12,8 @@ import { allelicToGenome, dataToGenome, splitFloat64 } from "../../helpers/utili
 import { SC_FETCHED_TRACKS } from "./actions";
 import { hetBlocksToGraph } from "../../helpers/singleCell/hetTracks";
 import { parseRnaSummary, readMatrixBuffers } from "../../helpers/singleCell/staticRna";
-import { GZ_INDEX_FILE, dataRootOf, gunzipText, gzEntry, parseGzIndex, sourceIsFresh } from "../../helpers/singleCell/gzIndex";
+import { dataRootOf, gunzipText, gzEntry } from "../../helpers/singleCell/gzIndex";
+import { gzIndexFor, sourceFresh, tryGzArrayBuffer } from "../../helpers/gzFetch";
 import { resolveUnitFolder } from "../../helpers/singleCell/unitSource";
 import { GRAPH_BUNDLE_FILE, GRAPH_BUNDLE_INDEX_FILE, decodeGraph, isGraphBundle, mergeBundles } from "../../helpers/singleCell/graphBundle";
 
@@ -31,37 +32,7 @@ export function signatureVersionsPath(dataset, caseReportId) {
   return prefix ? `${prefix}${caseReportId}/signature_versions.json` : casePath(dataset, caseReportId, "signature_versions.json");
 }
 
-// gz_index.json of each data root, fetched once (empty set when absent): which files have a .gz sibling
-const gzIndexCache = new Map();
-function gzIndexFor(path, root = dataRootOf(path)) {
-  if (!root) return Promise.resolve(null);
-  if (!gzIndexCache.has(root)) {
-    gzIndexCache.set(
-      root,
-      axios
-        .get(`${root}${GZ_INDEX_FILE}`, { responseType: "json" })
-        .then((r) => (isMissingDataResponse(r) ? new Map() : parseGzIndex(r.data)))
-        .catch(() => new Map())
-    );
-  }
-  return gzIndexCache.get(root);
-}
-
-const sourceFreshCache = new Map();
-/** HEAD of the source file: still the size / mtime the .gz was built from? (once per source) */
-function sourceFresh(path, entry, root = dataRootOf(path)) {
-  const url = `${root}${entry.source}`;
-  if (!sourceFreshCache.has(url)) {
-    sourceFreshCache.set(
-      url,
-      axios
-        .head(url)
-        .then((r) => sourceIsFresh(entry, r.headers))
-        .catch(() => false)
-    );
-  }
-  return sourceFreshCache.get(url);
-}
+// gz_index.json lookups, freshness HEADs and binary .gz reads live in helpers/gzFetch (shared with loadArrowTable, brief 76)
 
 /**
  * The text of path.gz gunzipped in the browser, or null. Only used when gz_index.json lists the file AND its
@@ -82,23 +53,7 @@ async function getGzText(path, cancelToken) {
   }
 }
 
-/**
- * A binary file (e.g. genes/hg19.arrow, 38 MB -> 9 MB) through its fresh .gz sibling listed in <root>gz_index.json,
- * as an ArrayBuffer, or null (no index / entry, stale source, no DecompressionStream, any error). Brief 66.
- */
-export async function tryGzArrayBuffer(path, root) {
-  try {
-    if (typeof DecompressionStream === "undefined" || !path.startsWith(root)) return null;
-    const index = await gzIndexFor(path, root);
-    const entry = index && index.get(path.slice(root.length).split(/[?#]/)[0]);
-    if (!entry || !(await sourceFresh(path, entry, root))) return null;
-    const response = await axios.get(`${path}.gz`, { responseType: "arraybuffer" });
-    const stream = new Blob([response.data]).stream().pipeThrough(new DecompressionStream("gzip"));
-    return await new Response(stream).arrayBuffer();
-  } catch (error) {
-    return null;
-  }
-}
+export { tryGzArrayBuffer };
 
 /** A JSON file through its fresh .gz sibling (gz_index.json), parsed, or null (no .gz, stale, unreadable). */
 export async function tryGzJson(path, cancelToken) {
@@ -186,6 +141,11 @@ async function tryGetFile(path, { cancelToken, responseType = "json" } = {}) {
           // unreadable .gz: use the plain file
         }
       }
+    }
+    if (responseType === "arraybuffer") {
+      // brief 76: a fresh <file>.gz listed in gz_index.json (e.g. a 32 MB 1 kb coverage.arrow -> 13 MB)
+      const buf = await tryGzArrayBuffer(path, dataRootOf(path), cancelToken);
+      if (buf) return { status: "ok", data: buf };
     }
     const response = await axios.get(path, {
       cancelToken,
