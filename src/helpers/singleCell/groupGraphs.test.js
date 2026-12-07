@@ -12,6 +12,8 @@ import {
   summaryGenome,
   summaryIdOf,
   writeGroupState,
+  groupOfCell,
+  focusCellOf,
 } from "./groupGraphs";
 
 const groups = groupsOf([
@@ -20,16 +22,18 @@ const groups = groupsOf([
 ]);
 
 test("URL state: view, pick (max 3, known ids), summary rows, order", () => {
-  expect(readGroupView("")).toBe("cells");
+  expect(readGroupView("")).toBe("both");
   expect(readGroupView("?view=both")).toBe("both");
-  expect(readGroupView("?view=nonsense")).toBe("cells");
+  expect(readGroupView("?view=nonsense")).toBe("both");
+  expect(readGroupView("?view=cells")).toBe("cells");
   expect(readGroupPick("?group=c1,c2,c3,c4")).toEqual(["c1", "c2", "c3"]);
   expect(readGroupPick("?group=c1,zz", ["c1", "c2"])).toEqual(["c1"]);
   expect(readSummaryRows("")).toBe(true);
   expect(readSummaryRows("?gsum=0")).toBe(false);
   expect(readGroupOrder("?gorder=tree")).toBe("tree");
   expect(readGroupOrder("")).toBe("groups");
-  expect(writeGroupState("?dataset=x&view=both", { view: "cells", pick: [] })).toBe("?dataset=x");
+  expect(writeGroupState("?dataset=x&view=cells", { view: "both", pick: [] })).toBe("?dataset=x");
+  expect(writeGroupState("?dataset=x", { view: "cells", pick: [] })).toBe("?dataset=x&view=cells");
   expect(writeGroupState("?dataset=x", { view: "graphs", pick: ["c1", "c2"] })).toBe("?dataset=x&view=graphs&group=c1%2Cc2");
 });
 
@@ -61,4 +65,15 @@ test("summary genome from segments", () => {
   expect(g.intervals).toHaveLength(2);
   expect(g.intervals[1]).toMatchObject({ chromosome: "2", startPoint: 1, endPoint: 50, y: 4, type: "interval" });
   expect(summaryGenome(null)).toBe(null);
+});
+
+test("brief 82: a clicked cell's group and the focus cell of a selection change", () => {
+  expect(groupOfCell(groups, "b").id).toBe("c2");
+  expect(groupOfCell(groups, "zz")).toBe(null);
+  expect(groupOfCell(groups, summaryIdOf("c1"))).toBe(null);
+  expect(focusCellOf([], ["a"])).toBe("a");
+  expect(focusCellOf(["a"], ["a", "b"])).toBe("b");
+  expect(focusCellOf(["a", "b"], ["a"])).toBe("a");
+  expect(focusCellOf(["a"], [summaryIdOf("c1")])).toBe(null);
+  expect(focusCellOf(["a"], [])).toBe(null);
 });

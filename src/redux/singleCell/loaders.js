@@ -8,7 +8,7 @@ import {
   isMissingDataError,
   isMissingDataResponse,
 } from "../../helpers/dataAvailability";
-import { allelicToGenome, dataToGenome, splitFloat64 } from "../../helpers/utility";
+import { allelicToGenome, dataToGenome } from "../../helpers/utility";
 import { SC_FETCHED_TRACKS } from "./actions";
 import { hetBlocksToGraph } from "../../helpers/singleCell/hetTracks";
 import { parseRnaSummary, readMatrixBuffers } from "../../helpers/singleCell/staticRna";
@@ -212,13 +212,17 @@ export function arrowScatter(buffer, slope, intercept, inCn = false) {
   const counts = Array.from(table.getChild("y").toArray());
   const hasFit = inCn || (Number.isFinite(slope) && Number.isFinite(intercept));
   const dataPointsX = Array.from(table.getChild("x").toArray());
-  const dataPointsXHigh = [];
-  const dataPointsXLow = [];
-  dataPointsX.forEach((v) => {
-    const [hi, lo] = splitFloat64(v);
-    dataPointsXHigh.push(hi);
-    dataPointsXLow.push(lo);
-  });
+  // brief 82: preallocated, one pass, the same values as splitFloat64 per point without a [hi, lo] array per point
+  // (a 1 kb pseudobulk coverage has ~2.6 M points)
+  const n = dataPointsX.length;
+  const dataPointsXHigh = new Array(n);
+  const dataPointsXLow = new Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const v = dataPointsX[i];
+    const hi = Math.fround(v);
+    dataPointsXHigh[i] = hi;
+    dataPointsXLow[i] = v - hi;
+  }
   return {
     dataPointsX,
     dataPointsXHigh,
@@ -277,6 +281,17 @@ export async function loadRnaMatrix(dataset, patientId) {
   return rnaMatrixCache.get(key);
 }
 
+// brief 82: User Timing entries (performance.getEntriesByType("measure"), "sc-track fetch|decode <unit>/<track>") so
+// load checks can split network from decode time; no-ops where the API is missing
+const perfNow = () => (typeof performance !== "undefined" && performance.now ? performance.now() : 0);
+function perfMeasure(name, start) {
+  try {
+    if (typeof performance !== "undefined" && performance.measure) performance.measure(name, { start, end: performance.now() });
+  } catch (e) {
+    // old browsers / jsdom
+  }
+}
+
 const trackCache = new Map();
 /**
  * One track of one cell, converted for the plots, outside the saga (cohort
@@ -290,14 +305,19 @@ export async function loadCellTrack(dataset, cellId, track, chromoBins) {
       const filename = track === "total" ? "complex.json" : track === "mutations" ? "mutations.json" : SC_FETCHED_TRACKS[track];
       if (!filename) return { status: "missing" };
       const arrow = filename.endsWith(".arrow");
+      const t0 = perfNow();
       const res = await tryGet(casePath(dataset, cellId, filename), { responseType: arrow ? "arraybuffer" : "json" });
+      perfMeasure(`sc-track fetch ${cellId}/${track}`, t0);
       if (res.status !== "ok") return res;
       if (track === "total" || track === "mutations") return { status: "ok", data: res.data || { settings: {}, intervals: [], connections: [] } };
       if (arrow) {
         const meta = await tryGet(casePath(dataset, cellId, "metadata.json"));
         const record = meta.status === "ok" ? (Array.isArray(meta.data) ? meta.data[0] : meta.data) || {} : {};
         const [slope, intercept] = track === "coverage" ? [record.cov_slope, record.cov_intercept] : [record.hets_slope, record.hets_intercept];
-        return { status: "ok", data: arrowScatter(res.data, Number(slope), Number(intercept), track === "coverage") };
+        const t1 = perfNow();
+        const data = arrowScatter(res.data, Number(slope), Number(intercept), track === "coverage");
+        perfMeasure(`sc-track decode ${cellId}/${track} n=${data.dataPointsX.length} bytes=${res.data.byteLength}`, t1);
+        return { status: "ok", data };
       }
       if (track === "hetblocks") return { status: "ok", data: dataToGenome(hetBlocksToGraph(res.data), chromoBins) };
       return { status: "ok", data: dataToGenome(allelicToGenome(res.data || { settings: {}, intervals: [], connections: [] }), chromoBins) };

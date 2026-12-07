@@ -39,7 +39,7 @@ import { layoutTree } from "../../helpers/singleCell/newick";
 import HeatmapLegend from "./heatmapLegend";
 import RowLabelsCanvas from "./rowLabelsCanvas";
 import { pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
-import { isSummaryId } from "../../helpers/singleCell/groupGraphs";
+import { focusCellOf, isSummaryId } from "../../helpers/singleCell/groupGraphs";
 import { rowBands, rowLabel } from "../../helpers/singleCell/trackBrowser/heatmapView";
 import MutationSidePanel, { SNV_CATEGORIES } from "./mutationSidePanel";
 import { snvCategoryLabel } from "../../helpers/singleCell/snvCategoryLabels";
@@ -719,6 +719,21 @@ export default function CellHeatmapPanel() {
     });
     return runs;
   }, [selectedRows]);
+  // brief 82: the rows of the clicked cell's group (cells_bundle groups), outlined as one block per contiguous run
+  const focusGroupRuns = useMemo(() => {
+    if (!hasGroups || !selectedCellIds.length) return [];
+    const focusId = focusCellOf([], selectedCellIds);
+    const gid = focusId != null ? cellById.get(focusId)?.sc_group : null;
+    if (gid == null) return [];
+    const runs = [];
+    order.forEach((id, r) => {
+      if (cellById.get(id)?.sc_group !== gid) return;
+      const last = runs[runs.length - 1];
+      if (last && r === last[1] + 1) last[1] = r;
+      else runs.push([r, r]);
+    });
+    return runs;
+  }, [hasGroups, selectedCellIds, cellById, order]);
   const hoverRow = hoveredCellId != null && rowOf.has(hoveredCellId) ? rowOf.get(hoveredCellId) : null;
   const leafClones = useMemo(
     () => (hasTree ? treeLayout.leaves.map((id) => cellById.get(id)?.clone_id ?? null) : []),
@@ -2583,6 +2598,25 @@ export default function CellHeatmapPanel() {
                 className="sc-type-sep"
                 title={`${b.value}`}
                 style={{ position: "absolute", top: (b.start * height) / nRows - 1, height: 0, left: leftPad + treeBlock, right: 0, borderTop: "2px solid rgba(0,0,0,0.55)", pointerEvents: "none", zIndex: 2 }}
+              />
+            ))}
+            {focusGroupRuns.map(([a, b]) => (
+              <div
+                key={`grp${a}`}
+                className="sc-group-focus-band"
+                data-group-focus-band
+                style={{
+                  position: "absolute",
+                  top: (a * height) / nRows,
+                  height: Math.max(2, ((b - a + 1) * height) / nRows),
+                  left: leftPad + treeBlock + labelBlock,
+                  right: 0,
+                  boxSizing: "border-box",
+                  border: "2px solid rgba(250, 140, 22, 0.95)",
+                  background: "rgba(250, 140, 22, 0.06)",
+                  pointerEvents: "none",
+                  zIndex: 2,
+                }}
               />
             ))}
             {selectedRuns.map(([a, b]) => (

@@ -9,7 +9,8 @@ export const GROUP_PARAM = "group";
 export const SUMMARY_PARAM = "gsum";
 export const ORDER_PARAM = "gorder";
 export const VIEWS = ["cells", "graphs", "both"];
-export const DEFAULT_VIEW = "cells";
+// brief 82: Both is the default for reports with groups (cards without groups have no view switch)
+export const DEFAULT_VIEW = "both";
 export const MAX_GROUPS = 3;
 // a group's summary row: a pseudo-cell id that cannot clash with a record id
 export const SUMMARY_PREFIX = "__group__:";
@@ -25,7 +26,7 @@ const params = (search) => {
   }
 };
 
-/** ?view= (cells | graphs | both; default cells). */
+/** ?view= (cells | graphs | both; default both). */
 export function readGroupView(search) {
   const v = params(search).get(VIEW_PARAM);
   return VIEWS.includes(v) ? v : DEFAULT_VIEW;
@@ -155,3 +156,22 @@ export function formatBytes(n) {
 
 // coverage above this many bytes is off until asked for (1 kb genome-wide arrows of large pseudobulks are ~30 MB)
 export const COVERAGE_AUTO_BYTES = 8e6;
+
+/** The group of a cell id (first group listing it), or null. */
+export function groupOfCell(groups, cellId) {
+  if (cellId == null || isSummaryId(cellId)) return null;
+  const id = `${cellId}`;
+  return (groups || []).find((g) => g.cells.includes(id)) || null;
+}
+
+/**
+ * The cell a selection change points at (brief 82): the last id in `now` that was not in `before` (a click adds one),
+ * else the last id of `now` when the selection shrank to a different set; summary rows are skipped. null when none.
+ */
+export function focusCellOf(before, now) {
+  const real = (now || []).filter((id) => !isSummaryId(id));
+  if (!real.length) return null;
+  const prev = new Set((before || []).map(String));
+  const added = real.filter((id) => !prev.has(`${id}`));
+  return `${added.length ? added[added.length - 1] : real[real.length - 1]}`;
+}
