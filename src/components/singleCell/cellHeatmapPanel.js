@@ -18,6 +18,7 @@ import CladeFinalControls from "./cladeFinalControls";
 import useCfFieldColors from "./useCfFieldColors";
 import StripLabels from "./stripLabels";
 import HintLine, { Provenance } from "./hintLine";
+import { isCohortCard } from "../../helpers/singleCell/cohortCard";
 import PhylogenyCanvas from "./phylogenyCanvas";
 import BranchDiffDrawer from "./branch/branchDiffDrawer";
 import GeneInfoDrawer from "./rna/geneInfoDrawer";
@@ -175,6 +176,8 @@ export default function CellHeatmapPanel() {
   const dispatch = useDispatch();
   const sc = useSelector((state) => state.SingleCell);
   const scDefaults = useSelector((state) => state.Settings.dataset?.scDefaults) || null; // per-dataset opt-in features
+  // a cohort card (scDefaults.cohortCardReports): its tree.nwk only groups samples by patient (no cohort root, no scale)
+  const cohortCard = useSelector((state) => isCohortCard(state.Settings.dataset, state.SingleCell.patient?.caseReportId));
   const { domains, chromoBins, defaultDomain, genomeLength, zoomedByCmd } = useSelector((state) => state.Settings);
   const expression = useSelector((state) => state.ScAnalysis.expression);
   const geneList = useSelector((state) => state.ScAnalysis.geneList);
@@ -1369,7 +1372,7 @@ export default function CellHeatmapPanel() {
       ? drawnEntry && tree.method === "file"
         ? drawnEntry.label || drawnEntry.name
         : tree.method === "file" && (Array.isArray(sc.altTrees?.data) ? sc.altTrees.data : []).find((x) => x?.name === "gos")?.short_label // tree.nwk named by its index entry (e.g. "SNV tree")
-          || t(`components.single-cell.tree.${tree.method}`)
+          || t(`components.single-cell.tree.${tree.method === "file" && cohortCard ? "grouping" : tree.method}`)
       : t("components.single-cell.tree.none");
   const altIndex = useSelector((s) => s.SingleCell.altTrees?.data);
   const treeQuality = drawnEntry && tree.method === "file" ? drawnEntry.note || null : treeQualityNote(altIndex); // e.g. "weak: relaxed site set, 356 sites" (trees/index.json note)
@@ -2197,6 +2200,8 @@ export default function CellHeatmapPanel() {
                 leafClones={leafClones}
                 cloneColors={cloneColors}
                 nodeColors={cfNodeColors}
+                hideRoot={cohortCard && tree.method === "file"}
+                showScaleBar={!(cohortCard && tree.method === "file")}
                 selectedLeafRange={selectedLeafRange}
                 selectedRows={selectedRows}
                 hoverRow={hoverRow}

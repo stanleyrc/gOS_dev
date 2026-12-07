@@ -18,6 +18,7 @@ import {
   cohortSummaries,
   medianCnRow,
 } from "../../helpers/singleCell/cellFiles";
+import { withoutCohortCards } from "../../helpers/singleCell/cohortCard";
 import { maskChrX, CHRX_MASK_NOTE } from "../../helpers/singleCell/chrxMask";
 import {
   binLabel,
@@ -156,8 +157,11 @@ async function loadPatientCells(dataset, summary, records, chromoBins, genomeLen
 /** Cohort of single-cell patients: composition table and a patients x genome CN heatmap. */
 const NO_SUMMARIES = [];
 
-export default function SingleCellCohortPanel({ datafiles = [] }) {
+export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) {
   const { t } = useTranslation("common");
+  // cohort cards (scDefaults.cohortCardReports) mirror other reports' samples: left out so each sample appears once
+  const currentDataset = useSelector((state) => state.Settings.dataset);
+  const datafiles = useMemo(() => withoutCohortCards(allDatafiles, currentDataset), [allDatafiles, currentDataset]);
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const datasetRecords = useSelector((state) => state.Datasets.records);

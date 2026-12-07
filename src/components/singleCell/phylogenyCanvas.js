@@ -18,6 +18,8 @@ const HIT_RADIUS = 5;
  * final clades' subtrees) replaces the clone coloring when given (null = default branch color).
  * Drawn at device resolution (pixelRatio); hoverRow and selectedRows mark
  * leaves picked in any linked view (heatmap, cell browser, UMAP).
+ * hideRoot (cohort cards: a grouping tree, not a phylogeny) leaves out the root's connector and makes the root
+ * unpickable, so each top-level group stands alone.
  */
 export default function PhylogenyCanvas({
   layout,
@@ -40,6 +42,7 @@ export default function PhylogenyCanvas({
   cladeShading = null,
   nodeColors = null,
   showScaleBar = true,
+  hideRoot = false,
 }) {
   const ref = useRef(null);
   const pt = usePlotTheme();
@@ -171,7 +174,7 @@ export default function PhylogenyCanvas({
           ctx.restore();
         }
       }
-      if (!n.isLeaf) {
+      if (!n.isLeaf && !(hideRoot && n.parent < 0)) {
         const first = layout.nodes[n.children[0]];
         const last = layout.nodes[n.children[n.children.length - 1]];
         ctx.beginPath();
@@ -351,7 +354,7 @@ export default function PhylogenyCanvas({
       ctx.fillRect(0, hoverRow * rowH, width, Math.max(1, rowH));
       dot(hoverRow, pt.hover, dotR + 1);
     }
-  }, [layout, geometry, nodeClones, nodeColors, nodeSelected, cloneColors, width, height, nRows, selectedLeafRange, selectedRows, hoverRow, hoverRange, pixelRatio, branchCounts, branchMarks, cladeLabels, cladeShading, pt, showScaleBar, marks, cellLabel]);
+  }, [layout, geometry, nodeClones, nodeColors, nodeSelected, cloneColors, width, height, nRows, selectedLeafRange, selectedRows, hoverRow, hoverRange, pixelRatio, branchCounts, branchMarks, cladeLabels, cladeShading, pt, showScaleBar, hideRoot, marks, cellLabel]);
 
   const nodeAt = (event) => {
     const canvas = ref.current;
@@ -365,7 +368,7 @@ export default function PhylogenyCanvas({
     let best = null;
     let bestD = HIT_RADIUS;
     layout.nodes.forEach((n) => {
-      if (n.isLeaf) return;
+      if (n.isLeaf || (hideRoot && n.parent < 0)) return;
       let d = Math.hypot(px(n.x) - x, py(n.y) - y);
       const first = layout.nodes[n.children[0]];
       const last = layout.nodes[n.children[n.children.length - 1]];
@@ -388,7 +391,7 @@ export default function PhylogenyCanvas({
     const row = Math.floor((y / height) * nRows);
     let inside = null;
     layout.nodes.forEach((n) => {
-      if (n.isLeaf || row < n.firstLeaf || row > n.lastLeaf || px(n.x) > x) return;
+      if (n.isLeaf || (hideRoot && n.parent < 0) || row < n.firstLeaf || row > n.lastLeaf || px(n.x) > x) return;
       if (!inside || n.x > inside.x) inside = n;
     });
     const leaf = layout.nodes.find((n) => n.isLeaf && n.firstLeaf === row) || null;
