@@ -313,3 +313,6 @@ export function applyIgvFilter(reads, filter) {
     }
   });
 }
+
+/** igv.js default alignment filters: drop secondary, QC-fail and duplicate reads (flags 0x100, 0x200, 0x400). */
+export const passesDefaultFilters = (r) => (r.flag & 0x700) === 0;

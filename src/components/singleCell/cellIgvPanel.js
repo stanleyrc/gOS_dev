@@ -241,11 +241,12 @@ function CellIgvPanelInner({ view: viewProp = null, embedded = false, dataset: d
     if (protoExtra) protoTracks.push(protoExtra);
     return (
       <div className="sc-reads-proto" style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-        <div style={{ flex: "1 1 50%", minWidth: 0 }}>
+        <div style={{ flex: "1 1 50%", width: "50%", minWidth: 0 }}>
           <Text type="secondary" className="sc-hint">igv.js (current)</Text>
-          {igvPane}
+          {/* side by side: drop the heatmap-inset margins so igv.js gets the whole half */}
+          {React.cloneElement(igvPane, { style: undefined })}
         </div>
-        <div style={{ flex: "1 1 50%", minWidth: 0, marginTop: 8 }}>
+        <div style={{ flex: "1 1 50%", width: "50%", minWidth: 0, marginTop: 8 }}>
           <Text type="secondary" className="sc-hint">gOS reads (prototype)</Text>
           <Suspense fallback={<Text type="secondary">loading…</Text>}>
             <GosReadsView tracks={protoTracks} locus={locus} sortAt={view.position} reference={reference} />

@@ -6,6 +6,7 @@ import {
   groupReads,
   packReads,
   parseLocus,
+  passesDefaultFilters,
   prepareReads,
   readMismatches,
   readPopupRows,
@@ -100,5 +101,8 @@ describe("readLayout", () => {
     expect(parseLocus("nonsense")).toBeNull();
     const reads = [read("a", 100, "2M", "AA", { tags: { RG: "x" } }), read("b", 100, "2M", "AA", { tags: { RG: "y" } })];
     expect(applyIgvFilter(reads, (al) => al.tags().RG === "y").map((r) => r.name)).toEqual(["b"]);
+  });
+  it("drops secondary, QC-fail and duplicate reads by default", () => {
+    expect([0, 16, 256, 512, 1024, 2048].map((flag) => passesDefaultFilters({ flag }))).toEqual([true, true, false, false, false, true]);
   });
 });

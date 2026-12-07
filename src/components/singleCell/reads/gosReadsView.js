@@ -13,6 +13,7 @@ import {
   groupReads,
   INSERTION_COLOR,
   packReads,
+  passesDefaultFilters,
   prepareReads,
   readMismatches,
   readPopupRows,
@@ -89,7 +90,9 @@ function Ruler({ view, width, refSeq, pt, sortAt }) {
       ctx.moveTo(x, 13);
       ctx.lineTo(x, 17);
       ctx.stroke();
-      ctx.fillText(p.toLocaleString(), x, 10);
+      const label = p.toLocaleString();
+      const half = ctx.measureText(label).width / 2;
+      ctx.fillText(label, Math.min(width - half, Math.max(half, x)), 10);
     }
     // reference: letters when there is room, colored ticks otherwise
     if (refSeq) {
@@ -123,7 +126,7 @@ function ReadTrack({ track, data, view, width, refSeq, pt, opts, sortAt, onHover
   const layout = useMemo(() => {
     if (!data?.reads) return null;
     let reads = applyIgvFilter(data.reads, track.filter);
-    reads = prepareReads(reads.filter((r) => !(r.flag & 0x100) && !(r.flag & 0x200)));
+    reads = prepareReads(reads.filter(passesDefaultFilters));
     const pos0 = sortAt != null ? sortAt - 1 : null;
     const refBase = pos0 != null && refSeq ? refSeq.seq[pos0 - refSeq.start0] : null;
     const groups = groupReads(reads, opts.groupBy).map((g) => {
@@ -351,7 +354,8 @@ export default function GosReadsView({ tracks, locus, sortAt = null, reference =
   const [data, setData] = useState({});
   const [refSeq, setRefSeq] = useState(null);
   const [hover, setHover] = useState(null);
-  const [opts, setOpts] = useState({ colorBy: "strand", groupBy: null, display: "expanded", softClips: true });
+  // soft clips off unless a track asks for them (igv.js default; PTA reads carry long clips)
+  const [opts, setOpts] = useState(() => ({ colorBy: "strand", groupBy: null, display: "expanded", softClips: (tracks || []).some((t) => t.showSoftClips) }));
   const trackKey = (tracks || []).map((t) => t.url).join("|");
 
   // load a window 3x the view; reload when the view leaves it
@@ -430,7 +434,7 @@ export default function GosReadsView({ tracks, locus, sortAt = null, reference =
       <Ruler view={view} width={width} refSeq={refSeq} pt={pt} sortAt={sortAt} />
       {(tracks || []).map((t) => {
         const d = data[t.id] || {};
-        const n = d.reads ? applyIgvFilter(d.reads, t.filter).filter((r) => r.end >= view.start && r.start < view.end).length : null;
+        const n = d.reads ? applyIgvFilter(d.reads, t.filter).filter((r) => passesDefaultFilters(r) && r.end >= view.start && r.start < view.end).length : null;
         return (
           <div key={t.id} style={{ borderTop: `1px solid ${pt.borderSoft}`, paddingTop: 4, marginTop: 4 }}>
             <Space size={6} style={{ marginBottom: 2 }}>
