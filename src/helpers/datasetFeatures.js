@@ -6,7 +6,9 @@
 //   ampliconZoom  load amplicon_catalog.json and show "Zoom to an amplicon" (catalog or walks) and ?ampsel= links
 //   trackBrowser  the Track Browser tab (21)
 //   fitRows       heat map "auto" row height fits the viewport (1-4 px rows) instead of the 6 px default
-export const DATASET_FEATURES = ["homeSamples", "homeDedupe", "finalClades", "ampliconZoom", "trackBrowser", "fitRows"];
+//   sampleLabels  bulk samples as cells: cells are named by sample_label / timepoint (+ PURPLE status if not NORMAL)
+//   pinPatientColumn  cohort sample table: the patient column is pinned on the left next to the sample column
+export const DATASET_FEATURES = ["homeSamples", "homeDedupe", "finalClades", "ampliconZoom", "trackBrowser", "fitRows", "sampleLabels", "pinPatientColumn"];
 
 /** Whether a dataset opted in to `name` (scDefaults[name] === true). */
 export const datasetFeature = (dataset, name) => Boolean(dataset?.scDefaults && dataset.scDefaults[name] === true);

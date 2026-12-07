@@ -6,13 +6,25 @@ export const CELL_LABEL_MODES = ["well", "id"];
 export const DEFAULT_CELL_LABEL_MODE = "well";
 const STORAGE_KEY = "gos.sc.cellLabelMode";
 
-/** { pairId: well } for the cells whose well differs from the pair id. */
-export function buildCellLabelMap(records = []) {
+/**
+ * Readable name of a bulk sample shown as a cell (datasets with scDefaults.sampleLabels): its sample_label
+ * (e.g. "AML8 Pre-tx", else the timepoint `status`), plus the PURPLE status when it is not NORMAL
+ * (e.g. "AML2 CR · NO_TUMOR"). null when the record has neither.
+ */
+export function sampleLabelOf(r) {
+  const base = r?.sample_label || r?.status;
+  if (base == null || base === "") return null;
+  const ps = r.purple_status;
+  return ps && `${ps}` !== "NORMAL" ? `${base} · ${ps}` : `${base}`;
+}
+
+/** { pairId: well } for the cells whose well differs from the pair id; sampleLabels: sampleLabelOf instead of well. */
+export function buildCellLabelMap(records = [], { sampleLabels = false } = {}) {
   const map = {};
   (Array.isArray(records) ? records : []).forEach((r) => {
     if (!r) return;
     const id = r.cell_id ?? r.caseReportId ?? r.pair;
-    const well = r.well;
+    const well = sampleLabels ? sampleLabelOf(r) ?? r.well : r.well;
     if (id == null || well == null || well === "") return;
     if (`${well}` !== `${id}`) map[`${id}`] = `${well}`;
   });

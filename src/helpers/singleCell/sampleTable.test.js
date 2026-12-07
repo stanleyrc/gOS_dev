@@ -27,3 +27,23 @@ describe("sample table helpers", () => {
     expect(formatCell(null)).toBe("");
   });
 });
+
+describe("pinPatientColumns", () => {
+  const { pinPatientColumns } = require("./sampleTable");
+  it("pins the patient column next to the pinned sample column", () => {
+    const spec = [
+      { key: "label", type: "report", fixed: "left" },
+      { key: "timepoint", type: "tag" },
+      { key: "patient", type: "patient" },
+      { key: "purity", type: "number" },
+    ];
+    const out = pinPatientColumns(spec);
+    expect(out.map((c) => c.key)).toEqual(["label", "patient", "timepoint", "purity"]);
+    expect(out[1].fixed).toBe("left");
+    expect(spec[2].fixed).toBeUndefined();
+  });
+  it("leaves tables without a patient column unchanged", () => {
+    const spec = [{ key: "label", type: "report", fixed: "left" }];
+    expect(pinPatientColumns(spec)).toBe(spec);
+  });
+});

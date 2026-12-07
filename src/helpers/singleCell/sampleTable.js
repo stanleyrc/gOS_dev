@@ -35,3 +35,16 @@ export function formatCell(v, digits = 2) {
   if (typeof v === "number") return Number.isInteger(v) ? `${v}` : v.toFixed(digits);
   return `${v}`;
 }
+
+/**
+ * Column specs with the "patient" column(s) pinned on the left, right after the columns already pinned there (the
+ * sample column), so the patient link stays visible while the table scrolls sideways (scDefaults.pinPatientColumn).
+ */
+export function pinPatientColumns(spec = []) {
+  const isPatient = (c) => c?.type === "patient";
+  if (!spec.some(isPatient)) return spec;
+  const left = spec.filter((c) => !isPatient(c) && c?.fixed === "left");
+  const patients = spec.filter(isPatient).map((c) => ({ ...c, fixed: "left" }));
+  const rest = spec.filter((c) => !isPatient(c) && c?.fixed !== "left");
+  return [...left, ...patients, ...rest];
+}

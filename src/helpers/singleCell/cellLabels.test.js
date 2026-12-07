@@ -87,3 +87,23 @@ describe("selected-cell export", () => {
     expect(lines[3]).toBe("P_x\t\t\t\t");
   });
 });
+
+describe("sample labels (scDefaults.sampleLabels)", () => {
+  const { buildCellLabelMap, sampleLabelOf } = require("./cellLabels");
+  const recs = [
+    { pair: "S1", entry_type: "cell", sample_label: "P1 Pre-tx", status: "Pre-tx", purple_status: "NORMAL" },
+    { pair: "S2", entry_type: "cell", sample_label: "P1 CR", status: "CR", purple_status: "NO_TUMOR" },
+    { pair: "S3", entry_type: "cell", status: "Relapse" },
+    { pair: "C4", entry_type: "cell", well: "W_4" },
+  ];
+  it("names samples by label and timepoint, adding a non-NORMAL PURPLE status", () => {
+    expect(sampleLabelOf(recs[0])).toBe("P1 Pre-tx");
+    expect(sampleLabelOf(recs[1])).toBe("P1 CR · NO_TUMOR");
+    expect(sampleLabelOf(recs[2])).toBe("Relapse");
+    expect(sampleLabelOf(recs[3])).toBeNull();
+    expect(buildCellLabelMap(recs, { sampleLabels: true })).toEqual({ S1: "P1 Pre-tx", S2: "P1 CR · NO_TUMOR", S3: "Relapse", C4: "W_4" });
+  });
+  it("keeps well labels when the flag is off", () => {
+    expect(buildCellLabelMap(recs)).toEqual({ C4: "W_4" });
+  });
+});

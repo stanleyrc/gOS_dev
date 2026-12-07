@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Alert, Input, Space, Table, Tag, Typography } from "antd";
 import { tryGet } from "../../../redux/singleCell/loaders";
-import { compareValues, filterSampleRows, formatCell, tagColors } from "../../../helpers/singleCell/sampleTable";
+import { useSelector } from "react-redux";
+import { compareValues, filterSampleRows, formatCell, pinPatientColumns, tagColors } from "../../../helpers/singleCell/sampleTable";
+import { datasetFeature } from "../../../helpers/datasetFeatures";
 
 const { Text, Paragraph } = Typography;
 
@@ -48,7 +50,12 @@ export default function CohortSampleTable({ dataset, onOpenReport }) {
   }, [dataset]);
   const data = state.status === "ok" ? state.data : null;
   const rows = useMemo(() => filterSampleRows(data?.rows || [], query), [data, query]);
-  const columns = useMemo(() => buildColumns(data?.columns || [], data?.rows || [], onOpenReport), [data, onOpenReport]);
+  // scDefaults.pinPatientColumn: the patient link stays pinned on the left with the sample
+  const pinPatient = useSelector((s) => datasetFeature(s.Settings.dataset, "pinPatientColumn"));
+  const columns = useMemo(() => {
+    const spec = data?.columns || [];
+    return buildColumns(pinPatient ? pinPatientColumns(spec) : spec, data?.rows || [], onOpenReport);
+  }, [data, onOpenReport, pinPatient]);
   if (state.status === "loading") return <Text type="secondary">Loading sample table…</Text>;
   if (!data) return <Alert type="info" showIcon message="Sample table not available (no _cohort/sample_table.json for this dataset)" />;
   return (
