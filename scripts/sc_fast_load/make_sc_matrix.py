@@ -11,6 +11,16 @@ One lift step for any single-cell dataset whose cells each have a JaBbA graph (<
   1b. <data>/cells_bundle_index.json (unit -> its bundle): gOS resolves a per-cell complex.json that the web copy
      omits from the bundles (cell report Genome view, circos, track browser, Hi-C panel), so web copies may skip
      per-cell complex.json once the fast-load bundle (feature/nyu-sc-fast-load-261206) is live.
+  1c. groups (brief 74): a report may declare cell groups (clades, clones, clusters), each pointing to a pseudobulk
+     genome graph. The spec is <data>/<patient>/groups_spec.json (or --groups FILE: {"<patient>": [group, ...]}, copied
+     there), one entry per group:
+       {"id": "clade_2", "label": "clade 2", "color": "#2a9d8f",
+        "cells": [ids] | "cells_file": "path, one id per line" | "match": {"<record field>": value},
+        "graph": "<record pair id or unit folder holding complex.json [+ coverage.arrow, metadata.json]>"}
+     Cell ids may be record pair ids, cell_id / unit fields or the unit folder's basename. The bundle gets
+     "groups": [{id, label, color, cells: [pair ids], n_cells, graph: <unit folder>, coverage: <folder>/coverage.arrow
+     or null, coverage_bytes, ploidy, segments: {c, s, e, y}}] (segments = the graph's interval CN, for the heatmap's
+     pseudobulk summary rows without fetching the graph). gOS loads the graph and coverage lazily on the toggle.
   2. <file>.gz siblings of the bundles and of datafiles.json, listed in <data>/gz_index.json (schemaVersion 2,
      with each source's size and mtime). gOS fetches the .gz and gunzips it in the browser only while the
      source is unchanged (HEAD size + mtime), so a stale .gz is never read; the web server needs no config.
@@ -19,7 +29,7 @@ Cells missing from a bundle (added after it was built) still load one by one, so
 wrong about which cells exist; a re-lifted complex.json is caught by --check (size / mtime per unit).
 
 Usage:
-  make_sc_matrix.py <dataset data dir> [--patients A,B] [--check] [--dry] [--no-gz] [--manifest-only]
+  make_sc_matrix.py <dataset data dir> [--patients A,B] [--groups spec.json] [--check] [--dry] [--no-gz] [--manifest-only]
   e.g. make_sc_matrix.py /gpfs/data/imielinskilab/home/src7305/gos/colo320dm_dlp/data
 Run it after every lift that changes cells or graphs (it rewrites only bundles whose content changed), then
 publish the new files (data-only rsync of cells_bundle.json*, datafiles.json.gz, gz_index.json).
@@ -178,11 +188,92 @@ def build_bundle(data, patient, folders):
     }
 
 
+GROUPS_SPEC = "groups_spec.json"
+
+
+def read_ids(path):
+    with open(path) as f:
+        return [x.strip().split("\t")[0] for x in f if x.strip() and not x.startswith("#")]
+
+
+def resolve_groups(data, patient, spec, records):
+    """groups_spec entries -> manifest groups (see the module doc). Raises ValueError on unknown cells / graphs."""
+    cells = [r for r in records if (r.get("entry_type") or r.get("entryType")) == "cell" and str(r.get("patient_id")) == str(patient)]
+    keyed = {}
+    for r in cells:
+        pid = r.get("caseReportId") or r.get("case_id_clean") or r.get("case_id") or r.get("pair") or r.get("id")
+        for k in (pid, r.get("cell_id"), r.get("unit"), os.path.basename(str(r.get("source_unit") or ""))):
+            if k not in (None, ""):
+                keyed.setdefault(str(k), str(pid))
+    by_pair = {str(r.get("pair")): r for r in records if r.get("pair") is not None}
+    pat = next((r for r in records if (r.get("entry_type") or r.get("entryType")) == "patient" and str(r.get("pair")) == str(patient)), {})
+    colors = {str(c.get("clone_id")): c.get("color") for c in (pat.get("clones") or []) if isinstance(c, dict)}
+    out = []
+    for g in spec:
+        gid = str(g["id"])
+        if "cells" in g:
+            ids = [str(x) for x in g["cells"]]
+        elif "cells_file" in g:
+            ids = read_ids(g["cells_file"])
+        elif "match" in g:
+            ids = [str(r.get("caseReportId") or r.get("pair")) for r in cells if all(str(r.get(k)) == str(v) for k, v in g["match"].items())]
+        else:
+            raise ValueError(f"group {gid}: needs cells, cells_file or match")
+        members, unknown = [], []
+        for x in ids:
+            if x in keyed:
+                if keyed[x] not in members:
+                    members.append(keyed[x])
+            else:
+                unknown.append(x)
+        if unknown:
+            print(f"  group {patient}/{gid}: {len(unknown)} of {len(ids)} ids are not cells of {patient} (e.g. {unknown[:3]}); skipped")
+        graph = g.get("graph")
+        folder, rec = None, {}
+        if graph is not None:
+            rec = by_pair.get(str(graph), {})
+            folder = str(rec.get("source_unit") or graph)
+            if not os.path.exists(os.path.join(data, folder, "complex.json")):
+                raise ValueError(f"group {gid}: no complex.json in {folder}")
+        ploidy = rec.get("ploidy")
+        segs = None
+        cov, cov_bytes = None, None
+        if folder:
+            if ploidy is None and os.path.exists(os.path.join(data, folder, "metadata.json")):
+                with open(os.path.join(data, folder, "metadata.json")) as f:
+                    m = json.load(f)
+                m = m[0] if isinstance(m, list) and m else m
+                ploidy = m.get("ploidy") if isinstance(m, dict) else None
+            with open(os.path.join(data, folder, "complex.json")) as f:
+                cg = json.load(f)
+            iv = [d for d in cg.get("intervals", []) if d.get("type") in (None, "interval") and d.get("y") is not None]
+            segs = {"c": [str(d["chromosome"]) for d in iv], "s": [int(d["startPoint"]) for d in iv],
+                    "e": [int(d["endPoint"]) for d in iv], "y": [d["y"] for d in iv]}
+            cp = os.path.join(data, folder, "coverage.arrow")
+            if os.path.exists(cp):
+                cov, cov_bytes = f"{folder}/coverage.arrow", os.path.getsize(cp)
+        out.append({
+            "id": gid,
+            "label": str(g.get("label") or gid),
+            "color": g.get("color") or colors.get(gid),
+            "cells": members,
+            "n_cells": len(members),
+            "graph": folder,
+            "graph_pair": str(rec["pair"]) if rec.get("pair") is not None else None,
+            "coverage": cov,
+            "coverage_bytes": cov_bytes,
+            "ploidy": ploidy,
+            "segments": segs,
+        })
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("data", help="dataset data dir (holds datafiles.json)")
     ap.add_argument("--patients", default=None, help="comma-separated patient ids (default: every patient record with cells)")
     ap.add_argument("--min-cells", type=int, default=50, help="bundle only reports with at least this many cells (default 50)")
+    ap.add_argument("--groups", default=None, help='JSON {"<patient>": [group spec, ...]}: written to <data>/<patient>/groups_spec.json (see the doc)')
     ap.add_argument("--check", action="store_true", help="report stale / missing bundles and exit (1 when any)")
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--no-gz", action="store_true", help="skip .gz siblings and gz_index.json")
@@ -192,6 +283,17 @@ def main():
     with open(os.path.join(data, "datafiles.json")) as f:
         records = json.load(f)
     pats = {k: v for k, v in cells_by_patient(records).items() if len(v) >= a.min_cells}
+    if a.groups:
+        with open(a.groups) as f:
+            gspec = json.load(f)
+        for pid, spec in gspec.items():
+            if pid not in pats:
+                sys.exit(f"--groups: {pid} is not a report with >= {a.min_cells} cells")
+            sp = os.path.join(data, pid, GROUPS_SPEC)
+            raw = json.dumps(spec, indent=1).encode()
+            if not a.dry and not (os.path.exists(sp) and open(sp, "rb").read() == raw):
+                backup(sp)
+                write_atomic(sp, raw, False)
     if a.manifest_only:
         pats = {}
     if a.patients:
@@ -243,6 +345,12 @@ def main():
             b = {"format": FORMAT, "version": 1, "patient": pid, "builder": "gos/scripts/make_sc_matrix.py (brief 66)", "n_units": len(folders), "parts": [f"{q}/{BUNDLE}" for q in parts_of[pid]]}
         else:
             b = build_bundle(data, pid, folders)
+            sp = os.path.join(data, pid, GROUPS_SPEC)
+            if a.groups and a.dry and pid in gspec:
+                b["groups"] = resolve_groups(data, pid, gspec[pid], records)
+            elif os.path.exists(sp):
+                with open(sp) as f:
+                    b["groups"] = resolve_groups(data, pid, json.load(f), records)
         raw = json.dumps(b, separators=(",", ":")).encode()
         old = None
         if os.path.exists(out):
@@ -256,6 +364,8 @@ def main():
         else:
             what = "unchanged"
         info = f"parts {len(b['parts'])}" if "parts" in b else f"units {len(b['units'])}, no graph {len(b['no_graph'])}, mutations {len(b['mutations'])}"
+        if b.get("groups"):
+            info += "; groups " + ", ".join(f"{g['id']} ({g['n_cells']} cells, graph {g['graph']})" for g in b["groups"])
         line = f"{what:9s} {pid}/{BUNDLE}: {len(raw)/1e6:.2f} MB, {len(folders)} cells, {info}"
         if not a.no_gz and "units" in b:
             gz = gz_bytes(raw)

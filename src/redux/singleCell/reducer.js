@@ -127,6 +127,7 @@ const initState = {
   precompute: {}, // { manifest, qc, sphase, telomeres, calls, slices }: each { status, data } (helpers/singleCell/precompute.js)
   // Raw per-cell files already loaded for the heatmaps, reused by the tracks.
   cellFiles: {}, // { [cellId]: { genome, mutations } }
+  groups: null, // brief 74: cell groups with pseudobulk graphs (cells_bundle.json groups, without segments)
   selectedCellIds: [],
   visibleTracks: linkedTracks() || SC_DEFAULT_TRACKS,
   hetMode: linkedHetMode(), // ?hets=blocks
@@ -239,6 +240,7 @@ export default function appReducer(state = initState, action) {
         treeVariantError: null,
         precompute: action.precompute || {},
         cellFiles: action.cellFiles,
+        groups: action.groups || null,
         selectedCellIds: linkedCells.length ? linkedCells : action.selectedCellIds,
         heatmapType: linked && link.heatmap && (link.heatmap === "drivers" || action[link.heatmap]?.status === "ok") ? link.heatmap : defaultHeatmap,
         driverDrawer: linked && link.driverOpen ? link.driverOpen : null,

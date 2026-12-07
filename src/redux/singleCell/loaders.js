@@ -213,7 +213,9 @@ export async function loadGraphBundle(dataset, patientId, cancelToken) {
   if (top.status !== "ok" || !isGraphBundle(top.data)) return null;
   const parts = Array.isArray(top.data.parts) ? top.data.parts : [];
   const loaded = parts.length ? await Promise.all(parts.map((p) => loadBundleFile(`${dataset.dataPath}${p}`, cancelToken))) : [];
-  return mergeBundles([top.data, ...loaded.filter((r) => r.status === "ok").map((r) => r.data)]);
+  const merged = mergeBundles([top.data, ...loaded.filter((r) => r.status === "ok").map((r) => r.data)]);
+  // brief 74: cell groups with pseudobulk graphs (the report's own bundle declares them)
+  return Array.isArray(top.data.groups) ? { ...merged, groups: top.data.groups } : merged;
 }
 
 /** A cell's heat-map files from the bundle: { cellId, genome, mutations, fromBundle }, or null when the bundle lacks it. */

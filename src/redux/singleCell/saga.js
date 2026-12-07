@@ -31,6 +31,7 @@ import {
   snvFromSparse,
 } from "../../helpers/singleCell/cellFiles";
 import { orderUnitsByType, pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
+import { applyGroups, groupBlockOrder, groupsOf, readGroupOrder, readSummaryRows, summaryCells, summaryGenome } from "../../helpers/singleCell/groupGraphs";
 import { parseRnaSummary } from "../../helpers/singleCell/staticRna";
 import { normalizeFusions } from "../../helpers/singleCell/rnaFusions";
 import { normalizeBreakpointTranscripts, normalizeDnaSupport, normalizeFusionIsoforms } from "../../helpers/singleCell/breakpointRna";
@@ -120,8 +121,8 @@ function* fetchSingleCellData(action = {}) {
     }
     const patientKey =
       patientKeyOf({ ...own, ...metadata, entry_type: "patient", pair: id }) || `${id}`;
-    const cells = cellsForPatient(records, patientKey);
-    const cellIds = cells.map((c) => c.cell_id);
+    const recordCells = cellsForPatient(records, patientKey);
+    const cellIds = recordCells.map((c) => c.cell_id);
 
     // Per-cell complex.json + mutations.json, a few cells at a time.
     // Patient-level files: tree, optional SNV matrix (reads at every site,
@@ -169,6 +170,11 @@ function* fetchSingleCellData(action = {}) {
     );
     const precompute = Object.fromEntries(precomputeKeys.map((k, i) => [k, precomputeFiles[i]]));
     const pcData = (k) => (precompute[k].status === "ok" ? precompute[k].data : null);
+    // brief 74: cell groups (cells_bundle.json "groups"): members take the group as clone; one summary row per group
+    const bundle = yield call(loadGraphBundle, dataset, id, cancelToken);
+    const groups = groupsOf(bundle?.groups);
+    const grouped = groups.length ? applyGroups(recordCells, groups) : { cells: recordCells, clones: [] };
+    const cells = grouped.cells;
     const cellsWithPrecompute = mergePrecomputeIntoCells(cells, {
       qc: pcData("qc"),
       sphase: pcData("sphase"),
@@ -181,7 +187,6 @@ function* fetchSingleCellData(action = {}) {
     const genomeErrors = [];
     // brief 66: one graph bundle per report (cells_bundle.json) instead of one complex.json + mutations.json per cell;
     // cells the bundle lacks (added after it was built, or with mutations.json) still load one by one
-    const bundle = yield call(loadGraphBundle, dataset, id, cancelToken);
     const rest = [];
     cellIds.forEach((cellId) => {
       const r = cellFilesFromBundle(bundle, cellId);
@@ -292,17 +297,49 @@ function* fetchSingleCellData(action = {}) {
       const unplaced = new Set(tree.data.unplaced);
       order = [...tree.data.layout.leaves, ...order.filter((c) => unplaced.has(c))];
     }
+    // brief 74: groups -> rows in group blocks (each led by its summary row; cells in the tree's order inside a block),
+    // unless the report has its own tree.nwk or the link asks for the tree (?gorder=tree: summary rows go below the tree)
+    let shownTree = tree;
+    let shownCells = cellsWithPrecompute;
+    let shownCn = cn;
+    if (groups.length) {
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      const withSummary = readSummaryRows(search);
+      const sums = withSummary ? summaryCells(groups, patientKey) : [];
+      if (treeFile.status !== "ok" && readGroupOrder(search) === "groups") {
+        order = groupBlockOrder(order, groups, { summary: withSummary });
+        shownTree = { ...missing(), method: "groups" };
+      } else {
+        order = [...order, ...sums.map((c) => c.cell_id)];
+      }
+      if (sums.length) {
+        registerUnitSources(sums); // a summary row's tracks (cell tracks panel) read its group's graph folder
+        shownCells = [...cellsWithPrecompute, ...sums];
+        if (cn.status === "ok") {
+          const byId = new Map(groups.map((g) => [g.id, g]));
+          shownCn = {
+            ...cn,
+            data: {
+              ...cn.data,
+              cells: [...cn.data.cells, ...sums.map((c) => c.cell_id)],
+              rows: [...cn.data.rows, ...sums.map((c) => cnRowFromGenome(summaryGenome(byId.get(c.sc_group).segments), chromoBins))],
+            },
+          };
+        }
+      }
+    }
 
     yield put({
       type: actions.FETCH_SINGLE_CELL_DATA_SUCCESS,
       patient: { caseReportId: `${id}`, patientKey, datasetId: `${dataset.id}` },
       // + per-cell final-clade labels (clade, flat clades, lineage) so every panel can group / color by them
-      cells: withCladeFinalFields(cellsWithPrecompute, cladesFinal.status === "ok" ? cladesFinal.data : null),
+      cells: withCladeFinalFields(shownCells, cladesFinal.status === "ok" ? cladesFinal.data : null),
       precompute,
-      cloneColors: cloneColorMap(cells, metadata?.clones || own.clones || []),
+      cloneColors: cloneColorMap(cells, [...grouped.clones, ...(metadata?.clones || own.clones || [])]),
+      groups: groups.length ? groups.map(({ segments, ...g }) => g) : null,
       order,
-      tree,
-      cn,
+      tree: shownTree,
+      cn: shownCn,
       snv,
       junctions,
       rna,

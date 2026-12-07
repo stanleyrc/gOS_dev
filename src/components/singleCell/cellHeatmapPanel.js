@@ -39,6 +39,7 @@ import { layoutTree } from "../../helpers/singleCell/newick";
 import HeatmapLegend from "./heatmapLegend";
 import RowLabelsCanvas from "./rowLabelsCanvas";
 import { pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
+import { isSummaryId } from "../../helpers/singleCell/groupGraphs";
 import { rowBands, rowLabel } from "../../helpers/singleCell/trackBrowser/heatmapView";
 import MutationSidePanel, { SNV_CATEGORIES } from "./mutationSidePanel";
 import { snvCategoryLabel } from "../../helpers/singleCell/snvCategoryLabels";
@@ -137,6 +138,7 @@ const CN_MAPPED_IDLE = { status: "idle", data: null, error: null };
 const { Text } = Typography;
 const NOT_ANNOTATIONS = new Set(["pair", "well", "entry_type", "patient_id", "clone_id", "cell_id", "tumor_type", "disease", "primary_site", "summary", "caseReportId", "normalization_note", "normalization_short"]);
 const GAP = 4;
+const SUMMARY_ROW_H = 12; // brief 74: one pseudobulk summary row per cell group in the strip above the heatmap
 const TRACK_LABEL_ROOM = 92; // px kept free right of the beside-SNV annotation strips for their track names
 // Genome plots (navigation genes/cytobands, cell tracks) keep 50 px margins
 // and 50 px between regions; the heatmap uses the same so they line up.
@@ -694,7 +696,14 @@ export default function CellHeatmapPanel() {
     [showRowLabels, order, cellById, rowNormMixed, layout.hmNorm, heatmapType]
   );
   const groupBands = useMemo(() => (showRowLabels ? rowBands(order, (id) => cellById.get(id)?.clone_id ?? "") : []), [showRowLabels, order, cellById]);
-  const typeBands = useMemo(() => (picker && !hasTree ? rowBands(order, (id) => typeOfCell(cellById.get(id), picker)) : []), [picker, hasTree, order, cellById]);
+  // separators between type blocks (graph picker) or cell-group blocks (brief 74: groups with pseudobulk graphs, no tree)
+  const hasGroups = Boolean(sc.groups?.length);
+  const typeBands = useMemo(
+    () => (picker && !hasTree ? rowBands(order, (id) => typeOfCell(cellById.get(id), picker)) : hasGroups && !hasTree ? rowBands(order, (id) => cellById.get(id)?.sc_group ?? "") : []),
+    [picker, hasGroups, hasTree, order, cellById]
+  );
+  // brief 74: the groups' summary rows (pseudobulk graph CN) again as a legible strip above the heatmap (same columns)
+  const summaryRowIds = useMemo(() => order.filter(isSummaryId), [order]);
   const selectedRows = useMemo(
     () => new Set(selectedCellIds.map((id) => rowOf.get(id)).filter((r) => r != null)),
     [selectedCellIds, rowOf]
@@ -1253,6 +1262,12 @@ export default function CellHeatmapPanel() {
   /* ---- selection ---- */
   const setSelection = (ids) => dispatch(singleCellActions.updateSelection(ids));
 
+  const summaryStrip = useMemo(
+    () => (heatmapType === "cn" && active && summaryRowIds.length
+      ? { rows: summaryRowIds.map((id) => { const c = cellById.get(id); return { id, row: rowOf.get(id), clone: c?.clone_id, label: c?.clone_id ?? id, title: c?.label || id }; }) }
+      : null),
+    [heatmapType, active, summaryRowIds, cellById, rowOf]
+  );
   const handleRowClick = ({ row }, event) => {
     const id = order[row];
     if (event.shiftKey && anchorRow.current != null) {
@@ -2248,6 +2263,32 @@ export default function CellHeatmapPanel() {
               <div ref={setSnvHeader} style={{ marginLeft: GAP, width: heatWidth, flex: "none", paddingBottom: 2 }} />
             )}
           </div>
+          {summaryStrip && (
+            <div className="sc-group-summary-strip" data-group-summary-strip style={{ display: "flex", alignItems: "flex-start", marginBottom: 6 }}>
+              <div style={{ width: genomeLeft, flex: "none", paddingRight: 6, textAlign: "right", fontSize: 11, lineHeight: `${SUMMARY_ROW_H}px` }}>
+                {summaryStrip.rows.map((r) => (
+                  <div key={r.id} title={r.title} style={{ height: SUMMARY_ROW_H, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <span style={{ display: "inline-block", width: 8, height: 8, marginRight: 4, background: cloneColors?.[r.clone] || "#999" }} />
+                    {r.label}
+                  </div>
+                ))}
+              </div>
+              <div style={{ width: heatWidth, overflow: "hidden" }}>
+                <HeatmapCanvas
+                  width={active.width ?? heatWidth}
+                  height={summaryStrip.rows.length * SUMMARY_ROW_H}
+                  nRows={summaryStrip.rows.length}
+                  cols={typeof active.cols === "function" ? (r) => active.cols(summaryStrip.rows[r].row) : active.cols}
+                  colorAt={(r, c) => active.colorAt(summaryStrip.rows[r].row, c)}
+                  pixelRatio={pixelRatio}
+                  separators={active.axis.separators}
+                  onClick={({ row, col }, event) => handleRowClick({ row: summaryStrip.rows[row].row, col }, event)}
+                  onHover={({ row, col }, event) => hoverCell(summaryStrip.rows[row].row, active.describe(summaryStrip.rows[row].row, col), event)}
+                  onLeave={clearHover}
+                />
+              </div>
+            </div>
+          )}
           <div ref={canvasHolder} className="sc-heatmap-row" style={{ minHeight: height }}>
             {leftPad > 0 && <div style={{ width: leftPad - GAP, flex: "none" }} />}
             {hasTree && (
