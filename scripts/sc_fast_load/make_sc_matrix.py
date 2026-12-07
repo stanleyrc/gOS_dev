@@ -8,6 +8,9 @@ One lift step for any single-cell dataset whose cells each have a JaBbA graph (<
      one complex.json + one mutations.json request per cell. A report whose cells are exactly the union of other
      reports' cells (an "all graphs" picker card) gets a small bundle that lists those reports' bundles as
      "parts" (no duplicated data; the parts load in parallel).
+  1b. <data>/cells_bundle_index.json (unit -> its bundle): gOS resolves a per-cell complex.json that the web copy
+     omits from the bundles (cell report Genome view, circos, track browser, Hi-C panel), so web copies may skip
+     per-cell complex.json once the fast-load bundle (feature/nyu-sc-fast-load-261206) is live.
   2. <file>.gz siblings of the bundles and of datafiles.json, listed in <data>/gz_index.json (schemaVersion 2,
      with each source's size and mtime). gOS fetches the .gz and gunzips it in the browser only while the
      source is unchanged (HEAD size + mtime), so a stale .gz is never read; the web server needs no config.
@@ -266,6 +269,24 @@ def main():
         print(line)
     if a.check:
         sys.exit(1 if stale else 0)
+    # unit -> bundle index, so gOS resolves a per-cell complex.json the web copy omits (cell report, circos, ...)
+    if pats and not a.dry:
+        unit_index = {}
+        for pid, folders in pats.items():
+            if pid in parts_of or not os.path.exists(os.path.join(data, pid, BUNDLE)):
+                continue
+            for u in folders:
+                unit_index.setdefault(u, f"{pid}/{BUNDLE}")
+        uip = os.path.join(data, "cells_bundle_index.json")
+        raw = json.dumps({"schemaVersion": 1, "units": unit_index}, separators=(",", ":")).encode()
+        if not (os.path.exists(uip) and open(uip, "rb").read() == raw):
+            backup(uip)
+            write_atomic(uip, raw, False)
+        if not a.no_gz:
+            write_atomic(f"{uip}.gz", gz_bytes(raw), False)
+            size, mtime = stamp(uip)
+            gz_entries["cells_bundle_index.json"] = {"source": "cells_bundle_index.json", "size": size, "mtime": mtime}
+        print(f"written   cells_bundle_index.json: {len(unit_index)} units")
     if a.no_gz or a.dry:
         return
     # datafiles.json.gz (read by gOS through gz_index.json only while datafiles.json is unchanged)

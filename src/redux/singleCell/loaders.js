@@ -14,7 +14,7 @@ import { hetBlocksToGraph } from "../../helpers/singleCell/hetTracks";
 import { parseRnaSummary, readMatrixBuffers } from "../../helpers/singleCell/staticRna";
 import { GZ_INDEX_FILE, dataRootOf, gunzipText, gzEntry, parseGzIndex, sourceIsFresh } from "../../helpers/singleCell/gzIndex";
 import { resolveUnitFolder } from "../../helpers/singleCell/unitSource";
-import { GRAPH_BUNDLE_FILE, decodeGraph, isGraphBundle, mergeBundles } from "../../helpers/singleCell/graphBundle";
+import { GRAPH_BUNDLE_FILE, GRAPH_BUNDLE_INDEX_FILE, decodeGraph, isGraphBundle, mergeBundles } from "../../helpers/singleCell/graphBundle";
 
 // a combined report's cells (records with source_unit) read their source unit's files
 export const casePath = (dataset, caseReportId, filename) =>
@@ -112,8 +112,68 @@ export async function tryGzJson(path, cancelToken) {
   }
 }
 
+/* ---- per-cell graphs served from the bundles (brief 66): web copies may omit <unit>/complex.json ---- */
+// encoded graphs of every bundle loaded this session, keyed `${data root}|${unit}`; bundle loads by URL; unit indexes by root
+const bundleGraphs = new Map();
+const bundleLoads = new Map();
+const unitIndexes = new Map();
+const COMPLEX_RE = /^(.*?\/data\/|data\/)(.+)\/complex\.json$/;
+
+function registerBundleUnits(root, bundle) {
+  Object.entries(bundle?.units || {}).forEach(([u, e]) => bundleGraphs.set(`${root}|${u}`, e.g));
+}
+
+function loadBundleFile(url, cancelToken) {
+  if (!bundleLoads.has(url)) {
+    bundleLoads.set(
+      url,
+      tryGet(url, { cancelToken }).then((r) => {
+        if (r.status === "ok" && isGraphBundle(r.data)) registerBundleUnits(dataRootOf(url), r.data);
+        else bundleLoads.delete(url);
+        return r;
+      })
+    );
+  }
+  return bundleLoads.get(url);
+}
+
+/** <root>/<unit>/complex.json from a loaded bundle, else via <root>cells_bundle_index.json ({ units: { unit: bundle path } }). */
+async function graphFromBundles(path, cancelToken) {
+  const m = COMPLEX_RE.exec(`${path}`.split(/[?#]/)[0]);
+  if (!m) return null;
+  const [, root, unit] = m;
+  const key = `${root}|${unit}`;
+  if (!bundleGraphs.has(key)) {
+    if (!unitIndexes.has(root)) {
+      unitIndexes.set(root, tryGet(`${root}${GRAPH_BUNDLE_INDEX_FILE}`).then((r) => (r.status === "ok" && r.data?.units ? r.data.units : {})));
+    }
+    const units = await unitIndexes.get(root);
+    if (!units[unit]) return null;
+    await loadBundleFile(`${root}${units[unit]}`, cancelToken);
+  }
+  const enc = bundleGraphs.get(key);
+  return enc ? decodeGraph(enc) : null;
+}
+
 /** GET a file: resolves to { status: "ok", data } | { status: "missing" } | { status: "error", error }. */
 export async function tryGet(path, { cancelToken, responseType = "json" } = {}) {
+  const isGraph = responseType === "json" && COMPLEX_RE.test(`${path}`.split(/[?#]/)[0]);
+  if (isGraph) {
+    const root = COMPLEX_RE.exec(`${path}`.split(/[?#]/)[0]);
+    const enc = bundleGraphs.get(`${root[1]}|${root[2]}`);
+    if (enc) return { status: "ok", data: decodeGraph(enc), fromBundle: true };
+    const r = await tryGetFile(path, { cancelToken, responseType });
+    if (r.status !== "missing") return r;
+    const g = await graphFromBundles(path, cancelToken).catch((e) => {
+      if (axios.isCancel(e)) throw e;
+      return null;
+    });
+    return g ? { status: "ok", data: g, fromBundle: true } : r;
+  }
+  return tryGetFile(path, { cancelToken, responseType });
+}
+
+async function tryGetFile(path, { cancelToken, responseType = "json" } = {}) {
   try {
     if (responseType === "json" || responseType === "text") {
       const text = await getGzText(path, cancelToken);
@@ -149,10 +209,10 @@ export async function tryGet(path, { cancelToken, responseType = "json" } = {}) 
  * report has none. Read through tryGet, so a fresh .gz listed in gz_index.json is used.
  */
 export async function loadGraphBundle(dataset, patientId, cancelToken) {
-  const top = await tryGet(`${dataset.dataPath}${patientId}/${GRAPH_BUNDLE_FILE}`, { cancelToken });
+  const top = await loadBundleFile(`${dataset.dataPath}${patientId}/${GRAPH_BUNDLE_FILE}`, cancelToken);
   if (top.status !== "ok" || !isGraphBundle(top.data)) return null;
   const parts = Array.isArray(top.data.parts) ? top.data.parts : [];
-  const loaded = parts.length ? await Promise.all(parts.map((p) => tryGet(`${dataset.dataPath}${p}`, { cancelToken }))) : [];
+  const loaded = parts.length ? await Promise.all(parts.map((p) => loadBundleFile(`${dataset.dataPath}${p}`, cancelToken))) : [];
   return mergeBundles([top.data, ...loaded.filter((r) => r.status === "ok").map((r) => r.data)]);
 }
 

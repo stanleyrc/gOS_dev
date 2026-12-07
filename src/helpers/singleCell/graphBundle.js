@@ -6,6 +6,9 @@
 // dataset's dataPath). Pure helpers (no axios, no d3).
 
 export const GRAPH_BUNDLE_FILE = "cells_bundle.json";
+// <data>/cells_bundle_index.json: { schemaVersion: 1, units: { <unit folder>: "<patient>/cells_bundle.json" } }, so a
+// per-cell complex.json the web copy omits still resolves (cell report, circos, track browser, Hi-C panel)
+export const GRAPH_BUNDLE_INDEX_FILE = "cells_bundle_index.json";
 export const GRAPH_BUNDLE_FORMAT = "gos-sc-graph-bundle";
 
 /** A columnar table { t: 1, n, k: keys, c: columns (array, or { v } for a constant), a: { key: absent rows } } -> rows. */
