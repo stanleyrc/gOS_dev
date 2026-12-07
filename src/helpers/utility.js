@@ -4,6 +4,7 @@ import axios from "axios";
 import * as d3 from "d3";
 import Connection from "./connection";
 import Interval from "./interval";
+import { tryGzArrayBuffer } from "./gzFetch";
 import { locationToDomains as parseGenomeLocation } from "./genomeLocation";
 
 export function splitFloat64(x) {
@@ -224,6 +225,9 @@ export function isNumeric(value) {
 
 export async function loadArrowTable(file, cancelToken) {
   try {
+    // brief 76: a fresh <file>.gz listed in <data root>gz_index.json first (lossless, ~2.4x fewer bytes for coverage)
+    const gz = await tryGzArrayBuffer(file, undefined, cancelToken);
+    if (gz) return tableFromIPC(new Uint8Array(gz));
     // Fetch the file with Axios and the provided cancel token
     const response = await axios.get(file, {
       responseType: "arraybuffer", // Ensure the response is in binary format
