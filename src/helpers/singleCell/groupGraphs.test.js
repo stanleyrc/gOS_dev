@@ -31,6 +31,9 @@ test("URL state: view, pick (max 3, known ids), summary rows, order", () => {
   expect(readSummaryRows("")).toBe(true);
   expect(readSummaryRows("?gsum=0")).toBe(false);
   expect(readGroupOrder("?gorder=tree")).toBe("tree");
+  expect(readGroupOrder("", "tree")).toBe("tree");
+  expect(readGroupOrder("?gorder=groups", "tree")).toBe("groups");
+  expect(readGroupOrder("", null)).toBe("groups");
   expect(readGroupOrder("")).toBe("groups");
   expect(writeGroupState("?dataset=x&view=cells", { view: "both", pick: [] })).toBe("?dataset=x");
   expect(writeGroupState("?dataset=x", { view: "cells", pick: [] })).toBe("?dataset=x&view=cells");

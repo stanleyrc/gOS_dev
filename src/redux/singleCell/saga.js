@@ -298,7 +298,7 @@ function* fetchSingleCellData(action = {}) {
       order = [...tree.data.layout.leaves, ...order.filter((c) => unplaced.has(c))];
     }
     // brief 74: groups -> rows in group blocks (each led by its summary row; cells in the tree's order inside a block),
-    // unless the report has its own tree.nwk or the link asks for the tree (?gorder=tree: summary rows go below the tree)
+    // unless the link (?gorder=tree) or the bundle (row_order "tree") asks for the tree: summary rows then go below it
     let shownTree = tree;
     let shownCells = cellsWithPrecompute;
     let shownCn = cn;
@@ -306,7 +306,9 @@ function* fetchSingleCellData(action = {}) {
       const search = typeof window !== "undefined" ? window.location.search : "";
       const withSummary = readSummaryRows(search);
       const sums = withSummary ? summaryCells(groups, patientKey) : [];
-      if (treeFile.status !== "ok" && readGroupOrder(search) === "groups") {
+      // brief 82: group blocks by default even with a tree.nwk (cells keep the tree's order inside their block, so a
+      // clade's rows are contiguous); ?gorder=tree, or a bundle with row_order "tree", keeps the tree layout
+      if (readGroupOrder(search, bundle?.row_order) === "groups") {
         order = groupBlockOrder(order, groups, { summary: withSummary });
         shownTree = { ...missing(), method: "groups" };
       } else {

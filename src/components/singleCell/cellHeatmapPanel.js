@@ -734,6 +734,18 @@ export default function CellHeatmapPanel() {
     });
     return runs;
   }, [hasGroups, selectedCellIds, cellById, order]);
+  // brief 82: the row runs of the cell groups ("group:rows,..."), exposed on the heatmap row for checks (contiguous blocks)
+  const groupRunsAttr = useMemo(() => {
+    if (!hasGroups) return undefined;
+    const runs = [];
+    order.forEach((id) => {
+      const g = cellById.get(id)?.sc_group ?? "-";
+      const last = runs[runs.length - 1];
+      if (last && last[0] === g) last[1] += 1;
+      else runs.push([g, 1]);
+    });
+    return runs.map(([g, n]) => `${g}:${n}`).join(",");
+  }, [hasGroups, order, cellById]);
   const hoverRow = hoveredCellId != null && rowOf.has(hoveredCellId) ? rowOf.get(hoveredCellId) : null;
   const leafClones = useMemo(
     () => (hasTree ? treeLayout.leaves.map((id) => cellById.get(id)?.clone_id ?? null) : []),
@@ -2304,7 +2316,7 @@ export default function CellHeatmapPanel() {
               </div>
             </div>
           )}
-          <div ref={canvasHolder} className="sc-heatmap-row" style={{ minHeight: height }}>
+          <div ref={canvasHolder} className="sc-heatmap-row" style={{ minHeight: height }} data-group-runs={groupRunsAttr}>
             {leftPad > 0 && <div style={{ width: leftPad - GAP, flex: "none" }} />}
             {hasTree && (
               <PhylogenyCanvas

@@ -43,8 +43,11 @@ export function readGroupPick(search, known = null) {
 
 /** ?gsum=0 hides the summary rows (default shown). */
 export const readSummaryRows = (search) => params(search).get(SUMMARY_PARAM) !== "0";
-/** ?gorder=tree keeps the tree (summary rows go below it); default: group blocks. */
-export const readGroupOrder = (search) => (params(search).get(ORDER_PARAM) === "tree" ? "tree" : "groups");
+/** ?gorder=tree|groups, else the bundle's row_order ("tree" keeps the tree, summary rows below it); default: group blocks. */
+export const readGroupOrder = (search, fallback = null) => {
+  const v = params(search).get(ORDER_PARAM) || fallback;
+  return v === "tree" ? "tree" : "groups";
+};
 
 /** The search string with the view / pick written (defaults dropped). */
 export function writeGroupState(search, { view, pick }) {

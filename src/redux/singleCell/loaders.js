@@ -175,7 +175,7 @@ export async function loadGraphBundle(dataset, patientId, cancelToken) {
   const loaded = parts.length ? await Promise.all(parts.map((p) => loadBundleFile(`${dataset.dataPath}${p}`, cancelToken))) : [];
   const merged = mergeBundles([top.data, ...loaded.filter((r) => r.status === "ok").map((r) => r.data)]);
   // brief 74: cell groups with pseudobulk graphs (the report's own bundle declares them)
-  return Array.isArray(top.data.groups) ? { ...merged, groups: top.data.groups } : merged;
+  return Array.isArray(top.data.groups) ? { ...merged, groups: top.data.groups, row_order: top.data.row_order } : merged;
 }
 
 /** A cell's heat-map files from the bundle: { cellId, genome, mutations, fromBundle }, or null when the bundle lacks it. */
