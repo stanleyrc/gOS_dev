@@ -2,8 +2,14 @@ import React from "react";
 import * as d3 from "d3";
 import { getColumnRenderer } from "./columnRegistry";
 import SliderFilterDropdown from "./SliderFilterDropdown";
+import {
+  normalizeNumericFilterValue,
+  parseNumericRangeFilter,
+} from "../../helpers/numericRangeFilter";
 
 const DEFAULT_COLUMN_WIDTH = 120;
+// Match the short title line in index.style.js; explicit/user widths still win.
+const MAX_HEADER_TEXT_WIDTH = 160;
 const HEADER_NARROW_GLYPH_WIDTH = 6;
 const HEADER_ORDINARY_GLYPH_WIDTH = 9;
 const HEADER_WIDE_GLYPH_WIDTH = 13;
@@ -80,7 +86,7 @@ function getEffectiveColumnWidth(width, title, filterEnabled, sorterEnabled) {
     (filterEnabled ? ANT_HEADER_CONTROL_WIDTH : 0) +
     (sorterEnabled ? ANT_HEADER_CONTROL_WIDTH : 0);
   const minimumWidth =
-    estimateHeaderTextWidth(title) +
+    Math.min(estimateHeaderTextWidth(title), MAX_HEADER_TEXT_WIDTH) +
     HEADER_TEXT_SAFETY_ALLOWANCE +
     ANT_HEADER_HORIZONTAL_PADDING +
     controlsWidth;
@@ -104,18 +110,6 @@ function resolvePath(obj, path) {
  * buildFilters
  * Dynamically generate filter options from record data
  */
-function normalizeNumericFilterValue(value) {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : undefined;
-  }
-  if (typeof value !== "string" || value.trim() === "") {
-    return undefined;
-  }
-
-  const number = Number(value);
-  return Number.isFinite(number) ? number : undefined;
-}
-
 function buildFilters(records, dataIndex, filterType = "string") {
   if (!records.length) return [];
 
@@ -232,10 +226,11 @@ function buildFilter(dataIndex, filterType = "string") {
 
   if (filterType === "range") {
     return (value, record) => {
-      const [minVal, maxVal] = value.split(",").map(Number);
-      const recordVal = +resolvePath(record, dataIndex);
-      if (isNaN(recordVal)) return false;
-      return recordVal >= minVal && recordVal <= maxVal;
+      const filter = parseNumericRangeFilter(value);
+      if (!filter) return false;
+      const recordVal = normalizeNumericFilterValue(resolvePath(record, dataIndex));
+      if (recordVal === undefined) return !filter.excludeNA;
+      return recordVal >= filter.range[0] && recordVal <= filter.range[1];
     };
   }
 
@@ -245,9 +240,8 @@ function buildFilter(dataIndex, filterType = "string") {
 
 function computeRangeBounds(records, dataIndex) {
   const values = records
-    .map((d) => resolvePath(d, dataIndex))
-    .filter((v) => v != null && !isNaN(v))
-    .map(Number);
+    .map((d) => normalizeNumericFilterValue(resolvePath(d, dataIndex)))
+    .filter((v) => v !== undefined);
   if (values.length === 0) return { min: 0, max: 1, step: 0.1 };
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -274,19 +268,25 @@ export function buildColumnConfig(columnDef, records, rendererProps = {}, filter
     dataIndex,
     viewType = "string-basic",
     width = DEFAULT_COLUMN_WIDTH,
-    filterable = false,
-    sortable = false,
-    filterSearch = false,
+    sortable = true,
+    filterable = true,
+    filterSearch = true,
     ellipsis = false,
     rendererProps: columnRendererProps = {},
     fields,
   } = columnDef;
 
-  // Auto-detect type for class-icon viewType (expects object with {class, score, desc})
+  // Keep the configured render/sort type unchanged.
   const type = columnDef.type || (viewType === "class-icon" ? "object" : "string");
-  
-  // Derive filterType from type if not explicitly specified
-  const filterType = columnDef.filterType || (type === "numeric" ? "numeric" : type === "object" ? "object" : "string");
+
+  // Annotation badges expose their source class, not the object itself, as a
+  // filter choice. ClinVar also has a semantic ID renderer override.
+  const isClassAnnotation =
+    viewType === "class-icon" || viewType === "clinvar-icon" || id === "clinvar";
+  const filterType = columnDef.filterType || (
+    type === "numeric" ? "numeric" :
+    type === "object" || isClassAnnotation ? "object" : "string"
+  );
 
   // Extract the t function from rendererProps (if provided by component)
   const { t, ...otherProps } = rendererProps;
@@ -330,12 +330,21 @@ export function buildColumnConfig(columnDef, records, rendererProps = {}, filter
     },
   };
 
-  // Add filters if enabled
+  // Merged column definitions default to enabled controls; explicit false opts out.
+  // Filters remain inactive until the user selects values.
   if (filterable && records && records.length > 0) {
     if (filterType === "range") {
       const { min, max, step } = computeRangeBounds(records, dataIndex);
       columnConfig.filterDropdown = (props) => (
-        <SliderFilterDropdown {...props} min={min} max={max} step={step} />
+        <SliderFilterDropdown
+          {...props}
+          min={min}
+          max={max}
+          step={step}
+          excludeNALabel={t
+            ? t("components.filtered-events-panel.exclude-na-values")
+            : "Exclude NA values"}
+        />
       );
       columnConfig.onFilter = buildFilter(dataIndex, filterType);
     } else {

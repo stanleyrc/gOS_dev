@@ -2,6 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { tableFromIPC } from "apache-arrow";
 import { tryGet } from "../../../redux/singleCell/loaders";
 import { resolveUrl } from "../../../helpers/singleCell/trackBrowser/trackSpec";
+import { toggleOf } from "../../../helpers/singleCell/trackBrowser/trackToggles";
+
+const EXTRA_CACHE_MAX = 60; // units whose extra tracks (allelic / het SNPs / SNVs) stay in memory
+
+/** Does the unit's folder have this file? HEAD request; an HTML answer (single-page-app fallback) counts as absent. */
+async function headExists(url) {
+  try {
+    const r = await fetch(url, { method: "HEAD" });
+    if (!r.ok) return "missing";
+    const type = r.headers.get("content-type") || "";
+    return /text\/html/i.test(type) ? "missing" : "ok";
+  } catch (e) {
+    return "error";
+  }
+}
 
 const COVERAGE_CACHE_MAX = 80; // units whose coverage stays in memory (~2 MB each as typed arrays)
 const CONCURRENCY = 4;
@@ -13,8 +28,8 @@ const CONCURRENCY = 4;
  * graphs/coverage are Maps unitId -> data, status Map `${track}:${unit}` -> "loading" | "ok" | "missing" | "error";
  * version bumps whenever something arrives (redraw trigger).
  */
-export default function useUnitData({ dataPath, patient, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles }) {
-  const store = useRef({ graphs: new Map(), coverage: new Map(), status: new Map(), lru: [] });
+export default function useUnitData({ dataPath, patient, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles, extraKeys = [], extraIds = [], probeIds = [], probeKeys = [] }) {
+  const store = useRef({ graphs: new Map(), coverage: new Map(), extra: new Map(), status: new Map(), lru: [], xlru: [] });
   const [version, setVersion] = useState(0);
   const queue = useRef([]);
   const active = useRef(0);
@@ -116,6 +131,66 @@ export default function useUnitData({ dataPath, patient, genome, unitIds, covera
     pump();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coverageIds.join("|"), coverageTrack?.url, dataPath]);
+
+  // extra tracks (allelic CN, het SNPs, SNVs; brief 37 toggles): the rows in view, fetched when their toggle is on
+  useEffect(() => {
+    if (!extraKeys.length) return;
+    const s = store.current;
+    extraIds.forEach((id) => {
+      extraKeys.forEach((k) => {
+        const t = toggleOf(k);
+        if (!t) return;
+        const key = `x:${k}:${id}`;
+        const mk = `${k}:${id}`;
+        if (s.extra.has(mk)) return;
+        enqueue(key, async () => {
+          const url = resolveUrl(`{dataPath}{unit}/${t.file}`, { dataPath, patient, unit: id, genome });
+          const r = await tryGet(url, t.format === "arrow" ? { responseType: "arraybuffer" } : {});
+          s.status.set(key, r.status);
+          s.status.set(`has:${k}:${id}`, r.status === "ok" ? "ok" : r.status);
+          if (r.status !== "ok") return;
+          if (t.format === "arrow") {
+            const table = tableFromIPC(r.data);
+            const x = table.getChild("x")?.toArray();
+            const y = table.getChild("y")?.toArray();
+            if (!x || !y) {
+              s.status.set(key, "error");
+              return;
+            }
+            s.extra.set(mk, { x, y, color: table.getChild("color")?.toArray() || null });
+          } else s.extra.set(mk, r.data || { intervals: [] });
+          s.xlru = [mk, ...s.xlru.filter((v) => v !== mk)];
+          while (s.xlru.length > EXTRA_CACHE_MAX * 3) {
+            const drop = s.xlru.pop();
+            s.extra.delete(drop);
+            s.status.delete(`x:${drop}`);
+          }
+        }, true);
+      });
+    });
+    pump();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extraIds.join("|"), extraKeys.join("|"), dataPath]);
+
+  // availability of the toggles' files for the shown units (HEAD requests, once per unit and file)
+  useEffect(() => {
+    if (!probeKeys.length) return;
+    const s = store.current;
+    probeIds.forEach((id) => {
+      probeKeys.forEach((k) => {
+        const t = toggleOf(k);
+        const key = `has:${k}:${id}`;
+        if (!t || s.status.has(key)) return;
+        if (k === "graph" || k === "jx") return; // the graph's own status
+        enqueue(key, async () => {
+          const url = resolveUrl(`{dataPath}{unit}/${t.file}`, { dataPath, patient, unit: id, genome });
+          s.status.set(key, await headExists(url));
+        });
+      });
+    });
+    pump();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [probeIds.join("|"), probeKeys.join("|"), dataPath]);
 
   return { ...store.current, version };
 }

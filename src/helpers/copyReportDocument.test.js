@@ -2,6 +2,7 @@
 
 import { JSDOM } from "jsdom";
 import { copyReportDocument } from "./copyReportDocument";
+import { MyeloSeqHtmlRenderer } from "./myeloSeqHtmlRenderer";
 
 class FakeBlob {
   constructor(parts, options) {
@@ -210,6 +211,37 @@ describe("copyReportDocument", () => {
     expect(copiedDocument.querySelector("button")).toBeNull();
     expect(copiedHtml).not.toMatch(/contenteditable|spellcheck|data-editing|data-editable|data-alteration-id/);
     expect(item.data["text/plain"].parts.join("")).toContain("Formatted cell");
+  });
+
+  it("preserves MyeloSeq gene wrapping and excludes Tier 3 comments in copied reports", async () => {
+    const { html } = await new MyeloSeqHtmlRenderer().render({
+      patient: { caseId: "CASE-MYELOSEQ" },
+      alterations: [{
+        gene: "DNMT3A", variant: "c.2204A>G, p.Y735C", tier: 3, type: "SNV",
+        variant_summary: "Hidden Tier 3 summary",
+      }],
+    });
+    const dom = new JSDOM(html);
+    try {
+      const { document } = dom.window;
+      const clipboard = { write: jest.fn().mockResolvedValue(undefined) };
+      await copyReportDocument(document, createBrowserWindow(clipboard, document));
+      const copied = JSDOM.fragment(getClipboardHtml(clipboard));
+      expect(copied.querySelector(".specimen-facts").textContent).toContain("Sample: CASE-MYELOSEQ");
+      expect(copied.textContent).not.toContain("Tumor sample:");
+      expect(copied.textContent).not.toContain("Hidden Tier 3 summary");
+      expect(copied.textContent).not.toContain("Comments:");
+      const gene = copied.querySelector(".gene-symbol-cell");
+      expect(gene.textContent).toBe("DNMT3A");
+      expect(gene.style.whiteSpace).toBe("nowrap");
+      expect(gene.style.overflowWrap).toBe("normal");
+      expect(gene.nextElementSibling.style.overflowWrap).toBe("anywhere");
+      const plainText = clipboard.write.mock.calls[0][0][0].data["text/plain"].parts.join("");
+      expect(plainText).toContain("DNMT3A");
+      expect(plainText).not.toContain("Hidden Tier 3 summary");
+    } finally {
+      dom.window.close();
+    }
   });
 
   it("copies the classic report container", async () => {

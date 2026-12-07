@@ -652,6 +652,8 @@
     "filtered-events-panel": {
       "select-columns": "Select Columns",
       "reset-filters": "Reset All Filters",
+      "reset-columns": "Reset Columns",
+      "exclude-na-values": "Exclude NA values",
       "add-to-report": "Add To Report",
       "export-tsv": "Export TSV ({{count}} rows)",
       "export": {
@@ -684,7 +686,7 @@
       "fusionCopyNumber": "Total Fusion Copies",
       "estimatedAlteredCopies": "Altered Copies",
       "role": "Role in Cancer",
-      "location": "Location",
+      "location": "Location (IGV)",
       "type": "Type",
       "variant_summary": "Variant Summary",
       "gene_summary": "Gene Summary",
@@ -1123,7 +1125,9 @@
         "grouping": "Samples by patient (grouping, not a phylogeny)",
         "snv": "Tree inferred from shared SNVs (UPGMA)",
         "cn": "Tree inferred from copy-number similarity (UPGMA)",
-        "none": "No tree — rows ordered by clone"
+        "none": "No tree — rows ordered by clone",
+        "picker": "No tree — graphs in type order (bulk, clone WGS, pseudobulk, cells)",
+        "groups": "Group blocks (pseudobulk summary row first; cells in CN-tree order within a block; ?gorder=tree for the tree)"
       },
       "heatmap": {
         "strip-selected": "Selected",
@@ -1756,7 +1760,8 @@
           "viridis": "Viridis (sequential)",
           "magma": "Magma (sequential)",
           "pgvDark": "pgv dark (CN 2 = dark grey)",
-          "deck": "Amplicon (0-100+, as in the lab's JaBbA heatmaps)"
+          "deck": "Amplicon (0-100+, as in the lab's JaBbA heatmaps)",
+          "deck-500": "Amplicon (0-500+, as in the lab's JaBbA heatmaps)"
         },
         "theme": "Categorical theme",
         "theme-help": "Colors for clones, groups, UMAP fields, violins, signatures and saved groups. The heatmap copy-number colors are set separately below."
@@ -2822,6 +2827,16 @@
       "methylation-intensity-coverage-y-axis2-title": "↑ Count"
     },
     "filtered-event-details-modal": {
+      "navigation": "Variant navigation",
+      "previous": "Previous",
+      "next": "Next",
+      "review-controls": "Variant review controls",
+      "reviewed": "Reviewed",
+      "toggle-report": "Toggle Add to report",
+      "toggle-reviewed": "Toggle Reviewed",
+      "switch-tabs": "Previous / next tab",
+      "reviewed-description": "Marked on first opening, not clinical approval. Saved only in this browser for the current user.",
+      "review-cache-error": "Review status could not be saved in this browser.",
       "tabs": {
         "alteration": "Alteration",
         "plots": "Plots",

@@ -18,6 +18,7 @@ import ConvergencePanel from "../../components/singleCell/convergencePanel";
 import CellQuickSelect from "../../components/singleCell/cellQuickSelect";
 import CellSelectionPanel from "../../components/singleCell/cellSelectionPanel";
 import CellTracksPanel from "../../components/singleCell/cellTracksPanel";
+import GroupGraphsPanel, { GroupViewBar, useGroupGraphState } from "../../components/singleCell/groupGraphsPanel";
 import PhyloBarsCard from "../../components/singleCell/phyloBarsCard";
 import PendingEventOpener from "../../components/singleCell/pendingEventOpener";
 import TracksLegendPanel from "../../components/tracksLegendPanel";
@@ -68,6 +69,9 @@ export default function SingleCellTab() {
   const spatialLayout = useSpatialLayoutState(spatialData.status === "ok" && Boolean(spatialData.data?.points?.length));
   const chromoBins = useSelector((state) => state.Settings.chromoBins);
   const genes = useSelector((state) => state.Genes);
+  // brief 74: reports with cell groups switch between the heatmap, the groups' pseudobulk graphs, or both (?view=, ?group=)
+  const groupView = useGroupGraphState();
+  const showHeatmap = !groupView.active || groupView.view !== "graphs";
   const [yScaleMode, setYScaleMode] = useState(() => readViewLink().yScale || "cell"); // ?yscale=common|individual
   const [pinned, setPinned] = useState(false);
   const [dragNav, setDragNav] = useState(null);
@@ -203,6 +207,12 @@ export default function SingleCellTab() {
         <Col span={24}>
           <HicScPanel />
         </Col>
+        {groupView.active && (
+          <Col span={24}>
+            <GroupViewBar state={groupView} />
+          </Col>
+        )}
+        {showHeatmap && (
         <Col span={24}>
           {spatialLayout.active && spatialLayout.mode === "beside" ? (
             <SpatialBeside heatmap={<CellHeatmapPanel />} map={<SpatialPanel bare />} />
@@ -210,6 +220,12 @@ export default function SingleCellTab() {
             <CellHeatmapPanel />
           )}
         </Col>
+        )}
+        {groupView.active && groupView.view !== "cells" && (
+          <Col span={24}>
+            <GroupGraphsPanel state={groupView} />
+          </Col>
+        )}
         <Col span={24}>
           <CladeComparisonCard />
         </Col>

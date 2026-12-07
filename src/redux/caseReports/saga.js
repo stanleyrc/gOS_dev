@@ -34,6 +34,7 @@ import {
 } from "../../helpers/browseScope";
 import {
   getManifestRequestConfig,
+  loadGzManifest,
   parseManifestResponse,
 } from "../../helpers/staticManifests";
 import {
@@ -50,6 +51,9 @@ import {
 } from "../../helpers/interpretationCaseIds";
 
 export function* fetchManifestWithProgress(dataset, index, datasetCount) {
+  // brief 66: a fresh datafiles.json.gz (gz_index.json) first; the plain file with progress otherwise
+  const gz = yield call(loadGzManifest, dataset);
+  if (gz) return yield call(parseManifestResponse, gz, dataset);
   const channel = yield call(createProgressChannel, {
     url: dataset.datafilesPath,
     ...getManifestRequestConfig(dataset),

@@ -112,8 +112,11 @@ export function drawGenes(ctx, slots, genes, chromoBins, left, y, h, highlight =
       if (genesEndPoint[i] < g0 || genesStartPoint[i] > g1) continue;
       hits.push(i);
     }
-    hits.sort((a, b) => (hl.has(`${geneTitles[b]}`.toUpperCase()) - hl.has(`${geneTitles[a]}`.toUpperCase())) || (genesWeight?.[b] || 0) - (genesWeight?.[a] || 0));
+    // highlighted genes first, then by weight (the flag computed once per gene, not in every comparison)
+    const special = new Map(hits.map((i) => [i, hl.has(`${geneTitles[i]}`.toUpperCase())]));
+    hits.sort((a, b) => (special.get(b) - special.get(a)) || (genesWeight?.[b] || 0) - (genesWeight?.[a] || 0));
     const lanes = [[], []];
+    let tried = 0; // labels tried (level of detail: at most 160 per window; bars for up to 800 genes)
     const x0 = left + s.x0;
     ctx.save();
     ctx.beginPath();
@@ -122,17 +125,19 @@ export function drawGenes(ctx, slots, genes, chromoBins, left, y, h, highlight =
     hits.slice(0, 800).forEach((i) => {
       const a = x0 + ((genesStartPoint[i] - g0) / span) * s.width;
       const b = x0 + ((genesEndPoint[i] - g0) / span) * s.width;
-      const special = hl.has(`${geneTitles[i]}`.toUpperCase());
-      ctx.fillStyle = special ? "#b03060" : "#5b7fa6";
+      const isHl = special.get(i);
+      ctx.fillStyle = isHl ? "#b03060" : "#5b7fa6";
       ctx.fillRect(a, y + h - 8, Math.max(1.5, b - a), 6);
+      if (tried >= 160) return;
+      tried += 1;
       const label = `${geneTitles[i]}`;
-      ctx.font = `${special ? "700" : ""} 11px system-ui, sans-serif`;
+      ctx.font = `${isHl ? "700" : ""} 11px system-ui, sans-serif`;
       const lw = ctx.measureText(label).width + 6;
       const lx = Math.max(x0, Math.min(x0 + s.width - lw, (a + b) / 2 - lw / 2));
       const lane = lanes.findIndex((taken) => !taken.some(([p, q]) => lx < q && lx + lw > p));
       if (lane < 0) return;
       lanes[lane].push([lx, lx + lw]);
-      text(ctx, label, lx + 3, y + h - 16 - lane * 14, { size: 11, color: special ? "#b03060" : "#334", weight: special ? "700" : "" });
+      text(ctx, label, lx + 3, y + h - 16 - lane * 14, { size: 11, color: isHl ? "#b03060" : "#334", weight: isHl ? "700" : "" });
     });
     ctx.restore();
   });
@@ -449,4 +454,122 @@ export function hitTest(hits, x, y, tol = 4) {
     });
   });
   return best;
+}
+
+const EXTRA_TITLES = { allelic: "allelic CN", hets: "het SNPs", snv: "SNVs" };
+
+/**
+ * An extra sub-row of a unit (brief 37 track toggles): allelic CN (allelic.json intervals at CN, colored by their
+ * metadata color: major / minor), het SNPs (hetsnps.arrow points scaled to CN with the unit's hets slope; thinned to a
+ * few points per pixel when zoomed out) or SNVs (mutations.json intervals as dots, y = their value).
+ * o: { kind, data, status, top, height, left, slots, scales, chromoBins, hetsSlope, hetsIntercept }.
+ */
+export function drawExtraRow(ctx, o) {
+  const { kind, data, status, top: y, height: hh, left, slots, scales, chromoBins } = o;
+  const title = EXTRA_TITLES[kind] || kind;
+  slots.forEach((s) => {
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(left + s.x0, y, s.width, hh);
+    ctx.strokeStyle = COLORS.grid;
+    ctx.beginPath();
+    ctx.moveTo(left + s.x0, y + hh - 0.5);
+    ctx.lineTo(left + s.x0 + s.width, y + hh - 0.5);
+    ctx.stroke();
+  });
+  if (!data) {
+    const msg = status === "missing" ? `${title}: not available (no file)` : status === "error" ? `${title}: not readable` : `${title}: loading`;
+    slots.forEach((s) => {
+      ctx.fillStyle = "#f3f3f3";
+      ctx.fillRect(left + s.x0, y + 1, s.width, hh - 2);
+    });
+    text(ctx, msg, left + 40, y + hh / 2, { color: "#999", size: 11 });
+    return;
+  }
+  const px = (k, pos) => left + slots[k].x0 + bpToPx(slots[k], pos);
+  if (kind === "allelic") {
+    rowFrame(ctx, slots, left, y, hh, scales);
+    rowClip(ctx, slots, left, y, hh, () => {
+      ctx.lineWidth = hh >= 40 ? 2.5 : 2;
+      (data.intervals || []).forEach((iv) => {
+        const c = `${iv.chromosome}`.replace(/^chr/, "");
+        slots.forEach((s, k) => {
+          if (s.window.chrom !== c || iv.endPoint < s.window.start || iv.startPoint > s.window.end) return;
+          const yy = yOn(scales[k], Number(iv.y), y, hh);
+          const x0 = px(k, Math.max(iv.startPoint, s.window.start));
+          const x1 = Math.max(x0 + 1, px(k, Math.min(iv.endPoint, s.window.end)));
+          ctx.strokeStyle = iv.metadata?.color || (iv.title && /minor/i.test(iv.title) ? "#2b6cb0" : "#c0392b");
+          ctx.beginPath();
+          ctx.moveTo(x0, yy);
+          ctx.lineTo(x1, yy);
+          ctx.stroke();
+        });
+      });
+    });
+    windowAxes(ctx, slots, left, y, hh, scales);
+    text(ctx, "allelic", left + slots[0].x0 + slots[0].width - 4, y + 7, { size: 9, color: "#999", align: "right" });
+    return;
+  }
+  if (kind === "hets") {
+    rowFrame(ctx, slots, left, y, hh, scales);
+    const slope = Number(o.hetsSlope);
+    const inCn = Number.isFinite(slope) && slope > 0;
+    const b = Number(o.hetsIntercept) || 0;
+    const xs = data.x;
+    const ys = data.y;
+    let ymax = 0;
+    if (!inCn) for (let i = 0; i < ys.length; i += 97) if (ys[i] > ymax) ymax = ys[i];
+    rowClip(ctx, slots, left, y, hh, () => {
+      slots.forEach((s, k) => {
+        const g0 = toGlobal(chromoBins, s.window.chrom, s.window.start);
+        const g1 = toGlobal(chromoBins, s.window.chrom, s.window.end);
+        if (!Number.isFinite(g0)) return;
+        let lo = 0;
+        let hi = xs.length;
+        while (lo < hi) {
+          const m = (lo + hi) >>> 1;
+          if (xs[m] < g0) lo = m + 1;
+          else hi = m;
+        }
+        let end = lo;
+        hi = xs.length;
+        while (end < hi) {
+          const m = (end + hi) >>> 1;
+          if (xs[m] <= g1) end = m + 1;
+          else hi = m;
+        }
+        const n = end - lo;
+        const stride = Math.max(1, Math.ceil(n / Math.max(1, s.width * 6)));
+        const sc = scales[k];
+        for (let i = lo; i < end; i += stride) {
+          const v = inCn ? ys[i] * slope + b : ymax > 0 ? (ys[i] / ymax) * sc.max : 0;
+          ctx.fillStyle = data.color && Number(data.color[i]) === 255 ? "rgba(43,108,176,0.55)" : "rgba(192,57,43,0.55)";
+          ctx.fillRect(left + s.x0 + ((xs[i] - g0) / Math.max(1, g1 - g0)) * s.width - 0.75, yOn(sc, v, y, hh) - 0.75, 1.5, 1.5);
+        }
+      });
+    });
+    windowAxes(ctx, slots, left, y, hh, scales);
+    text(ctx, inCn ? "het SNPs (CN)" : "het SNPs (reads, scaled)", left + slots[0].x0 + slots[0].width - 4, y + 7, { size: 9, color: "#999", align: "right" });
+    return;
+  }
+  // SNVs: dots at their value (VAF or count) on the row's own 0..max scale
+  const ivs = data.intervals || [];
+  let vmax = 0;
+  ivs.forEach((iv) => {
+    const v = Number(iv.y);
+    if (Number.isFinite(v) && v > vmax) vmax = v;
+  });
+  vmax = vmax <= 1 ? 1 : vmax;
+  rowClip(ctx, slots, left, y, hh, () => {
+    ctx.fillStyle = "rgba(60,60,60,0.7)";
+    ivs.forEach((iv) => {
+      const c = `${iv.chromosome}`.replace(/^chr/, "");
+      slots.forEach((s, k) => {
+        if (s.window.chrom !== c || iv.startPoint < s.window.start || iv.startPoint > s.window.end) return;
+        const v = Number(iv.y);
+        const yy = y + hh - 3 - (Number.isFinite(v) ? Math.min(1, v / vmax) : 0) * (hh - 8);
+        ctx.fillRect(px(k, iv.startPoint) - 1.5, yy - 1.5, 3, 3);
+      });
+    });
+  });
+  text(ctx, `SNVs (y 0–${vmax <= 1 ? "1" : Math.round(vmax)})`, left + slots[0].x0 + slots[0].width - 4, y + 7, { size: 9, color: "#999", align: "right" });
 }

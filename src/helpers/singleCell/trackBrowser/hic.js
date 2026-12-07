@@ -409,7 +409,7 @@ export function junctionMarks(alts, slots, wb, m = null) {
 export const normShared = (v) => (v === "per_sample" ? "per_sample" : v === true || v === "true");
 
 /** gos-track-spec `hic` track for the current view (round-trips through hicStateFromTrack). v0.5 adds `overlays`. */
-export function hicTrack(state) {
+export function hicTrack(state, defaultNorm = "auto") {
   const overlays = overlaysToSpec(state.overlays || { graph: { on: state.junctions !== false } });
   return {
     id: "hic",
@@ -421,7 +421,7 @@ export function hicTrack(state) {
     units: state.units || [],
     mode: state.mode === "square" ? "square" : "triangle",
     resolution: state.resolution == null ? "auto" : Number(state.resolution),
-    normalization: ["balanced", "vc", "raw"].includes(state.normalization) ? state.normalization : "auto",
+    normalization: ["balanced", "vc", "raw", "auto"].includes(state.normalization) ? state.normalization : defaultNorm,
     color: { scale: state.log === false ? "linear" : "log", max: state.max == null ? `p${Math.round((state.quantile ?? 0.99) * 100)}` : Number(state.max), palette: "white-red", shared: normShared(state.shareMax) },
     junctions: { overlay: overlays[0].on, source: "graph" },
     overlays,
@@ -433,7 +433,9 @@ export function hicTrack(state) {
 }
 
 /** Viewer state from a spec `hic` track (defaults for missing fields; v0.4 tracks without `overlays` still load). */
-export function hicStateFromTrack(t = {}) {
+// defaultNorm: the normalization of a track that names none: "auto" (live), or "raw" counts for datasets with
+// scDefaults.hicRawDefault (raw counts by default for every view, single and multi-window; "auto" stays selectable)
+export function hicStateFromTrack(t = {}, defaultNorm = "auto") {
   const max = t.color?.max;
   const pm = typeof max === "string" ? max.match(/^p(\d+(?:\.\d+)?)$/) : null;
   const overlays = overlaysFromSpec(t);
@@ -441,7 +443,7 @@ export function hicStateFromTrack(t = {}) {
     units: Array.isArray(t.units) ? t.units : [],
     mode: t.mode === "square" ? "square" : "triangle",
     resolution: t.resolution == null || t.resolution === "auto" ? null : Number(t.resolution),
-    normalization: ["balanced", "vc", "raw"].includes(t.normalization) ? t.normalization : "auto",
+    normalization: ["balanced", "vc", "raw", "auto"].includes(t.normalization) ? t.normalization : defaultNorm,
     log: t.color?.scale !== "linear",
     quantile: pm ? Number(pm[1]) / 100 : 0.99,
     max: Number.isFinite(Number(max)) && typeof max !== "string" ? Number(max) : null,

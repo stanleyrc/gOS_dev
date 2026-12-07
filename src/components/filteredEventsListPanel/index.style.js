@@ -109,6 +109,24 @@ const Wrapper = styled.div`
     color: #1677ff;
   }
 
+  /* Like read messages: subdued cells, not opacity on the whole row/controls. */
+  .ant-table .ant-table-tbody > tr.filtered-events-event-reviewed > td {
+    background: #f5f5f5;
+    color: #595959;
+  }
+
+  .filtered-events-event-reviewed .ant-typography:not(a) {
+    color: #595959;
+  }
+
+  .ant-table .ant-table-tbody > tr.filtered-events-event-current > td {
+    background: #e6f4ff;
+  }
+
+  .ant-table .ant-table-tbody > tr.filtered-events-event-current > td:first-child {
+    box-shadow: inset 3px 0 #1677ff;
+  }
+
   .filtered-events-variant-cell {
     max-width: 200px;
   }
@@ -142,6 +160,11 @@ const Wrapper = styled.div`
 
   .ant-table-column-sorters {
     cursor: inherit;
+    min-width: 0;
+  }
+
+  .ant-table-filter-trigger {
+    flex: none;
   }
 
   /* AntD's full-header hit area otherwise covers the chevron button. */
@@ -157,9 +180,13 @@ const Wrapper = styled.div`
   }
 
   .filtered-events-column-title-text {
-    min-width: 0;
+    display: block;
+    /* Keep a wide glyph plus the ellipsis visible as a hover target. */
+    min-width: 2em;
+    max-width: 160px;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .filtered-events-pin-control {

@@ -90,8 +90,8 @@ function buildSequenceTables(report) {
   const sequenceFindings = alterations.filter((finding) => !isFusion(finding));
   const fusionFindings = alterations.filter(isFusion);
   const baseColumns = [
-    { label: "Gene", required: true, value: (finding) => finding.gene, className: "gene-cell", width: 9 },
-    { label: "Variant", required: true, value: formatMyeloSeqFindingVariant, width: 34 },
+    { label: "Gene", required: true, value: (finding) => finding.gene, className: "gene-cell gene-symbol-cell", width: 11 },
+    { label: "Variant", required: true, value: formatMyeloSeqFindingVariant, width: 32 },
     { label: "Tier", required: true, value: (finding) => finding.tier, width: 6 },
     { label: "Variant Type", required: true, value: formatMyeloSeqVariantType, width: 15 },
   ];
@@ -156,6 +156,7 @@ function renderInterpretationLine(label, value) {
 }
 
 function renderComments(finding) {
+  if (String(finding?.tier) === "3") return "";
   return `<p><strong>Comments:</strong> <span class="report-comment-value">${text(finding?.variant_summary)}</span></p>`;
 }
 
@@ -334,6 +335,11 @@ function getInlineCss() {
     }
     .result-table th { font-weight: 700; }
     .result-table .gene-cell { font-style: italic; }
+    .result-table .gene-symbol-cell {
+      white-space: nowrap;
+      overflow-wrap: normal;
+      word-wrap: normal;
+    }
     .qc-failure-results { margin: 0 0 0.28in; }
     .qc-failure-results h3 { margin: 0 0 0.26in; }
     .qc-failure-results p { margin: 0; }

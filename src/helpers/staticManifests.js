@@ -3,6 +3,7 @@ import { tableFromIPC } from "apache-arrow";
 import { datafilesArrowTableToJson } from "./utility";
 import { qcEvaluator } from "./metadata";
 import { DATA_TYPE_FIELD, recordDataTypes } from "./reportDataTypes";
+import { tryGzJson } from "../redux/singleCell/loaders";
 
 const ARROW_PATH_PATTERN = /\.arrow(?:$|[?#])/i;
 const manifestCache = new Map();
@@ -85,6 +86,12 @@ export const parseManifestResponse = async (responseData, dataset = {}) => {
   return records.map((record) => normalizeManifestRecord(record, dataset));
 };
 
+/** The dataset's JSON manifest from its fresh datafiles.json.gz (gz_index.json), parsed, or null (brief 66). */
+export const loadGzManifest = (dataset = {}) => {
+  const gzOk = typeof window !== "undefined" && typeof window.DecompressionStream !== "undefined" && !isArrowManifest(dataset) && Boolean(dataset.datafilesPath);
+  return gzOk ? tryGzJson(dataset.datafilesPath).catch(() => null) : Promise.resolve(null);
+};
+
 export const loadDatasetManifest = async (dataset, options = {}) => {
   if (!dataset?.datafilesPath) {
     throw new Error(`Dataset ${dataset?.id || "unknown"} has no datafilesPath`);
@@ -98,8 +105,10 @@ export const loadDatasetManifest = async (dataset, options = {}) => {
   if (manifestCache.size >= MAX_MANIFEST_CACHE_ENTRIES) {
     manifestCache.delete(manifestCache.keys().next().value);
   }
-  const load = axios
-    .get(dataset.datafilesPath, getManifestRequestConfig(dataset, options))
+  // brief 66: a JSON manifest is read from its fresh datafiles.json.gz when gz_index.json lists it (10 MB -> 0.4 MB for
+  // 2,900 DLP cells); otherwise, or when stale, the plain file
+  const load = loadGzManifest(dataset)
+    .then((gz) => (gz ? { data: gz } : axios.get(dataset.datafilesPath, getManifestRequestConfig(dataset, options))))
     .then((response) => parseManifestResponse(response.data, dataset));
   manifestCache.set(cacheKey, load);
 

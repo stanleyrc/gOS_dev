@@ -23,7 +23,12 @@ export function coverageToCn(values, slope, intercept, inCn = true) {
 
 /** Linear-interpolated quantile of the finite values (null when there are none). */
 export function quantile(values, q) {
-  const v = Array.from(values).filter(finite).sort((a, b) => a - b);
+  // brief 82: numeric typed-array sort (same order as the comparator sort for finite values, ~4x faster on the
+  // 2.6 M bins of a 1 kb pseudobulk coverage, where it ran on every zoom)
+  const buf = new Float64Array(values ? values.length : 0);
+  let n = 0;
+  for (let i = 0; i < buf.length; i += 1) if (finite(values[i])) buf[n++] = values[i];
+  const v = buf.subarray(0, n).sort();
   if (!v.length) return null;
   const pos = Math.min(1, Math.max(0, q)) * (v.length - 1);
   const lo = Math.floor(pos);

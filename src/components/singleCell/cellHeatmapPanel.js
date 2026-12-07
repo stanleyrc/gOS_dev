@@ -38,6 +38,10 @@ import { TMB_TRACK, cellTmbMap, fmtTmb, tmbAxisMax, tmbBarColor, tmbBarFraction,
 import { themePalette } from "../../helpers/singleCell/themes";
 import { layoutTree } from "../../helpers/singleCell/newick";
 import HeatmapLegend from "./heatmapLegend";
+import RowLabelsCanvas from "./rowLabelsCanvas";
+import { pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
+import { focusCellOf, isSummaryId } from "../../helpers/singleCell/groupGraphs";
+import { rowBands, rowLabel } from "../../helpers/singleCell/trackBrowser/heatmapView";
 import MutationSidePanel, { SNV_CATEGORIES } from "./mutationSidePanel";
 import { snvCategoryLabel } from "../../helpers/singleCell/snvCategoryLabels";
 import { filterSnvColumns, hasCladeScores } from "../../helpers/singleCell/snvSites";
@@ -86,6 +90,11 @@ import {
   wheelZoomFactor,
   zoomDomain,
   annotationColors,
+  hmNormOf,
+  isDarkPlots,
+  ploidyLog2,
+  ploidyNormColorer,
+  rowPloidy,
 } from "../../helpers/singleCell/matrix";
 import Wrapper from "./index.style";
 import usePlotTheme from "./usePlotTheme";
@@ -123,12 +132,14 @@ import { ANNOTATION_PARAMS, ANNOTATION_WIDTHS, SIGNATURE_FIELD, annotationToSear
 import { signatureColor } from "../../helpers/singleCell/signatureColors";
 import { useTooltipGuard } from "./useTooltipGuard";
 import { displayLabel, walkName, walkTip } from "../../helpers/singleCell/egfrLabels";
+import { mixedNormalization } from "../../helpers/coverageNormalization";
 
 const CN_MAPPED_IDLE = { status: "idle", data: null, error: null };
 
 const { Text } = Typography;
-const NOT_ANNOTATIONS = new Set(["pair", "well", "entry_type", "patient_id", "clone_id", "cell_id", "tumor_type", "disease", "primary_site", "summary", "caseReportId"]);
+const NOT_ANNOTATIONS = new Set(["pair", "well", "entry_type", "patient_id", "clone_id", "cell_id", "tumor_type", "disease", "primary_site", "summary", "caseReportId", "normalization_note", "normalization_short"]);
 const GAP = 4;
+const SUMMARY_ROW_H = 12; // brief 74: one pseudobulk summary row per cell group in the strip above the heatmap
 const TRACK_LABEL_ROOM = 92; // px kept free right of the beside-SNV annotation strips for their track names
 // Genome plots (navigation genes/cytobands, cell tracks) keep 50 px margins
 // and 50 px between regions; the heatmap uses the same so they line up.
@@ -147,6 +158,9 @@ const STRIP_HANDLE = 6; // drag handle between the annotation strips and the hea
 const AXIS_HEIGHT = 18;
 const TICK_HEIGHT = 16;
 const SELECTED_RGBA = packRGBA(hexToRgb("#262626"));
+// ploidy-normalized heatmap: mark of rows drawn in raw CN (no ploidy), in the first annotation strip
+const RAW_CN_MARK = "#D01C8B";
+const RAW_CN_MARK_RGBA = packRGBA(hexToRgb(RAW_CN_MARK));
 
 // "Fit" (brief ho): short rows, so the whole tree, heat map and strips fit one screen (viewport minus the toolbar and
 // axis room), e.g. MGH285 (461 cells) on 1440 x 900 and on a 1920 x 1080 projector; fixed heights stay selectable
@@ -178,6 +192,13 @@ export default function CellHeatmapPanel() {
   const scDefaults = useSelector((state) => state.Settings.dataset?.scDefaults) || null; // per-dataset opt-in features
   // a cohort card (scDefaults.cohortCardReports): its tree.nwk only groups samples by patient (no cohort root, no scale)
   const cohortCard = useSelector((state) => isCohortCard(state.Settings.dataset, state.SingleCell.patient?.caseReportId));
+  // graph-picker reports (metadata graph_picker): rows are genome graphs of several types (bulk, clone WGS, pseudobulk,
+  // cells) in type order, with a type strip, row names (label · ploidy) and type separators
+  const caseMeta = useSelector((state) => state.CaseReport?.metadata);
+  const picker = useMemo(
+    () => (caseMeta && sc.patient && `${caseMeta.caseReportId}` === `${sc.patient.caseReportId}` ? pickerConfig(caseMeta) : null),
+    [caseMeta, sc.patient]
+  );
   const { domains, chromoBins, defaultDomain, genomeLength, zoomedByCmd } = useSelector((state) => state.Settings);
   const expression = useSelector((state) => state.ScAnalysis.expression);
   const geneList = useSelector((state) => state.ScAnalysis.geneList);
@@ -388,6 +409,7 @@ export default function CellHeatmapPanel() {
   const metadataFields = withQcColumn(layout.annotationFields, annotationOptions);
   // with final clades the default strips are the clade label + lineage only (the older named-clade / ecDNA strips stay in the field picker)
   if (!layout.annotationFieldsTouched && !cfDoc) defaultCladeEcdnaFields(annotationOptions).forEach((f) => { if (!metadataFields.includes(f)) metadataFields.push(f); });
+  if (picker && !layout.annotationFieldsTouched && annotationOptions.includes(picker.typeField) && !metadataFields.includes(picker.typeField)) metadataFields.unshift(picker.typeField);
   const cfFields = cfDoc ? cfStripFields(cfDoc, cf.colorBy).filter((f) => annotationOptions.includes(f)) : [];
   Object.values(CF_FIELDS).forEach((f) => {
     const i = metadataFields.indexOf(f);
@@ -418,8 +440,12 @@ export default function CellHeatmapPanel() {
   // Genomic columns start at genomeLeft and leave rightSpace, wide enough for
   // the 50 px-margin genome plots (and the nested cell tracks) to be padded to match.
   // the heatmap canvas starts after the annotation strips, a gap, the strip drag handle and another gap
-  const leftPad = Math.max(0, MIN_GENOME_LEFT - (treeBlock + annotationWidth + STRIP_HANDLE + 2 * GAP));
-  const genomeLeft = leftPad + treeBlock + annotationWidth + STRIP_HANDLE + 2 * GAP;
+  // row names (label · ploidy) left of the strips when there is no tree (on by default in graph-picker reports)
+  const showRowLabels = !hasTree && (layout.rowLabels ?? Boolean(picker));
+  const rowLabelW = Math.round(Math.max(90, Math.min(200, containerWidth * 0.12)));
+  const labelBlock = showRowLabels ? rowLabelW + GAP : 0;
+  const leftPad = Math.max(0, MIN_GENOME_LEFT - (treeBlock + labelBlock + annotationWidth + STRIP_HANDLE + 2 * GAP));
+  const genomeLeft = leftPad + treeBlock + labelBlock + annotationWidth + STRIP_HANDLE + 2 * GAP;
   // Panels right of the strips: CN heatmap | drivers | SNVs beside. Widths are the automatic ones, or the split the
   // user dragged (fractions layout.cnw / drvbw / snbw, URL cnw / drvbw / snbw; live while a splitter moves).
   const [dragSplit, setDragSplit] = useState(null);
@@ -488,7 +514,9 @@ export default function CellHeatmapPanel() {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const baseHeight = layout.heatmapHeight || (fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight, viewportH, scDefaults?.fitRows === true));
+  const fitHeight = fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight, viewportH, scDefaults?.fitRows === true);
+  // graph-picker reports: a few graphs get readable rows (up to 18 px each, at most 720 px) under "Fit"
+  const baseHeight = layout.heatmapHeight || (picker && layout.rowHeight === "auto" && !fitToViewport ? Math.max(fitHeight, Math.min(720, nRows * 18)) : fitHeight);
   const height = dragHeight ?? baseHeight;
   const clampHeight = (h) => Math.round(Math.max(120, Math.min(6000, h)));
   const heightNow = useRef(height);
@@ -666,6 +694,22 @@ export default function CellHeatmapPanel() {
   }, []);
 
   const rowOf = useMemo(() => new Map(order.map((id, k) => [id, k])), [order]);
+  // row names, group bands (labels of short rows) and type bands (separators) of rows without a tree
+  // rows that differ in coverage normalization show it in their label (helpers/coverageNormalization.js)
+  const rowNormMixed = useMemo(() => showRowLabels && mixedNormalization(order.map((id) => cellById.get(id)).filter(Boolean)), [showRowLabels, order, cellById]);
+  const rowLabels = useMemo(
+    () => (showRowLabels ? order.map((id) => rowLabel(cellById.get(id), id, rowNormMixed) + (hmNormOf(layout.hmNorm) && heatmapType === "cn" && rowPloidy(cellById.get(id)) == null ? " · raw CN (no ψ)" : "")) : []),
+    [showRowLabels, order, cellById, rowNormMixed, layout.hmNorm, heatmapType]
+  );
+  const groupBands = useMemo(() => (showRowLabels ? rowBands(order, (id) => cellById.get(id)?.clone_id ?? "") : []), [showRowLabels, order, cellById]);
+  // separators between type blocks (graph picker) or cell-group blocks (brief 74: groups with pseudobulk graphs, no tree)
+  const hasGroups = Boolean(sc.groups?.length);
+  const typeBands = useMemo(
+    () => (picker && !hasTree ? rowBands(order, (id) => typeOfCell(cellById.get(id), picker)) : hasGroups && !hasTree ? rowBands(order, (id) => cellById.get(id)?.sc_group ?? "") : []),
+    [picker, hasGroups, hasTree, order, cellById]
+  );
+  // brief 74: the groups' summary rows (pseudobulk graph CN) again as a legible strip above the heatmap (same columns)
+  const summaryRowIds = useMemo(() => order.filter(isSummaryId), [order]);
   const selectedRows = useMemo(
     () => new Set(selectedCellIds.map((id) => rowOf.get(id)).filter((r) => r != null)),
     [selectedCellIds, rowOf]
@@ -681,6 +725,21 @@ export default function CellHeatmapPanel() {
     });
     return runs;
   }, [selectedRows]);
+  // brief 82: the rows of the clicked cell's group (cells_bundle groups), outlined as one block per contiguous run
+  const focusGroupRuns = useMemo(() => {
+    if (!hasGroups || !selectedCellIds.length) return [];
+    const focusId = focusCellOf([], selectedCellIds);
+    const gid = focusId != null ? cellById.get(focusId)?.sc_group : null;
+    if (gid == null) return [];
+    const runs = [];
+    order.forEach((id, r) => {
+      if (cellById.get(id)?.sc_group !== gid) return;
+      const last = runs[runs.length - 1];
+      if (last && r === last[1] + 1) last[1] = r;
+      else runs.push([r, r]);
+    });
+    return runs;
+  }, [hasGroups, selectedCellIds, cellById, order]);
   const hoverRow = hoveredCellId != null && rowOf.has(hoveredCellId) ? rowOf.get(hoveredCellId) : null;
   const leafClones = useMemo(
     () => (hasTree ? treeLayout.leaves.map((id) => cellById.get(id)?.clone_id ?? null) : []),
@@ -843,6 +902,12 @@ export default function CellHeatmapPanel() {
   /* ---- copy number: total from complex.json, major/minor from allelic.json ---- */
   const cnSource = cnMode === "total" ? cn : allelic;
   const cnColor = useMemo(() => cnColorer(palette, cnMode), [palette, cnMode]);
+  // ploidy normalization (brief 63; URL hmnorm=ploidy): log2(CN / psi) per row on a diverging scale, rows without psi raw
+  const hmNorm = heatmapType === "cn" ? hmNormOf(layout.hmNorm) : null;
+  const darkPlots = isDarkPlots();
+  const normColor = useMemo(() => (hmNorm ? ploidyNormColorer(cnColor, cnColorer(palette, cnMode)(NaN), cnMode, darkPlots) : null), [hmNorm, cnColor, palette, cnMode, darkPlots]);
+  const rowPloidies = useMemo(() => order.map((id) => rowPloidy(cellById.get(id))), [order, cellById]);
+  const nRawRows = useMemo(() => (hmNorm ? rowPloidies.filter((p) => p == null).length : 0), [hmNorm, rowPloidies]);
 
   /* ---- junction columns can be zoomed (wheel/drag/double-click) like the mutation panel ---- */
   const [jRange, setJRange] = useState(null);
@@ -1079,15 +1144,26 @@ export default function CellHeatmapPanel() {
       return {
         cols: colsFor,
         axis,
-        colorAt: (r, c) => cnColor(valuesOf(rows[map[r]])[c]),
+        colorAt: normColor ? (r, c) => normColor(valuesOf(rows[map[r]])[c], rowPloidies[r]) : (r, c) => cnColor(valuesOf(rows[map[r]])[c]),
         describe: (r, c) => {
           const p = map[r];
           if (p < 0 || !rows[p]) return [[label, t("components.single-cell.no-file")]];
           if (c < 0) return null;
-          return [
+          const v = valuesOf(rows[p])[c];
+          const out = [
             [t("components.single-cell.tooltip.segment"), binLabel(rows[p].binIndex, c)],
-            [label, Number.isFinite(valuesOf(rows[p])[c]) ? valuesOf(rows[p])[c] : "not available (no copy number for this bin, or masked)"],
+            [label, Number.isFinite(v) ? v : "not available (no copy number for this bin, or masked)"],
           ];
+          if (normColor) {
+            const psi = rowPloidies[r];
+            const l2 = ploidyLog2(v, psi, cnMode);
+            const ref = cnMode === "total" ? "ψ" : "ψ/2";
+            out.push([
+              `log2(CN / ${ref})`,
+              l2 === null ? "raw CN shown (no ploidy for this row)" : Number.isNaN(l2) ? "not available" : `${l2 === -Infinity ? "-inf (CN 0)" : l2.toFixed(2)} (ψ ${psi.toFixed(2)})`,
+            ]);
+          }
+          return out;
         },
       };
     }
@@ -1126,7 +1202,7 @@ export default function CellHeatmapPanel() {
     if (heatmapType === "drivers" && driverMatrix) return driverMatrix;
     return null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ampZoom, heatmapType, cnSource, cnMode, cnColor, junctions, jRange, jCols, jStats, order, domains, heatWidth, devWidth, pixelRatio, chromoBins, t, driverMatrix, snv, snvRows, cn, stripBlank]);
+  }, [ampZoom, heatmapType, cnSource, cnMode, cnColor, normColor, rowPloidies, junctions, jRange, jCols, jStats, order, domains, heatWidth, devWidth, pixelRatio, chromoBins, t, driverMatrix, snv, snvRows, cn, stripBlank]);
 
   const annotationCols = useMemo(() => {
     const stacked = showSignature && signatureMode === "stacked";
@@ -1174,7 +1250,8 @@ export default function CellHeatmapPanel() {
       if (showPloidy && c === nAnnotation) {
         return packRGBA(hexToRgb(ploidyDeviationColor(ploidyDeviation(cellById.get(order[r])?.ploidy, modalPl))));
       }
-      if (c === 0) return selectedRows.has(r) ? SELECTED_RGBA : stripBlank;
+      // ploidy-normalized heatmap: rows without a ploidy (drawn in raw CN) carry a magenta mark in the first strip
+      if (c === 0) return selectedRows.has(r) ? SELECTED_RGBA : hmNorm && rowPloidies[r] == null ? RAW_CN_MARK_RGBA : stripBlank;
       const cell = cellById.get(order[r]);
       if (c === signatureColumn) {
         const name = dominantSignature(signatureFits.get(order[r]));
@@ -1190,7 +1267,7 @@ export default function CellHeatmapPanel() {
       return hex ? packRGBA(hexToRgb(hex)) : stripBlank;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedRows, cellById, order, cloneColors, expression, annotationLevels, annotationFields.join("|"), stripBlank, showPloidy, showTmb, tmbMap, nAnnotation, modalPl, signatureColumn, signatureFits, signatureNames, layout.theme]
+    [selectedRows, cellById, order, cloneColors, expression, annotationLevels, annotationFields.join("|"), stripBlank, showPloidy, showTmb, tmbMap, nAnnotation, modalPl, signatureColumn, signatureFits, signatureNames, layout.theme, hmNorm, rowPloidies]
   );
 
   /* ---- groups for RNA comparisons from the current (tree / heatmap) selection ---- */
@@ -1207,6 +1284,12 @@ export default function CellHeatmapPanel() {
   /* ---- selection ---- */
   const setSelection = (ids) => dispatch(singleCellActions.updateSelection(ids));
 
+  const summaryStrip = useMemo(
+    () => (heatmapType === "cn" && active && summaryRowIds.length
+      ? { rows: summaryRowIds.map((id) => { const c = cellById.get(id); return { id, row: rowOf.get(id), clone: c?.clone_id, label: c?.clone_id ?? id, title: c?.label || id }; }) }
+      : null),
+    [heatmapType, active, summaryRowIds, cellById, rowOf]
+  );
   const handleRowClick = ({ row }, event) => {
     const id = order[row];
     if (event.shiftKey && anchorRow.current != null) {
@@ -1373,7 +1456,7 @@ export default function CellHeatmapPanel() {
         ? drawnEntry.label || drawnEntry.name
         : tree.method === "file" && (Array.isArray(sc.altTrees?.data) ? sc.altTrees.data : []).find((x) => x?.name === "gos")?.short_label // tree.nwk named by its index entry (e.g. "SNV tree")
           || t(`components.single-cell.tree.${tree.method === "file" && cohortCard ? "grouping" : tree.method}`)
-      : t("components.single-cell.tree.none");
+      : tree.method === "picker" ? t("components.single-cell.tree.picker") : tree.method === "groups" ? t("components.single-cell.tree.groups") : t("components.single-cell.tree.none");
   const altIndex = useSelector((s) => s.SingleCell.altTrees?.data);
   const treeQuality = drawnEntry && tree.method === "file" ? drawnEntry.note || null : treeQualityNote(altIndex); // e.g. "weak: relaxed site set, 356 sites" (trees/index.json note)
   const lengthVariants = useMemo(() => treeVariants(altIndex), [altIndex]); // branch-length versions of the drawn tree (trees/index.json topology_of) and drawable trees
@@ -1494,6 +1577,17 @@ export default function CellHeatmapPanel() {
                   label: t(`components.single-cell.cn-mode.${value}`),
                 }))}
               />
+              {(scDefaults?.cnHighRamp === true || hmNorm === "ploidy") && (
+              <Tooltip title="Colour each row by log2(CN / ψ), ψ = that row's ploidy (JaBbA), on a diverging scale: white = the row's ploidy, blue below, red above (major / minor: CN / (ψ/2)). Rows without a ploidy stay in raw CN, marked magenta in the first strip. Link: hmnorm=ploidy">
+                <Checkbox
+                  checked={hmNorm === "ploidy"}
+                  onChange={(e) => dispatch(singleCellActions.updateLayout({ hmNorm: e.target.checked ? "ploidy" : null }))}
+                  data-testid="hm-norm-ploidy"
+                >
+                  CN / ploidy
+                </Checkbox>
+              </Tooltip>
+              )}
             </Space>
           )}
           {heatmapType === "junctions" && junctions.status === "ok" && (
@@ -1601,6 +1695,11 @@ export default function CellHeatmapPanel() {
                 <Button size="small" onClick={() => dispatch(singleCellActions.updateLayout({ selectedClones: [], hiddenClones: [] }))}>Reset clones</Button>
               )}
             </Space>
+          )}
+          {!hasTree && (picker || hasGroups || layout.rowLabels != null) && (
+            <Checkbox checked={showRowLabels} onChange={(e) => dispatch(singleCellActions.updateLayout({ rowLabels: e.target.checked }))} data-testid="row-labels-toggle">
+              <Tooltip title="Row names left of the strips (name · ploidy ψ); rows shorter than 7 px show their group instead">Row labels</Tooltip>
+            </Checkbox>
           )}
           {hasPloidy && (
             <Checkbox
@@ -2128,7 +2227,7 @@ export default function CellHeatmapPanel() {
               </>
             )}
             <StripLabels
-              left={hasTree && cfModel ? GAP : leftPad + treeBlock}
+              left={hasTree && cfModel ? GAP : leftPad + treeBlock + labelBlock}
               columnWidth={ANNOTATION_COLUMN}
               labels={[
                 t("components.single-cell.heatmap.strip-selected"),
@@ -2188,6 +2287,32 @@ export default function CellHeatmapPanel() {
               <div ref={setSnvHeader} style={{ marginLeft: GAP, width: heatWidth, flex: "none", paddingBottom: 2 }} />
             )}
           </div>
+          {summaryStrip && (
+            <div className="sc-group-summary-strip" data-group-summary-strip style={{ display: "flex", alignItems: "flex-start", marginBottom: 6 }}>
+              <div style={{ width: genomeLeft, flex: "none", paddingRight: 6, textAlign: "right", fontSize: 11, lineHeight: `${SUMMARY_ROW_H}px` }}>
+                {summaryStrip.rows.map((r) => (
+                  <div key={r.id} title={r.title} style={{ height: SUMMARY_ROW_H, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <span style={{ display: "inline-block", width: 8, height: 8, marginRight: 4, background: cloneColors?.[r.clone] || "#999" }} />
+                    {r.label}
+                  </div>
+                ))}
+              </div>
+              <div style={{ width: heatWidth, overflow: "hidden" }}>
+                <HeatmapCanvas
+                  width={active.width ?? heatWidth}
+                  height={summaryStrip.rows.length * SUMMARY_ROW_H}
+                  nRows={summaryStrip.rows.length}
+                  cols={typeof active.cols === "function" ? (r) => active.cols(summaryStrip.rows[r].row) : active.cols}
+                  colorAt={(r, c) => active.colorAt(summaryStrip.rows[r].row, c)}
+                  pixelRatio={pixelRatio}
+                  separators={active.axis.separators}
+                  onClick={({ row, col }, event) => handleRowClick({ row: summaryStrip.rows[row].row, col }, event)}
+                  onHover={({ row, col }, event) => hoverCell(summaryStrip.rows[row].row, active.describe(summaryStrip.rows[row].row, col), event)}
+                  onLeave={clearHover}
+                />
+              </div>
+            </div>
+          )}
           <div ref={canvasHolder} className="sc-heatmap-row" style={{ minHeight: height }}>
             {leftPad > 0 && <div style={{ width: leftPad - GAP, flex: "none" }} />}
             {hasTree && (
@@ -2274,6 +2399,20 @@ export default function CellHeatmapPanel() {
                   if (h.kind === "clade") pickClade(h.clade.id);
                   else if (h.kind === "lineage") pickClade(`lineage:${h.index}`);
                 }}
+              />
+            )}
+            {showRowLabels && (
+              <RowLabelsCanvas
+                labels={rowLabels}
+                bands={groupBands}
+                width={rowLabelW}
+                height={height}
+                nRows={nRows}
+                pixelRatio={pixelRatio}
+                colorOf={(g) => cloneColors?.[g]}
+                onHover={({ row }, event) => hoverCell(row, null, event)}
+                onLeave={clearHover}
+                onClick={handleRowClick}
               />
             )}
             <HeatmapCanvas
@@ -2464,6 +2603,33 @@ export default function CellHeatmapPanel() {
             {heatmapType === "cn" && (
               <PinnedGenesOverlay left={genomeLeft} width={heatWidth} top={0} bottom={0} />
             )}
+            {typeBands.slice(1).map((b) => (
+              <div
+                key={`type-sep-${b.start}`}
+                className="sc-type-sep"
+                title={`${b.value}`}
+                style={{ position: "absolute", top: (b.start * height) / nRows - 1, height: 0, left: leftPad + treeBlock, right: 0, borderTop: "2px solid rgba(0,0,0,0.55)", pointerEvents: "none", zIndex: 2 }}
+              />
+            ))}
+            {focusGroupRuns.map(([a, b]) => (
+              <div
+                key={`grp${a}`}
+                className="sc-group-focus-band"
+                data-group-focus-band
+                style={{
+                  position: "absolute",
+                  top: (a * height) / nRows,
+                  height: Math.max(2, ((b - a + 1) * height) / nRows),
+                  left: leftPad + treeBlock + labelBlock,
+                  right: 0,
+                  boxSizing: "border-box",
+                  border: "2px solid rgba(250, 140, 22, 0.95)",
+                  background: "rgba(250, 140, 22, 0.06)",
+                  pointerEvents: "none",
+                  zIndex: 2,
+                }}
+              />
+            ))}
             {selectedRuns.map(([a, b]) => (
               <div
                 key={`sel${a}`}
@@ -2471,7 +2637,7 @@ export default function CellHeatmapPanel() {
                 style={{
                   top: (a * height) / nRows,
                   height: Math.max(2, ((b - a + 1) * height) / nRows),
-                  left: leftPad + treeBlock,
+                  left: leftPad + treeBlock + labelBlock,
                 }}
               />
             ))}
@@ -2481,7 +2647,7 @@ export default function CellHeatmapPanel() {
                 style={{
                   top: (hoverRange[0] * height) / nRows,
                   height: Math.max(2, ((hoverRange[1] - hoverRange[0] + 1) * height) / nRows),
-                  left: leftPad + treeBlock,
+                  left: leftPad + treeBlock + labelBlock,
                 }}
               />
             )}
@@ -2491,7 +2657,7 @@ export default function CellHeatmapPanel() {
                 style={{
                   top: (hoverRow * height) / nRows,
                   height: Math.max(2, height / nRows),
-                  left: leftPad + treeBlock,
+                  left: leftPad + treeBlock + labelBlock,
                 }}
               />
             )}
@@ -2515,10 +2681,19 @@ export default function CellHeatmapPanel() {
             onReset={() => dispatch(singleCellActions.updateLayout({ heatmapHeight: null }))}
           />}
           <div className="sc-heatmap-footer">
+            {picker && heatmapType === "cn" && (
+              <div className="sc-legend" data-testid="cn-source-graphs" style={{ fontSize: 12 }}>
+                <Text strong type="secondary">CN source = graphs:</Text>{" "}
+                <Text type="secondary">each row is one JaBbA genome graph (its segments' integer CN from complex.json): bulk, clone WGS, pseudobulk or single cell, grouped by type (dark lines) and group, no tree.</Text>
+              </div>
+            )}
             <HeatmapLegend
               type={heatmapType}
               cnMode={cnMode}
               palette={palette}
+              hmNorm={hmNorm}
+              nRawRows={nRawRows}
+              darkPlots={darkPlots}
               snvMetric={showSnvControls ? snvMetric : null}
               snvPl={Boolean(snvReady && snv.data?.pl)}
               snvHom={Boolean(snvReady && snv.data?.hom)}

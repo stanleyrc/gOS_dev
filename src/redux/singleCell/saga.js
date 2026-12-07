@@ -14,7 +14,7 @@ import actions, {
   SC_PALETTE_STORAGE_KEY,
 } from "./actions";
 import { effectiveTracks, hetBlocksToGraph } from "../../helpers/singleCell/hetTracks";
-import { arrowScatter, casePath, loadCellHeatmapFiles, signatureVersionsPath, tryGet } from "./loaders";
+import { arrowScatter, casePath, cellFilesFromBundle, loadCellHeatmapFiles, loadGraphBundle, signatureVersionsPath, tryGet } from "./loaders";
 import { PRECOMPUTE_FILES, mergePrecomputeIntoCells } from "../../helpers/singleCell/precompute";
 import { getCancelToken } from "../../helpers/cancelToken";
 import { loadConfiguredManifestsWithStatus } from "../../helpers/staticManifests";
@@ -31,6 +31,8 @@ import {
   snvFromMutations,
   snvFromSparse,
 } from "../../helpers/singleCell/cellFiles";
+import { orderUnitsByType, pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
+import { applyGroups, groupBlockOrder, groupsOf, readGroupOrder, readSummaryRows, summaryCells, summaryGenome } from "../../helpers/singleCell/groupGraphs";
 import { parseRnaSummary } from "../../helpers/singleCell/staticRna";
 import { normalizeFusions } from "../../helpers/singleCell/rnaFusions";
 import { normalizeBreakpointTranscripts, normalizeDnaSupport, normalizeFusionIsoforms } from "../../helpers/singleCell/breakpointRna";
@@ -120,8 +122,8 @@ function* fetchSingleCellData(action = {}) {
     }
     const patientKey =
       patientKeyOf({ ...own, ...metadata, entry_type: "patient", pair: id }) || `${id}`;
-    const cells = cellsForPatient(records, patientKey);
-    const cellIds = cells.map((c) => c.cell_id);
+    const recordCells = cellsForPatient(records, patientKey);
+    const cellIds = recordCells.map((c) => c.cell_id);
 
     // Per-cell complex.json + mutations.json, a few cells at a time.
     // Patient-level files: tree, optional SNV matrix (reads at every site,
@@ -169,6 +171,11 @@ function* fetchSingleCellData(action = {}) {
     );
     const precompute = Object.fromEntries(precomputeKeys.map((k, i) => [k, precomputeFiles[i]]));
     const pcData = (k) => (precompute[k].status === "ok" ? precompute[k].data : null);
+    // brief 74: cell groups (cells_bundle.json "groups"): members take the group as clone; one summary row per group
+    const bundle = yield call(loadGraphBundle, dataset, id, cancelToken);
+    const groups = groupsOf(bundle?.groups);
+    const grouped = groups.length ? applyGroups(recordCells, groups) : { cells: recordCells, clones: [] };
+    const cells = grouped.cells;
     const cellsWithPrecompute = mergePrecomputeIntoCells(cells, {
       qc: pcData("qc"),
       sphase: pcData("sphase"),
@@ -179,20 +186,38 @@ function* fetchSingleCellData(action = {}) {
     });
     const cellFiles = {};
     const genomeErrors = [];
-    for (let k = 0; k < cellIds.length; k += SC_FETCH_CONCURRENCY) {
-      const batch = cellIds.slice(k, k + SC_FETCH_CONCURRENCY);
-      const results = yield all(
-        batch.map((cellId) => call(loadCellHeatmapFiles, dataset, cellId, cancelToken))
-      );
-      results.forEach((r) => {
-        cellFiles[r.cellId] = { genome: r.genome, mutations: r.mutations };
-        if (r.genomeError) genomeErrors.push(r.cellId);
-      });
+    // brief 66: one graph bundle per report (cells_bundle.json) instead of one complex.json + mutations.json per cell;
+    // cells the bundle lacks (added after it was built, or with mutations.json) still load one by one
+    const rest = [];
+    cellIds.forEach((cellId) => {
+      const r = cellFilesFromBundle(bundle, cellId);
+      if (r) cellFiles[r.cellId] = { genome: r.genome, mutations: r.mutations };
+      else rest.push(cellId);
+    });
+    if (typeof window !== "undefined") window.__gosGraphBundle = { cells: cellIds.length, fromBundle: cellIds.length - rest.length, t: performance.now() };
+    // a pool (not lock-step batches): a slow response no longer holds up the other slots
+    const results = [];
+    const step = Math.max(SC_FETCH_CONCURRENCY * 8, Math.ceil(rest.length / 20));
+    for (let k = 0; k < rest.length; k += step) {
+      const chunk = rest.slice(k, k + step);
+      let next = 0;
+      const worker = async () => {
+        while (next < chunk.length) {
+          const cellId = chunk[next];
+          next += 1;
+          results.push(await loadCellHeatmapFiles(dataset, cellId, cancelToken));
+        }
+      };
+      yield call(() => Promise.all(Array.from({ length: Math.min(SC_FETCH_CONCURRENCY, chunk.length) }, worker)));
       yield put({
         type: actions.FETCH_SINGLE_CELL_DATA_PROGRESS,
-        loadingPercentage: Math.round((100 * (k + batch.length)) / Math.max(1, cellIds.length)),
+        loadingPercentage: Math.round((100 * (cellIds.length - rest.length + k + chunk.length)) / Math.max(1, cellIds.length)),
       });
     }
+    results.forEach((r) => {
+      cellFiles[r.cellId] = { genome: r.genome, mutations: r.mutations };
+      if (r.genomeError) genomeErrors.push(r.cellId);
+    });
 
     const genomes = {};
     const mutations = {};
@@ -260,23 +285,62 @@ function* fetchSingleCellData(action = {}) {
         treeVariant = wantVariant;
       }
     }
-    const tree = buildTree(drawnTreeFile, cellIds, snv, cn, genomeLength, rankOf);
+    // a graph-picker report (metadata graph_picker: bulk, clone WGS, pseudobulk and cell graphs side by side) has no tree:
+    // rows stay in type order (declared types, then group, then name); no tree is inferred from these mixed graphs
+    const picker = pickerConfig(metadata?.graph_picker ? metadata : own);
+    const tree = picker && treeFile.status !== "ok" ? { ...missing(), method: "picker" } : buildTree(drawnTreeFile, cellIds, snv, cn, genomeLength, rankOf);
     let order = defaultCellOrder(cells);
+    if (picker) {
+      const typeById = new Map(cells.map((c) => [c.cell_id, typeOfCell(c, picker)]));
+      order = orderUnitsByType(order.map((cid) => ({ id: cid })), typeById, picker).map((u) => u.id);
+    }
     if (tree.status === "ok") {
       const unplaced = new Set(tree.data.unplaced);
       order = [...tree.data.layout.leaves, ...order.filter((c) => unplaced.has(c))];
+    }
+    // brief 74: groups -> rows in group blocks (each led by its summary row; cells in the tree's order inside a block),
+    // unless the report has its own tree.nwk or the link asks for the tree (?gorder=tree: summary rows go below the tree)
+    let shownTree = tree;
+    let shownCells = cellsWithPrecompute;
+    let shownCn = cn;
+    if (groups.length) {
+      const search = typeof window !== "undefined" ? window.location.search : "";
+      const withSummary = readSummaryRows(search);
+      const sums = withSummary ? summaryCells(groups, patientKey) : [];
+      if (treeFile.status !== "ok" && readGroupOrder(search) === "groups") {
+        order = groupBlockOrder(order, groups, { summary: withSummary });
+        shownTree = { ...missing(), method: "groups" };
+      } else {
+        order = [...order, ...sums.map((c) => c.cell_id)];
+      }
+      if (sums.length) {
+        registerUnitSources(sums); // a summary row's tracks (cell tracks panel) read its group's graph folder
+        shownCells = [...cellsWithPrecompute, ...sums];
+        if (cn.status === "ok") {
+          const byId = new Map(groups.map((g) => [g.id, g]));
+          shownCn = {
+            ...cn,
+            data: {
+              ...cn.data,
+              cells: [...cn.data.cells, ...sums.map((c) => c.cell_id)],
+              rows: [...cn.data.rows, ...sums.map((c) => cnRowFromGenome(summaryGenome(byId.get(c.sc_group).segments), chromoBins))],
+            },
+          };
+        }
+      }
     }
 
     yield put({
       type: actions.FETCH_SINGLE_CELL_DATA_SUCCESS,
       patient: { caseReportId: `${id}`, patientKey, datasetId: `${dataset.id}` },
       // + per-cell final-clade labels (clade, flat clades, lineage) so every panel can group / color by them
-      cells: withCladeFinalFields(cellsWithPrecompute, cladesFinal.status === "ok" ? cladesFinal.data : null),
+      cells: withCladeFinalFields(shownCells, cladesFinal.status === "ok" ? cladesFinal.data : null),
       precompute,
-      cloneColors: cloneColorMap(cells, metadata?.clones || own.clones || []),
+      cloneColors: cloneColorMap(cells, [...grouped.clones, ...(metadata?.clones || own.clones || [])]),
+      groups: groups.length ? groups.map(({ segments, ...g }) => g) : null,
       order,
-      tree,
-      cn,
+      tree: shownTree,
+      cn: shownCn,
       snv,
       junctions,
       rna,

@@ -8,6 +8,7 @@ import { resolveUrl } from "../../../helpers/singleCell/trackBrowser/trackSpec";
 import { formatLocus, layoutWindows, parseLocus, placesToWindow, windowToPlaces } from "../../../helpers/singleCell/trackBrowser/locus";
 import { DEFAULT_OVERLAYS, EAGLEC_URL } from "../../../helpers/singleCell/trackBrowser/eaglec";
 import { hicStateFromTrack, sharedLabel } from "../../../helpers/singleCell/trackBrowser/hic";
+import { datasetFeature } from "../../../helpers/datasetFeatures";
 import {
   DEFAULT_HIC_LOCUS, HIC_DATASET_LABEL, binAtX, binsToWindow, cellRowOrder, cnNeutralBySample, hicDataVersion, relCnRgb, xOfBin, cnBinsOf, decodeCellsCn, hicUnitList, hicWindowsFromView, mapLabel, orderUnits,
   reportHasHic, sampleColors, samplesOf, unitsForSelection, validateCellsCn, validateUnits,
@@ -288,7 +289,7 @@ export default function HicScPanel() {
   const regionNote = ownWindows.length ? "region set here" : fromView.windows ? "region from the genome view above" : `EGFR amplicon shown (${fromView.reason})`;
   useEffect(() => setLocusText(windowsKey), [windowsKey]);
 
-  const [hic, setHic] = useState(() => ({ ...hicStateFromTrack({}), shareMax: false }));
+  const [hic, setHic] = useState(() => ({ ...hicStateFromTrack({}, datasetFeature(dataset, "hicRawDefault") ? "raw" : "auto"), shareMax: false }));
   useEffect(() => {
     if (multi) setHic((h) => (h.shareMax === false ? { ...h, shareMax: "per_sample" } : h));
   }, [multi]);

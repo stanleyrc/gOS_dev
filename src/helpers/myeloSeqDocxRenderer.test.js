@@ -88,7 +88,7 @@ describe("MyeloSeqDocxRenderer model", () => {
       ],
     };
     const model = buildMyeloSeqDocxModel(input);
-    expect(model.specimenFacts[0]).toEqual({ label: "Tumor sample", value: "TM26-240-0650" });
+    expect(model.specimenFacts[0]).toEqual({ label: "Sample", value: "TM26-240-0650" });
     expect(model.caseId).toBe(id);
     const { blob, filename } = await new MyeloSeqDocxRenderer().render(input);
     const { documentXml } = await unpackDocumentXml(blob);
@@ -105,7 +105,7 @@ describe("MyeloSeqDocxRenderer model", () => {
     const model = buildMyeloSeqDocxModel(report);
 
     expect(model.specimenFacts).toEqual([
-      { label: "Tumor sample", value: "CASE-001" },
+      { label: "Sample", value: "CASE-001" },
       { label: "Specimen Type", value: "Bone marrow" },
       { label: "Clinical History", value: "NA" },
     ]);
@@ -279,7 +279,7 @@ describe("MyeloSeqDocxRenderer model", () => {
     });
 
     expect(model.specimenFacts).toEqual([
-      { label: "Tumor sample", value: "CASE-001" },
+      { label: "Sample", value: "CASE-001" },
       { label: "Specimen Type", value: "Bone marrow" },
       { label: "Clinical History", value: "NA" },
     ]);
@@ -302,7 +302,7 @@ describe("MyeloSeqDocxRenderer model", () => {
     });
 
     expect(model.specimenFacts).toEqual([
-      { label: "Tumor sample", value: "CASE-EMPTY" },
+      { label: "Sample", value: "CASE-EMPTY" },
       { label: "Specimen Type", value: "NA" },
       { label: "Clinical History", value: "NA" },
     ]);
@@ -317,18 +317,19 @@ describe("MyeloSeqDocxRenderer model", () => {
     expect(JSON.stringify(model)).not.toContain("N/A");
   });
 
-  it("includes Tier 3 findings explicitly included in the report", () => {
-    const model = buildMyeloSeqDocxModel({
+  it.each([3, "3"])("keeps selected Tier %p findings without Comments in the model and DOCX", async (tier) => {
+    const input = {
       alterations: [
         {
           gene: "TET2",
           variant: "p.Gln548Ter",
-          tier: "3",
+          tier,
           type: "SNV",
           variant_summary: "Selected Tier 3 interpretation",
         },
       ],
-    });
+    };
+    const model = buildMyeloSeqDocxModel(input);
 
     expect(model.tierSections).toEqual([
       {
@@ -337,12 +338,37 @@ describe("MyeloSeqDocxRenderer model", () => {
           {
             lines: [
               { label: "Variant", value: "TET2, p.Q548*" },
-              { label: "Comments", value: "Selected Tier 3 interpretation" },
             ],
           },
         ],
       },
     ]);
+    expect(model.resultTables[0].rows[0][0].value).toBe("TET2");
+    const { blob } = await new MyeloSeqDocxRenderer().render(input);
+    const { documentXml } = await unpackDocumentXml(blob);
+    expect(documentXml).toContain("TET2, p.Q548*");
+    expect(documentXml).toContain("Tier 3:");
+    expect(documentXml).toContain("Tier 3 - variants with likely benign or unknown clinical significance.");
+    expect(documentXml).not.toContain("Comments:");
+    expect(documentXml).not.toContain("Selected Tier 3 interpretation");
+    expect(input.alterations[0].variant_summary).toBe("Selected Tier 3 interpretation");
+  });
+
+  it("omits Tier 3 fusion comments without changing Tier 1/2 summaries or the source", async () => {
+    const fusion = { ...report.alterations[1], tier: 3, variant_summary: "Hidden Tier 3 fusion summary" };
+    const input = { alterations: [...report.alterations, fusion] };
+    const original = JSON.stringify(input);
+    const { blob } = await new MyeloSeqDocxRenderer().render(input);
+    const { documentXml } = await unpackDocumentXml(blob);
+    expect(documentXml).toContain("JAK2 variant summary");
+    expect(documentXml).toContain("BCR::ABL1 variant summary");
+    expect(documentXml.match(/Comments:/g)).toHaveLength(2);
+    expect(documentXml).not.toContain("Hidden Tier 3 fusion summary");
+    expect(buildMyeloSeqDocxModel(input).tierSections[2].findings[0].lines).toEqual([
+      { label: "Gene Fusion", value: "BCR(14)::ABL1(2)" },
+      { label: "Breakpoint", value: "chr22:23632600-chr9:133729451" },
+    ]);
+    expect(JSON.stringify(input)).toBe(original);
   });
 
   it("puts coding annotation first with a comma in the table and interpretation", () => {
@@ -374,12 +400,12 @@ describe("MyeloSeqDocxRenderer model", () => {
     expect(invalidItd.resultTables[0].rows[0][3].value).toBe("INDEL");
   });
 
-  it("renders VAF to two places and preserves missing values", () => {
+  it("renders VAF to one decimal place and preserves missing values", () => {
     const model = buildMyeloSeqDocxModel({
       alterations: [0.046, 49.95, 0, null, ""].map((VAF) => ({ type: "SNV", VAF })),
     });
     expect(model.resultTables[0].rows.map((row) => row[4].value))
-      .toEqual(["4.60", "49.95", "0.00", "", ""]);
+      .toEqual(["4.6", "50.0", "0.0", "", ""]);
     expect(buildMyeloSeqDocxModel({ alterations: [{ type: "SNV", VAF: null }] }).resultTables[0].columns)
       .not.toContain("VAF(%)");
   });
@@ -447,7 +473,7 @@ describe("MyeloSeqDocxRenderer output", () => {
 
     [
       "SPECIMEN",
-      "Tumor sample:",
+      "Sample:",
       "Specimen Type:",
       "Clinical History:",
       "DNA Sequencing results",
@@ -463,6 +489,7 @@ describe("MyeloSeqDocxRenderer output", () => {
     ].forEach((label) => expect(documentXml).toContain(label));
     expect(documentXml).toContain("JAK2 variant summary");
     expect(documentXml).toContain("BCR::ABL1 variant summary");
+    expect(documentXml).not.toContain("Tumor sample:");
     expect(documentXml).not.toContain("Must not become Comments");
     expect(documentXml).not.toContain("Extra gOS note");
     expect(documentXml).not.toContain("Ruxolitinib");
@@ -511,19 +538,36 @@ describe("MyeloSeqDocxRenderer output", () => {
     const coding = `c.1154_1155ins${"ACGT".repeat(50)}`;
     const input = { alterations: [{ ...report.alterations[0], gene: "CALR", variant: `${coding}, p.K385Nfs*47` }] };
     const model = buildMyeloSeqDocxModel(input);
-    expect(model.resultTables[0].columnWidths).toEqual([972, 3672, 648, 1620, 972, 864, 2052]);
+    expect(model.resultTables[0].columnWidths).toEqual([1188, 3456, 648, 1620, 972, 864, 2052]);
     const { blob } = await new MyeloSeqDocxRenderer().render(input);
     const { documentXml } = await unpackDocumentXml(blob);
     expect(documentXml).toContain(coding);
     expect(documentXml).toContain('<w:tblLayout w:type="fixed"/>');
     expect(documentXml).toMatch(/<w:tblW [^>]*w:w="10800"/);
-    expect(documentXml).toMatch(/<w:tcW [^>]*w:w="3672"/);
+    expect(documentXml).toMatch(/<w:tcW [^>]*w:w="3456"/);
     // docx wordWrap enables breaking long words by emitting w:wordWrap=0.
     expect(documentXml).toContain('<w:wordWrap w:val="0"/>');
     expect(documentXml).not.toContain("<w:noWrap");
     const minimal = buildMyeloSeqDocxModel({ alterations: [{ gene: "CALR", variant: coding, type: "INDEL" }] });
     expect(minimal.resultTables[0].columnWidths).toHaveLength(4);
     expect(minimal.resultTables[0].columnWidths.reduce((sum, width) => sum + width, 0)).toBe(10800);
+  });
+
+  it("prevents mid-symbol wrapping for DNMT3A while other result cells still wrap", async () => {
+    const { blob } = await new MyeloSeqDocxRenderer().render({
+      alterations: [{ ...report.alterations[0], gene: "DNMT3A" }, report.alterations[1]],
+    });
+    const { documentXml } = await unpackDocumentXml(blob);
+    const cells = documentXml.match(/<w:tc>[\s\S]*?<\/w:tc>/g);
+    const geneCell = cells.find((cell) => cell.includes(">DNMT3A</w:t>"));
+    // docx omits wordWrap=false: Word's default is to keep words intact.
+    expect(geneCell).not.toContain('<w:wordWrap');
+    expect(geneCell).toMatch(/<w:tcW [^>]*w:w="1188"/);
+    expect(geneCell).not.toContain("<w:br");
+    const variantCell = cells.find((cell) => cell.includes(">c.1849G&gt;T, p.V617F</w:t>"));
+    expect(variantCell).toContain('<w:wordWrap w:val="0"/>');
+    const fusionCell = cells.find((cell) => cell.includes(">BCR(14)::ABL1(2)</w:t>"));
+    expect(fusionCell).toContain('<w:wordWrap w:val="0"/>');
   });
 
   it("accepts an explicit DOCX filename", async () => {

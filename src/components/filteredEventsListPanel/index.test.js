@@ -77,18 +77,21 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { buildColumnsFromSettings } from "./columnBuilders";
 import { FilteredEventsListPanel } from "./index";
-import ResizableTitle, { ColumnSortControl } from "./resizableTitle";
+import ResizableTitle, { ColumnSortControl, MIN_COLUMN_WIDTH } from "./resizableTitle";
 import ColumnPinControl from "./columnPinControl";
+import ColumnTitle from "./columnTitle";
 import { getCurrentUserId, userAuthRepository } from "../../helpers/userAuth";
 import { COLUMN_LAYOUT_STORAGE_KEY, readColumnLayout, saveColumnLayout } from "../../helpers/filteredEventsColumnLayout";
+import { getVariantReviewStorageKey, readVariantReviewStatus, saveVariantReviewStatus } from "../../helpers/variantReviewStatus";
+import { getEventNavigationKey } from "./eventNavigation";
 
-function findElementByType(node, type) {
+function findElementByType(node, type, predicate = () => true) {
   if (!React.isValidElement(node)) return null;
-  if (node.type === type) return node;
+  if (node.type === type && predicate(node)) return node;
   if (node.type === "Skeleton" && node.props.loading) return null;
 
   for (const child of React.Children.toArray(node.props.children)) {
-    const match = findElementByType(child, type);
+    const match = findElementByType(child, type, predicate);
     if (match) return match;
   }
   return null;
@@ -176,21 +179,66 @@ describe("FilteredEventsListPanel saved browser layout", () => {
     const restored = makePanel("case-2", { id: "other-dataset", defaultVisibleFilteredEventsColumns: ["gene"] });
     expect(restored.state).toMatchObject({ columnWidths: { gene: 340 }, columnOrderKeys: ["tier", "gene"], selectedColumnKeys: ["gene", "caller"], pageSize: 50 });
     expect(Object.keys(JSON.parse(storage.getItem(`gos.u.u1.${COLUMN_LAYOUT_STORAGE_KEY.replace(/^gos\./, "")}`)))).toEqual(["columnWidths", "columnOrderKeys", "pinnedColumnKeys"]);
-    expect(getCurrentUserId).not.toHaveBeenCalled();
     const previousProps = restored.props;
     restored.props = { ...restored.props, dataset: { defaultVisibleFilteredEventsColumns: ["tier"] } };
     restored.componentDidUpdate(previousProps);
     expect(restored.state.columnOrderKeys).toEqual(["tier", "gene"]);
   });
 
-  it("keeps hidden/other-dataset column preferences across a reorder and Reset Filters", () => {
-    saveColumnLayout({ columnWidths: { gene: 340, extra: 450 }, columnOrderKeys: ["gene", "extra", "tier"] });
+  it("clears filters without changing hidden columns, saved order, widths or pins", () => {
+    saveColumnLayout({
+      columnWidths: { gene: 340, extra: 450 },
+      columnOrderKeys: ["gene", "extra", "tier"],
+      pinnedColumnKeys: ["extra"],
+    });
     const panel = makePanel();
     reorder(panel);
-    expect(readColumnLayout()).toEqual({ columnWidths: { gene: 340, extra: 450 }, columnOrderKeys: ["tier", "extra", "gene"], pinnedColumnKeys: [] });
+    panel.handleColumnSelectionChange(["gene", "caller"]);
+    const previousState = { ...panel.state };
+    const previousLayout = readColumnLayout();
+    storage.setItem.mockClear();
+
     panel.handleResetFilters();
-    expect(readColumnLayout()).toEqual({ columnWidths: { gene: 340, extra: 450 }, columnOrderKeys: [], pinnedColumnKeys: [] });
-    expect(panel.state.columnWidths.gene).toBe(340);
+
+    expect(panel.props.resetColumnFilters).toHaveBeenCalledTimes(1);
+    expect(panel.state).toEqual(previousState);
+    expect(readColumnLayout()).toEqual(previousLayout);
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(makePanel("case-2").state.columnOrderKeys).toEqual(["tier", "extra", "gene"]);
+  });
+
+  it("resets column defaults and saved order independently while retaining widths and pins", () => {
+    saveColumnLayout({
+      columnWidths: { gene: 340, extra: 450 },
+      columnOrderKeys: ["gene", "extra", "tier"],
+      pinnedColumnKeys: ["gene", "extra"],
+    });
+    const dataset = { defaultVisibleFilteredEventsColumns: ["tier", "gene"] };
+    const panel = makePanel("case-1", dataset);
+    panel.handleColumnSelectionChange(["gene"]);
+    panel.handleColumnDragStart("tier");
+    panel.state.pageSize = 10;
+    panel.state.sortState = { columnKey: "gene", order: "descend" };
+    panel.state.eventType = "snv";
+    panel.props.columnFilters = { tier: [1] };
+
+    panel.handleResetColumns();
+
+    expect(panel.state).toMatchObject({
+      selectedColumnKeys: ["tier", "gene", "caller"],
+      columnOrderKeys: [], draggingColumnKey: null,
+      columnWidths: { gene: 340, extra: 450 }, pinnedColumnKeys: ["gene", "extra"],
+      pageSize: 10, sortState: { columnKey: "gene", order: "descend" }, eventType: "snv",
+    });
+    expect(panel.props.resetColumnFilters).not.toHaveBeenCalled();
+    expect(panel.props.columnFilters).toEqual({ tier: [1] });
+    expect(readColumnLayout()).toEqual({
+      columnWidths: { gene: 340, extra: 450 }, columnOrderKeys: [], pinnedColumnKeys: ["gene", "extra"],
+    });
+    expect(makePanel("case-2", dataset).state).toMatchObject({
+      selectedColumnKeys: ["tier", "gene", "caller"], columnOrderKeys: [],
+      columnWidths: { gene: 340, extra: 450 }, pinnedColumnKeys: ["gene", "extra"],
+    });
   });
 
   it("restores pins across cases, preserves absent/hidden pins and retains them on filter reset", () => {
@@ -220,7 +268,7 @@ describe("FilteredEventsListPanel saved browser layout", () => {
     expect(readColumnLayout().columnWidths).toEqual({});
   });
 
-  it("shares one layout across sign-in, user changes and sign-out without reading identity", () => {
+  it("shares one layout across sign-in, user changes and sign-out independently of review identity", () => {
     const panel = makePanel();
     panel.handleColumnResizeStop("gene")(null, { size: { width: 440 } });
     reorder(panel);
@@ -234,8 +282,8 @@ describe("FilteredEventsListPanel saved browser layout", () => {
     }
     panel.handleColumnResizeStop("gene")(null, { size: { width: 500 } });
     expect(readColumnLayout().columnWidths.gene).toBe(500);
-    expect(getCurrentUserId).not.toHaveBeenCalled();
-    expect(userAuthRepository.emitter.listenerCount("userChanged")).toBe(0);
+    expect(getCurrentUserId).toHaveBeenCalled();
+    expect(userAuthRepository.emitter.listenerCount("userChanged")).toBe(panels.length);
   });
 
   it("refreshes only layout/clear storage events and releases subscriptions on unmount", () => {
@@ -261,11 +309,18 @@ describe("FilteredEventsListPanel saved browser layout", () => {
     reorder(panel);
     panel.handleColumnPinToggle("gene");
     expect(panel.state).toMatchObject({ columnWidths: { gene: 350 }, columnOrderKeys: ["tier", "gene"], pinnedColumnKeys: ["gene"] });
+    panel.handleColumnSelectionChange(["tier"]);
+    panel.handleResetColumns();
+    expect(panel.state).toMatchObject({
+      columnWidths: { gene: 350 }, columnOrderKeys: [], pinnedColumnKeys: ["gene"],
+      selectedColumnKeys: ["gene", "tier", "caller"],
+    });
+    expect(panel.props.resetColumnFilters).not.toHaveBeenCalled();
   });
 });
 
 describe("FilteredEventsListPanel default visible columns", () => {
-  it("applies dataset defaults on mount and Reset Filters", () => {
+  it("applies dataset defaults on mount and Reset Columns, not Reset Filters", () => {
     const resetColumnFilters = jest.fn();
     const panel = new FilteredEventsListPanel({
       additionalColumns: [{ key: "caller-column" }],
@@ -298,6 +353,10 @@ describe("FilteredEventsListPanel default visible columns", () => {
     panel.state.selectedColumnKeys = ["gene"];
     panel.handleResetFilters();
 
+    expect(resetColumnFilters).toHaveBeenCalledTimes(1);
+    expect(panel.state.selectedColumnKeys).toEqual(["gene"]);
+
+    panel.handleResetColumns();
     expect(resetColumnFilters).toHaveBeenCalledTimes(1);
     expect(panel.state.selectedColumnKeys).toEqual([
       "tier",
@@ -458,6 +517,48 @@ describe("FilteredEventsListPanel header interactions", () => {
     return column.onHeaderCell?.(column) || {};
   };
 
+  it("gives data/caller/fixed titles a short hover label without enclosing pin or selection controls", () => {
+    const panel = makePanel();
+    const longTitle = "A long translated annotation title that stays available on hover";
+    const onFilter = jest.fn();
+    const filters = [{ text: "A", value: "A" }];
+    buildColumnsFromSettings.mockReturnValue([
+      { key: "gene", title: longTitle, width: 236, sorter: true, filters, onFilter },
+      { key: "pinned", title: "Pinned", width: 120, fixed: "left" },
+      { key: "location", title: "Location", width: 200 },
+    ]);
+    const columns = table(panel).props.columns;
+    for (const key of ["gene", "pinned", "location", "caller"]) {
+      const column = columns.find((item) => item.key === key);
+      const title = findElementByType(column.title, ColumnTitle);
+      expect(title.props.title).toBe({ gene: longTitle, pinned: "Pinned", location: "Location", caller: "Caller" }[key]);
+      expect(findElementByType(title, ColumnPinControl)).toBeNull();
+      expect(header(panel, key).headerLabel).toBe(title.props.title);
+    }
+    const gene = columns.find((column) => column.key === "gene");
+    expect(findElementByType(gene.title, ColumnPinControl)).not.toBeNull();
+    expect(gene.filters).toBe(filters);
+    expect(gene.onFilter).toBe(onFilter);
+    expect(gene.sortIcon({ sortOrder: "ascend" }).props.title).toBe(longTitle);
+    expect(header(panel, "gene").onColumnDragStart).toEqual(expect.any(Function));
+    header(panel, "gene").onResizeStop(null, { size: { width: 100 } });
+    expect(table(panel).props.columns.find((column) => column.key === "gene").width).toBe(MIN_COLUMN_WIDTH);
+    expect(findElementByType(columns.find((column) => column.key === "select").title, ColumnTitle)).toBeNull();
+  });
+
+  it("preserves caller title render callbacks and their AntD arguments", () => {
+    const panel = makePanel();
+    const title = <span>A caller-provided <strong>title</strong></span>;
+    const renderTitle = jest.fn(() => title);
+    panel.props.additionalColumns[0].title = renderTitle;
+    const column = table(panel).props.columns.find((item) => item.key === "caller");
+    const titleProps = { sortOrder: "ascend" };
+    const rendered = column.title(titleProps);
+    expect(renderTitle).toHaveBeenCalledWith(titleProps);
+    expect(rendered.type).toBe(ColumnTitle);
+    expect(rendered.props.title).toBe(title);
+  });
+
   it("moves real data headers while report, caller, and pinned columns stay put", () => {
     const panel = makePanel();
     expect(keys(panel)).toEqual(["select", "caller", "gene", "tier", "pinned", "location"]);
@@ -538,12 +639,33 @@ describe("FilteredEventsListPanel header interactions", () => {
     expect(panel.props.setColumnFilters).toHaveBeenCalledWith({ tier: [1] });
   });
 
-  it("resets user order and drag state with defaults/configuration without losing pagination", () => {
+  it("offers a matching Reset Columns link button immediately beside the column selector", () => {
+    const panel = makePanel();
+    const controls = findElementByType(panel.render(), "Col", (element) =>
+      element.props.className === "filtered-events-column-controls"
+    );
+    const [selector, resetColumns] = React.Children.toArray(controls.props.children);
+    const resetFilters = findElementByType(panel.render(), "Button", (element) =>
+      element.props.onClick === panel.handleResetFilters
+    );
+    expect(selector.props.mode).toBe("multiple");
+    expect(resetColumns.type).toBe("Button");
+    expect(resetColumns.props).toMatchObject({
+      type: "link",
+      children: "components.filtered-events-panel.reset-columns",
+      onClick: panel.handleResetColumns,
+    });
+    expect(resetColumns.props.type).toBe(resetFilters.props.type);
+    expect(resetColumns.props.size).toBe(resetFilters.props.size);
+    expect(resetColumns.props.onClick).not.toBe(resetFilters.props.onClick);
+  });
+
+  it("resets user order and drag state with Reset Columns/configuration without losing pagination", () => {
     const panel = makePanel();
     header(panel, "gene").onColumnDragStart("gene");
     header(panel, "location").onColumnDrop("location");
     panel.state.pageSize = 10;
-    panel.handleResetFilters();
+    panel.handleResetColumns();
     expect(keys(panel)).toEqual(["select", "caller", "gene", "tier", "pinned", "location"]);
     expect(panel.state.columnOrderKeys).toEqual([]);
     header(panel, "gene").onColumnDragStart("gene");
@@ -670,7 +792,7 @@ describe("FilteredEventsListPanel header interactions", () => {
     panel.props = { ...panel.props, filteredEvents: [{ uid: "event", eventType: "snv" }] };
     const table = findElementByType(panel.render(), "Table");
 
-    expect(table.props.pagination).toEqual({ pageSize: 50 });
+    expect(table.props.pagination).toEqual({ current: 1, pageSize: 50 });
     expect(table.props.scroll).toEqual({ x: expect.any(Number), y: 500 });
     expect(table.props.scroll.x).toBeGreaterThan(0);
     expect(table.props.dataSource).toBe(panel.props.filteredEvents);
@@ -735,7 +857,7 @@ describe("FilteredEventsListPanel resize commits", () => {
     expect(panel.setState).not.toHaveBeenCalled();
 
     panel.handleColumnResizeStop("gene")(null, { size: { width: -20 } });
-    expect(panel.state.columnWidths.gene).toBe(100);
+    expect(panel.state.columnWidths.gene).toBe(MIN_COLUMN_WIDTH);
   });
 
   it("discards staged widths on unmount and accepts a fresh commit after remount", () => {
@@ -749,6 +871,279 @@ describe("FilteredEventsListPanel resize commits", () => {
     panel.handleColumnResizeStop("tier")(null, { size: { width: 140 } });
     expect(panel.setState).toHaveBeenCalledTimes(1);
     expect(panel.state.columnWidths).toEqual({ tier: 140 });
+  });
+});
+
+describe("FilteredEventsListPanel review navigation", () => {
+  const makePanel = () => {
+    const records = Array.from({ length: 65 }, (_, i) => ({ uid: `event-${i}`, gene: `GENE${String(i).padStart(2, "0")}`, variant: `p.V${i}A`, eventType: "snv", tier: i % 2 ? 2 : 1 }));
+    const panel = new FilteredEventsListPanel({
+      t: key => key, id: "review-case", dataset: { id: "review-dataset" },
+      filteredEvents: records, originalFilteredEvents: records, selectedFilteredEvent: null,
+      selectedEventUids: [], columnFilters: {}, viewMode: "tracks", inViewport: true,
+      data: { filteredEventsColumns: [{ id: "gene" }, { id: "tier" }] }, additionalColumns: [],
+      selectFilteredEvent: jest.fn(), setColumnFilters: jest.fn(), setSelectedEventUids: jest.fn(), resetColumnFilters: jest.fn(),
+    });
+    panel.setState = (update, callback) => {
+      panel.state = { ...panel.state, ...(typeof update === "function" ? update(panel.state, panel.props) : update) };
+      callback?.();
+    };
+    panel.state.selectedColumnKeys = ["gene", "tier"];
+    buildColumnsFromSettings.mockReturnValue([
+      { key: "gene", sorter: { compare: (a, b) => a.gene.localeCompare(b.gene) } },
+      { key: "tier" },
+    ]);
+    return panel;
+  };
+  const tablePosition = () => {
+    const body = { scrollTop: 350, scrollLeft: 180, querySelectorAll: () => [] };
+    const container = { querySelector: () => body, getBoundingClientRect: () => ({ height: 620 }) };
+    return { body, container };
+  };
+
+  it("restores the controlled page and both offsets after opening and closing without navigation", () => {
+    const panel = makePanel();
+    panel.handleTableChange({ current: 3, pageSize: 10 }, {}, {});
+    const { body, container } = tablePosition();
+    panel.setTableContainer(container);
+    panel.handleSelectFilteredEvent(panel.props.filteredEvents[24], "tracks");
+    expect(panel.props.selectFilteredEvent).toHaveBeenCalledWith(panel.props.filteredEvents[24], "tracks");
+    panel.props = { ...panel.props, selectedFilteredEvent: panel.props.filteredEvents[24] };
+    panel.handleFilteredEventDetailsModalOpenChange(true);
+    expect(panel.tableReviewPosition).toMatchObject({ top: 350, left: 180, height: 620, targetKey: null });
+    const previous = panel.props;
+    panel.props = { ...previous, selectedFilteredEvent: null };
+    body.scrollTop = 0; body.scrollLeft = 0;
+    panel.componentDidUpdate(previous);
+    expect(panel.state.currentPage).toBe(3);
+    expect(body.scrollTop).toBe(350);
+    expect(body.scrollLeft).toBe(180);
+    expect(findElementByType(panel.render(), "Table").props.pagination).toEqual({ current: 3, pageSize: 10 });
+  });
+
+  it("moves the page with modal navigation and dispatches the active tab, without changing report selection", () => {
+    const panel = makePanel();
+    const records = panel.props.filteredEvents;
+    panel.handleNavigateEvent(records[50], "variantQc", records);
+    expect(panel.state.currentPage).toBe(2);
+    expect(panel.props.selectFilteredEvent).toHaveBeenCalledWith(records[50], "variantQc");
+    expect(panel.tableReviewPosition.targetKey).toContain("event-50");
+    panel.handleNavigateEvent(records[49], "plots", records);
+    expect(panel.state.currentPage).toBe(1);
+    expect(panel.props.selectFilteredEvent).toHaveBeenLastCalledWith(records[49], "plots");
+    panel.handleNavigateEvent(null, "plots", records);
+    panel.handleNavigateEvent({ uid: "filtered-out" }, "plots", records);
+    expect(panel.props.selectFilteredEvent).toHaveBeenCalledTimes(2);
+    expect(panel.props.setSelectedEventUids).not.toHaveBeenCalled();
+  });
+
+  it("supplies neighbors from the filtered and sorted result, not raw records or just one page", () => {
+    const panel = makePanel();
+    const records = panel.props.filteredEvents;
+    panel.props = { ...panel.props, selectedFilteredEvent: records[32] };
+    panel.state.sortState = { columnKey: "gene", order: "descend" };
+    buildColumnsFromSettings.mockReturnValue([
+      { key: "gene", sorter: { compare: (a, b) => a.gene.localeCompare(b.gene) } },
+      { key: "tier", filters: [{ value: 1 }], filteredValue: [1], onFilter: (value, row) => row.tier === value },
+    ]);
+    const previousDocument = global.document;
+    global.document = { body: {} };
+    try {
+      createPortal.mockClear(); panel.render();
+      const modal = createPortal.mock.calls[0][0];
+      expect(modal.props.navigation).toMatchObject({ total: 33, previous: records[34], next: records[30] });
+      modal.props.onNavigate(records[30], "plots");
+      expect(panel.props.selectFilteredEvent).toHaveBeenCalledWith(records[30], "plots");
+    } finally { global.document = previousDocument; }
+  });
+
+  it("captures a fresh opening position and never applies an old case snapshot to a new table ref", () => {
+    const panel = makePanel();
+    const { container, body } = tablePosition();
+    panel.tableContainer = container;
+    panel.handleSelectFilteredEvent(panel.props.filteredEvents[0], "detail");
+    body.scrollTop = 420;
+    panel.handleSelectFilteredEvent(panel.props.filteredEvents[1], "detail");
+    expect(panel.tableReviewPosition.top).toBe(420);
+    panel.props = { ...panel.props, id: "new-case" };
+    body.scrollTop = 0;
+    panel.setTableContainer(container);
+    expect(body.scrollTop).toBe(0);
+    expect(panel.tableReviewPosition).toBeNull();
+  });
+
+  it("cancels deferred restoration when the case changes or the panel unmounts", () => {
+    const panel = makePanel();
+    const { container, body } = tablePosition();
+    const oldWindow = global.window;
+    let restore;
+    global.window = {
+      requestAnimationFrame: jest.fn(callback => { restore = callback; return 7; }),
+      cancelAnimationFrame: jest.fn(), removeEventListener: jest.fn(),
+    };
+    try {
+      panel.tableReviewPosition = { top: 120, left: 90 };
+      panel.setTableContainer(container);
+      expect(body.scrollTop).toBe(120);
+      const previous = panel.props;
+      panel.props = { ...previous, dataset: { id: "another-dataset" } };
+      panel.componentDidUpdate(previous);
+      expect(global.window.cancelAnimationFrame).toHaveBeenCalledWith(7);
+      body.scrollTop = 5; restore();
+      expect(body.scrollTop).toBe(5);
+      panel.tableReviewPosition = { top: 100, left: 80 };
+      panel.restoreReviewPosition();
+      panel.componentWillUnmount();
+      body.scrollTop = 10; restore();
+      expect(body.scrollTop).toBe(10);
+    } finally { global.window = oldWindow; }
+  });
+
+  it("discards old position on case/dataset change and resets the page on filter/type reset", () => {
+    const panel = makePanel();
+    panel.state.currentPage = 4;
+    panel.tableReviewPosition = { top: 99, left: 25 };
+    const previous = panel.props;
+    panel.props = { ...previous, id: "other-case" };
+    panel.componentDidUpdate(previous);
+    expect(panel.state.currentPage).toBe(1);
+    expect(panel.tableReviewPosition).toBeNull();
+    panel.state.currentPage = 3;
+    panel.handleSegmentedChange("fusion");
+    expect(panel.state.currentPage).toBe(1);
+    panel.state.currentPage = 3;
+    panel.handleResetFilters();
+    expect(panel.state.currentPage).toBe(1);
+  });
+});
+
+describe("FilteredEventsListPanel personal review status", () => {
+  let oldWindow; let oldDocument; let storage; let panels;
+  const records = [{ uid: "one", gene: "TP53", variant: "p.V1A", eventType: "snv" },
+    { uid: "two", gene: "KRAS", variant: "p.G12D", eventType: "snv" }];
+  const key = record => getEventNavigationKey(record);
+  beforeEach(() => {
+    oldWindow = global.window; oldDocument = global.document; panels = [];
+    const items = new Map();
+    storage = { getItem: jest.fn(key => items.get(key) ?? null), setItem: jest.fn((key, value) => items.set(key, value)) };
+    global.window = { localStorage: storage, addEventListener: jest.fn(), removeEventListener: jest.fn() };
+    global.document = { body: {} };
+    getCurrentUserId.mockReturnValue("alice");
+    buildColumnsFromSettings.mockReturnValue([]);
+  });
+  afterEach(() => {
+    panels.forEach(panel => panel.componentWillUnmount());
+    userAuthRepository.emitter.removeAllListeners(); getCurrentUserId.mockReturnValue(null);
+    global.window = oldWindow; global.document = oldDocument;
+  });
+  const makePanel = (overrides = {}) => {
+    const panel = new FilteredEventsListPanel({ t: key => key, id: "case", dataset: { id: "dataset" },
+      filteredEvents: records, selectedFilteredEvent: null, selectedEventUids: [], columnFilters: {},
+      data: { filteredEventsColumns: [] }, inViewport: true, additionalColumns: [],
+      selectFilteredEvent: jest.fn(), setSelectedEventUids: jest.fn(), ...overrides });
+    panel.setState = (update, callback) => {
+      panel.state = { ...panel.state, ...(typeof update === "function" ? update(panel.state, panel.props) : update) }; callback?.();
+    };
+    panel.componentDidMount(); panels.push(panel); return panel;
+  };
+  const open = (panel, record = records[0]) => {
+    panel.props = { ...panel.props, selectedFilteredEvent: record };
+    panel.handleFilteredEventDetailsModalOpenChange(true);
+  };
+  it("marks only after presentation and preserves manual clearing on reopening and remount", () => {
+    const panel = makePanel();
+    panel.handleSelectFilteredEvent(records[0], "detail");
+    expect(panel.state.reviewStatus).toEqual({});
+    open(panel);
+    expect(panel.state.reviewStatus[key(records[0])]).toBe(true);
+    expect(panel.state.currentReviewKey).toBe(key(records[0]));
+    expect(panel.getEventRowClassName(records[0])).toContain("filtered-events-event-reviewed");
+    panel.handleReviewedChange(records[0], false);
+    const previous = panel.props; panel.props = { ...previous, selectedFilteredEvent: null }; panel.componentDidUpdate(previous);
+    open(panel);
+    expect(panel.state.reviewStatus[key(records[0])]).toBe(false);
+    expect(makePanel().state.reviewStatus[key(records[0])]).toBe(false);
+    const cached = readVariantReviewStatus(panel.state.reviewStorageKey, storage);
+    expect(cached[key(records[0])]).toBe(false);
+    expect(panel.props.setSelectedEventUids).not.toHaveBeenCalled();
+  });
+  it("marks neighbors, keeps the last current row on close and exposes synced report controls", () => {
+    const panel = makePanel({ selectedEventUids: ["one"] }); open(panel);
+    createPortal.mockClear(); panel.render();
+    let modal = createPortal.mock.calls[0][0];
+    expect(modal.props).toMatchObject({ reportSelected: true, reviewed: true });
+    modal.props.onReportChange(false);
+    expect(panel.props.setSelectedEventUids).toHaveBeenLastCalledWith([]);
+    const previous = panel.props; panel.props = { ...previous, selectedFilteredEvent: records[1], selectedEventUids: [] };
+    panel.componentDidUpdate(previous);
+    expect(panel.state.reviewStatus[key(records[1])]).toBe(true);
+    expect(panel.state.currentReviewKey).toBe(key(records[1]));
+    createPortal.mockClear(); panel.render(); modal = createPortal.mock.calls[0][0];
+    expect(modal.props.reportSelected).toBe(false); modal.props.onReportChange(true);
+    expect(panel.props.setSelectedEventUids).toHaveBeenLastCalledWith(["two"]);
+    modal.props.onReviewedChange(false);
+    expect(panel.state.reviewStatus[key(records[1])]).toBe(false);
+    const opened = panel.props; panel.props = { ...opened, selectedFilteredEvent: null }; panel.componentDidUpdate(opened);
+    expect(panel.getEventRowClassName(records[1])).toContain("filtered-events-event-current");
+    expect(panel.getEventRowClassName(records[1])).not.toContain("filtered-events-event-reviewed");
+    expect(panel.getEventRowClassName(records[0])).toContain("filtered-events-event-reviewed");
+  });
+  it("isolates user, anonymous, case and dataset caches without affecting column layout", () => {
+    const panel = makePanel(); open(panel); panel.handleReviewedChange(records[0], false);
+    const aliceKey = panel.state.reviewStorageKey;
+    panel.props = { ...panel.props, selectedFilteredEvent: null };
+    getCurrentUserId.mockReturnValue("bob"); userAuthRepository.emitter.emit("userChanged", { userId: "bob" });
+    expect(panel.state.reviewStatus).toEqual({});
+    expect(panel.state.reviewStorageKey).not.toBe(aliceKey);
+    open(panel); expect(panel.state.reviewStatus[key(records[0])]).toBe(true);
+    panel.props = { ...panel.props, selectedFilteredEvent: null };
+    getCurrentUserId.mockReturnValue(null); userAuthRepository.emitter.emit("userChanged", null);
+    expect(panel.state.reviewStatus).toEqual({});
+    getCurrentUserId.mockReturnValue("alice"); userAuthRepository.emitter.emit("userChanged", { userId: "alice" });
+    expect(panel.state.reviewStatus[key(records[0])]).toBe(false);
+    const previous = panel.props; panel.props = { ...previous, id: "other" }; panel.componentDidUpdate(previous);
+    expect(panel.state.reviewStatus).toEqual({}); expect(panel.state.currentReviewKey).toBeNull();
+    const otherCase = panel.props; panel.props = { ...otherCase, dataset: { id: "other" } }; panel.componentDidUpdate(otherCase);
+    expect(panel.state.reviewStorageKey).toBe(getVariantReviewStorageKey({ userId: "alice", caseId: "other", datasetId: "other" }));
+  });
+  it("refreshes only the active namespace and cross-tab identity, and removes listeners", () => {
+    const panel = makePanel();
+    saveVariantReviewStatus(panel.state.reviewStorageKey, key(records[0]), false, storage);
+    panel.handleColumnLayoutStorage({ key: "unrelated" }); expect(panel.state.reviewStatus).toEqual({});
+    panel.handleColumnLayoutStorage({ key: panel.state.reviewStorageKey }); expect(panel.state.reviewStatus[key(records[0])]).toBe(false);
+    getCurrentUserId.mockReturnValue("bob"); panel.handleColumnLayoutStorage({ key: "gOS_user" });
+    expect(panel.state.reviewStatus).toEqual({});
+    panel.componentWillUnmount(); expect(userAuthRepository.emitter.listenerCount("userChanged")).toBe(0);
+    expect(global.window.removeEventListener).toHaveBeenCalledWith("storage", panel.handleColumnLayoutStorage);
+    const before = panel.state; panel.handleReviewedChange(records[0], true); expect(panel.state).toBe(before);
+  });
+  it("fences the old case while loading and marks the new selection only when ready", () => {
+    const panel = makePanel(); open(panel);
+    const originalKey = panel.state.reviewStorageKey;
+    const previous = panel.props;
+    panel.props = { ...previous, id: "new-case", loading: true };
+    panel.componentDidUpdate(previous);
+    panel.handleReviewedChange(records[0], false);
+    expect(panel.state.reviewStatus).toEqual({});
+    expect(readVariantReviewStatus(originalKey, storage)[key(records[0])]).toBe(true);
+    createPortal.mockClear(); panel.render();
+    expect(createPortal.mock.calls[0][0].props.actionsDisabled).toBe(true);
+    const loading = panel.props;
+    panel.props = { ...loading, loading: false, selectedFilteredEvent: records[1] };
+    panel.componentDidUpdate(loading);
+    expect(panel.state.reviewStatus).toEqual({ [key(records[1])]: true });
+    expect(panel.state.currentReviewKey).toBe(key(records[1]));
+  });
+
+  it("keeps review transient and reports storage failure, without marking loading records", () => {
+    storage.setItem.mockImplementation(() => { throw new Error("full"); });
+    const panel = makePanel({ loading: true }); open(panel);
+    expect(panel.state.reviewStatus).toEqual({});
+    const previous = panel.props; panel.props = { ...previous, loading: false }; panel.componentDidUpdate(previous);
+    expect(panel.state.reviewStatus[key(records[0])]).toBe(true); expect(panel.state.reviewCacheError).toBe(true);
+    panel.handleReviewedChange(records[0], false);
+    expect(panel.state.reviewStatus[key(records[0])]).toBe(false);
+    panel.handleReviewedChange({}, true); expect(Object.keys(panel.state.reviewStatus)).toHaveLength(1);
   });
 });
 
@@ -789,8 +1184,7 @@ describe("FilteredEventsListPanel pagination", () => {
     };
 
     const table = findElementByType(panel.render(), "Table");
-    expect(table.props.pagination).toEqual({ pageSize: 50 });
-    expect(table.props.pagination.current).toBeUndefined();
+    expect(table.props.pagination).toEqual({ current: 1, pageSize: 50 });
     expect(table.props.dataSource).toBe(records);
 
     table.props.onChange({ current: 1, pageSize: 10 }, {}, {});
@@ -1059,7 +1453,7 @@ describe("FilteredEventsListPanel filtered event details presentation", () => {
       const filteredEventDetailsModal = createPortal.mock.calls[0][0];
 
       expect(openingTable).not.toBeNull();
-      expect(openingTable.props.rowClassName).toBe(
+      expect(openingTable.props.rowClassName(selectedEvent)).toBe(
         "filtered-events-event-row",
       );
       expect(filteredEventDetailsModal.type).toBe(

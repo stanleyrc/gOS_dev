@@ -1,3 +1,4 @@
+/* global DecompressionStream */
 // File loading for single-cell patients. Patients and cells are ordinary
 // case folders under the dataset's dataPath; these helpers distinguish
 // "missing" (404 or the dev server's HTML fallback) from real errors.
@@ -7,12 +8,14 @@ import {
   isMissingDataError,
   isMissingDataResponse,
 } from "../../helpers/dataAvailability";
-import { allelicToGenome, dataToGenome, splitFloat64 } from "../../helpers/utility";
+import { allelicToGenome, dataToGenome } from "../../helpers/utility";
 import { SC_FETCHED_TRACKS } from "./actions";
 import { hetBlocksToGraph } from "../../helpers/singleCell/hetTracks";
 import { parseRnaSummary, readMatrixBuffers } from "../../helpers/singleCell/staticRna";
-import { GZ_INDEX_FILE, dataRootOf, gunzipText, gzEntry, parseGzIndex, sourceIsFresh } from "../../helpers/singleCell/gzIndex";
+import { dataRootOf, gunzipText, gzEntry } from "../../helpers/singleCell/gzIndex";
+import { gzIndexFor, sourceFresh, tryGzArrayBuffer } from "../../helpers/gzFetch";
 import { resolveUnitFolder } from "../../helpers/singleCell/unitSource";
+import { GRAPH_BUNDLE_FILE, GRAPH_BUNDLE_INDEX_FILE, decodeGraph, isGraphBundle, mergeBundles } from "../../helpers/singleCell/graphBundle";
 
 // a combined report's cells (records with source_unit) read their source unit's files
 export const casePath = (dataset, caseReportId, filename) =>
@@ -29,39 +32,7 @@ export function signatureVersionsPath(dataset, caseReportId) {
   return prefix ? `${prefix}${caseReportId}/signature_versions.json` : casePath(dataset, caseReportId, "signature_versions.json");
 }
 
-// gz_index.json of each data root, fetched once (empty set when absent): which files have a .gz sibling
-const gzIndexCache = new Map();
-function gzIndexFor(path) {
-  const root = dataRootOf(path);
-  if (!root) return Promise.resolve(null);
-  if (!gzIndexCache.has(root)) {
-    gzIndexCache.set(
-      root,
-      axios
-        .get(`${root}${GZ_INDEX_FILE}`, { responseType: "json" })
-        .then((r) => (isMissingDataResponse(r) ? new Map() : parseGzIndex(r.data)))
-        .catch(() => new Map())
-    );
-  }
-  return gzIndexCache.get(root);
-}
-
-const sourceFreshCache = new Map();
-/** HEAD of the source file: still the size / mtime the .gz was built from? (once per source) */
-function sourceFresh(path, entry) {
-  const root = dataRootOf(path);
-  const url = `${root}${entry.source}`;
-  if (!sourceFreshCache.has(url)) {
-    sourceFreshCache.set(
-      url,
-      axios
-        .head(url)
-        .then((r) => sourceIsFresh(entry, r.headers))
-        .catch(() => false)
-    );
-  }
-  return sourceFreshCache.get(url);
-}
+// gz_index.json lookups, freshness HEADs and binary .gz reads live in helpers/gzFetch (shared with loadArrowTable, brief 76)
 
 /**
  * The text of path.gz gunzipped in the browser, or null. Only used when gz_index.json lists the file AND its
@@ -82,8 +53,82 @@ async function getGzText(path, cancelToken) {
   }
 }
 
+export { tryGzArrayBuffer };
+
+/** A JSON file through its fresh .gz sibling (gz_index.json), parsed, or null (no .gz, stale, unreadable). */
+export async function tryGzJson(path, cancelToken) {
+  try {
+    const text = await getGzText(path, cancelToken);
+    if (!text || text.skip) return null;
+    return JSON.parse(text);
+  } catch (error) {
+    if (axios.isCancel(error)) throw error;
+    return null;
+  }
+}
+
+/* ---- per-cell graphs served from the bundles (brief 66): web copies may omit <unit>/complex.json ---- */
+// encoded graphs of every bundle loaded this session, keyed `${data root}|${unit}`; bundle loads by URL; unit indexes by root
+const bundleGraphs = new Map();
+const bundleLoads = new Map();
+const unitIndexes = new Map();
+const COMPLEX_RE = /^(.*?\/data\/|data\/)(.+)\/complex\.json$/;
+
+function registerBundleUnits(root, bundle) {
+  Object.entries(bundle?.units || {}).forEach(([u, e]) => bundleGraphs.set(`${root}|${u}`, e.g));
+}
+
+function loadBundleFile(url, cancelToken) {
+  if (!bundleLoads.has(url)) {
+    bundleLoads.set(
+      url,
+      tryGet(url, { cancelToken }).then((r) => {
+        if (r.status === "ok" && isGraphBundle(r.data)) registerBundleUnits(dataRootOf(url), r.data);
+        else bundleLoads.delete(url);
+        return r;
+      })
+    );
+  }
+  return bundleLoads.get(url);
+}
+
+/** <root>/<unit>/complex.json from a loaded bundle, else via <root>cells_bundle_index.json ({ units: { unit: bundle path } }). */
+async function graphFromBundles(path, cancelToken) {
+  const m = COMPLEX_RE.exec(`${path}`.split(/[?#]/)[0]);
+  if (!m) return null;
+  const [, root, unit] = m;
+  const key = `${root}|${unit}`;
+  if (!bundleGraphs.has(key)) {
+    if (!unitIndexes.has(root)) {
+      unitIndexes.set(root, tryGet(`${root}${GRAPH_BUNDLE_INDEX_FILE}`).then((r) => (r.status === "ok" && r.data?.units ? r.data.units : {})));
+    }
+    const units = await unitIndexes.get(root);
+    if (!units[unit]) return null;
+    await loadBundleFile(`${root}${units[unit]}`, cancelToken);
+  }
+  const enc = bundleGraphs.get(key);
+  return enc ? decodeGraph(enc) : null;
+}
+
 /** GET a file: resolves to { status: "ok", data } | { status: "missing" } | { status: "error", error }. */
 export async function tryGet(path, { cancelToken, responseType = "json" } = {}) {
+  const isGraph = responseType === "json" && COMPLEX_RE.test(`${path}`.split(/[?#]/)[0]);
+  if (isGraph) {
+    const root = COMPLEX_RE.exec(`${path}`.split(/[?#]/)[0]);
+    const enc = bundleGraphs.get(`${root[1]}|${root[2]}`);
+    if (enc) return { status: "ok", data: decodeGraph(enc), fromBundle: true };
+    const r = await tryGetFile(path, { cancelToken, responseType });
+    if (r.status !== "missing") return r;
+    const g = await graphFromBundles(path, cancelToken).catch((e) => {
+      if (axios.isCancel(e)) throw e;
+      return null;
+    });
+    return g ? { status: "ok", data: g, fromBundle: true } : r;
+  }
+  return tryGetFile(path, { cancelToken, responseType });
+}
+
+async function tryGetFile(path, { cancelToken, responseType = "json" } = {}) {
   try {
     if (responseType === "json" || responseType === "text") {
       const text = await getGzText(path, cancelToken);
@@ -96,6 +141,11 @@ export async function tryGet(path, { cancelToken, responseType = "json" } = {}) 
           // unreadable .gz: use the plain file
         }
       }
+    }
+    if (responseType === "arraybuffer") {
+      // brief 76: a fresh <file>.gz listed in gz_index.json (e.g. a 32 MB 1 kb coverage.arrow -> 13 MB)
+      const buf = await tryGzArrayBuffer(path, dataRootOf(path), cancelToken);
+      if (buf) return { status: "ok", data: buf };
     }
     const response = await axios.get(path, {
       cancelToken,
@@ -112,6 +162,29 @@ export async function tryGet(path, { cancelToken, responseType = "json" } = {}) 
     if (isMissingDataError(error)) return { status: "missing" };
     return { status: "error", error };
   }
+}
+
+/**
+ * The patient's graph bundle (<patient>/cells_bundle.json, brief 66; its parts in parallel), merged, or null when the
+ * report has none. Read through tryGet, so a fresh .gz listed in gz_index.json is used.
+ */
+export async function loadGraphBundle(dataset, patientId, cancelToken) {
+  const top = await loadBundleFile(`${dataset.dataPath}${patientId}/${GRAPH_BUNDLE_FILE}`, cancelToken);
+  if (top.status !== "ok" || !isGraphBundle(top.data)) return null;
+  const parts = Array.isArray(top.data.parts) ? top.data.parts : [];
+  const loaded = parts.length ? await Promise.all(parts.map((p) => loadBundleFile(`${dataset.dataPath}${p}`, cancelToken))) : [];
+  const merged = mergeBundles([top.data, ...loaded.filter((r) => r.status === "ok").map((r) => r.data)]);
+  // brief 74: cell groups with pseudobulk graphs (the report's own bundle declares them)
+  return Array.isArray(top.data.groups) ? { ...merged, groups: top.data.groups } : merged;
+}
+
+/** A cell's heat-map files from the bundle: { cellId, genome, mutations, fromBundle }, or null when the bundle lacks it. */
+export function cellFilesFromBundle(bundle, cellId) {
+  if (!bundle) return null;
+  const folder = `${resolveUnitFolder(cellId)}`;
+  if (!bundle.covers(folder) || bundle.mutations.has(folder)) return null; // cells with mutations.json load as before
+  const enc = bundle.units.get(folder);
+  return { cellId, genome: enc ? decodeGraph(enc) : null, mutations: null, genomeError: null, fromBundle: true };
 }
 
 /** The two files every cell contributes to the patient heatmaps. */
@@ -139,13 +212,17 @@ export function arrowScatter(buffer, slope, intercept, inCn = false) {
   const counts = Array.from(table.getChild("y").toArray());
   const hasFit = inCn || (Number.isFinite(slope) && Number.isFinite(intercept));
   const dataPointsX = Array.from(table.getChild("x").toArray());
-  const dataPointsXHigh = [];
-  const dataPointsXLow = [];
-  dataPointsX.forEach((v) => {
-    const [hi, lo] = splitFloat64(v);
-    dataPointsXHigh.push(hi);
-    dataPointsXLow.push(lo);
-  });
+  // brief 82: preallocated, one pass, the same values as splitFloat64 per point without a [hi, lo] array per point
+  // (a 1 kb pseudobulk coverage has ~2.6 M points)
+  const n = dataPointsX.length;
+  const dataPointsXHigh = new Array(n);
+  const dataPointsXLow = new Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const v = dataPointsX[i];
+    const hi = Math.fround(v);
+    dataPointsXHigh[i] = hi;
+    dataPointsXLow[i] = v - hi;
+  }
   return {
     dataPointsX,
     dataPointsXHigh,
@@ -204,6 +281,17 @@ export async function loadRnaMatrix(dataset, patientId) {
   return rnaMatrixCache.get(key);
 }
 
+// brief 82: User Timing entries (performance.getEntriesByType("measure"), "sc-track fetch|decode <unit>/<track>") so
+// load checks can split network from decode time; no-ops where the API is missing
+const perfNow = () => (typeof performance !== "undefined" && performance.now ? performance.now() : 0);
+function perfMeasure(name, start) {
+  try {
+    if (typeof performance !== "undefined" && performance.measure) performance.measure(name, { start, end: performance.now() });
+  } catch (e) {
+    // old browsers / jsdom
+  }
+}
+
 const trackCache = new Map();
 /**
  * One track of one cell, converted for the plots, outside the saga (cohort
@@ -217,14 +305,19 @@ export async function loadCellTrack(dataset, cellId, track, chromoBins) {
       const filename = track === "total" ? "complex.json" : track === "mutations" ? "mutations.json" : SC_FETCHED_TRACKS[track];
       if (!filename) return { status: "missing" };
       const arrow = filename.endsWith(".arrow");
+      const t0 = perfNow();
       const res = await tryGet(casePath(dataset, cellId, filename), { responseType: arrow ? "arraybuffer" : "json" });
+      perfMeasure(`sc-track fetch ${cellId}/${track}`, t0);
       if (res.status !== "ok") return res;
       if (track === "total" || track === "mutations" || track === "aa") return { status: "ok", data: res.data || { settings: {}, intervals: [], connections: [] } };
       if (arrow) {
         const meta = await tryGet(casePath(dataset, cellId, "metadata.json"));
         const record = meta.status === "ok" ? (Array.isArray(meta.data) ? meta.data[0] : meta.data) || {} : {};
         const [slope, intercept] = track === "coverage" ? [record.cov_slope, record.cov_intercept] : [record.hets_slope, record.hets_intercept];
-        return { status: "ok", data: arrowScatter(res.data, Number(slope), Number(intercept), track === "coverage") };
+        const t1 = perfNow();
+        const data = arrowScatter(res.data, Number(slope), Number(intercept), track === "coverage");
+        perfMeasure(`sc-track decode ${cellId}/${track} n=${data.dataPointsX.length} bytes=${res.data.byteLength}`, t1);
+        return { status: "ok", data };
       }
       if (track === "hetblocks") return { status: "ok", data: dataToGenome(hetBlocksToGraph(res.data), chromoBins) };
       return { status: "ok", data: dataToGenome(allelicToGenome(res.data || { settings: {}, intervals: [], connections: [] }), chromoBins) };

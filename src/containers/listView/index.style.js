@@ -207,6 +207,63 @@ const Wrapper = styled.div`
     max-width: 150px;
     font-size: 16px;
   }
+  /* datasets with scDefaults.cardWrap: case-list cards wrap their text instead of clipping it */
+  .cards-wrap .case-report-ellipsis-text {
+    max-width: none;
+    overflow-wrap: anywhere;
+  }
+  .cards-wrap .case-report-card .ant-card-body {
+    overflow-wrap: anywhere; /* long paths / ids in summaries break instead of widening the page (phone width) */
+  }
+  /* case-list cards: the title row wraps (names, tumor type and normalization tell the cards apart); the card grows */
+  .cards-wrap .case-report-card > .ant-card-head {
+    min-height: auto;
+    padding-block: 6px;
+  }
+  .cards-wrap .case-report-card > .ant-card-head .ant-card-head-wrapper {
+    align-items: flex-start;
+  }
+  .cards-wrap .case-report-card > .ant-card-head .ant-card-head-title {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    min-width: 0;
+  }
+  .cards-wrap .case-report-card .ant-card-meta-title,
+  .cards-wrap .case-report-card .ant-card-meta-description,
+  .cards-wrap .case-report-card .ant-typography-ellipsis,
+  .cards-wrap .case-report-card .ant-typography-ellipsis-single-line {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    -webkit-line-clamp: unset;
+    overflow-wrap: anywhere;
+  }
+  /* summary lines (tags) are drawn as divider texts and code chips: let them wrap inside the card */
+  .cards-wrap .case-report-card .ant-divider-horizontal.ant-divider-with-text {
+    white-space: normal;
+  }
+  .cards-wrap .case-report-card .ant-divider-inner-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* long tags (e.g. a normalization label) and title items shrink and wrap instead of widening the card */
+  .cards-wrap .case-report-card .ant-tag {
+    white-space: normal;
+    max-width: 100%;
+    height: auto;
+    overflow-wrap: anywhere;
+  }
+  .cards-wrap .case-report-card > .ant-card-head .ant-space,
+  .cards-wrap .case-report-card > .ant-card-head .ant-space-item {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .cards-wrap .case-report-card .ant-typography code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 
   /* Aggregations Panel Styles */
   .aggregation-panel-card {

@@ -6,7 +6,7 @@ import { BulbFilled, BulbOutlined, ClearOutlined, ThunderboltFilled, SettingOutl
 import { plotTheme } from "../../helpers/singleCell/plotTheme";
 import { getAppTheme, onAppThemeChange, setAppTheme } from "../../helpers/appTheme";
 import { THEMES } from "../../helpers/singleCell/themes";
-import { CN_PALETTE_PRESETS } from "../../helpers/singleCell/matrix";
+import { CN_PALETTE_PRESETS, cnHighRamp } from "../../helpers/singleCell/matrix";
 import singleCellActions from "../../redux/singleCell/actions";
 import useCellLabels from "../singleCell/useCellLabels";
 import RememberViewSwitch from "./rememberViewSwitch";
@@ -116,7 +116,7 @@ export default function SettingsMenu() {
           style={{ width: "100%", marginTop: 4 }}
           value={palette.preset}
           onChange={(preset) => dispatch(singleCellActions.updatePalette({ preset, ...CN_PALETTE_PRESETS[preset] }))}
-          options={Object.keys(CN_PALETTE_PRESETS).map((value) => ({ value, label: <span>{swatches(CN_PALETTE_PRESETS[value].total)}{t(`components.single-cell.palette.presets.${value}`)}</span> }))}
+          options={Object.keys(CN_PALETTE_PRESETS).map((value) => ({ value, label: <span>{swatches(CN_PALETTE_PRESETS[value].total)}{t(`components.single-cell.palette.presets.${value}${value === "deck" && cnHighRamp() ? "-500" : ""}`)}</span> }))}
         />
         <Text type="secondary" style={{ fontSize: 12 }}>{t("settings.heatmap-palette-help")}</Text>
       </div>

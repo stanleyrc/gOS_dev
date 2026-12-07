@@ -8,7 +8,9 @@ import actions, {
 } from "./actions";
 import { parseHetMode } from "../../helpers/singleCell/hetTracks";
 import caseReportActions from "../caseReport/actions";
-import { CN_PALETTE_PRESETS, DEFAULT_CN_PALETTE, normalizePalette } from "../../helpers/singleCell/matrix";
+import settingsActions from "../settings/actions";
+import { datasetFeature } from "../../helpers/datasetFeatures";
+import { CN_PALETTE_PRESETS, DEFAULT_CN_PALETTE, normalizePalette, setCnHighRamp } from "../../helpers/singleCell/matrix";
 import { groupsFromUrl, mergeGroups } from "../../helpers/singleCell/savedGroups";
 import { cellsOfGroups, linkAppliesTo, readDeepLink, readViewLink, withCloneOverrides } from "../../helpers/singleCell/deepLink";
 import { DEFAULT_THEME, cloneColorsForTheme } from "../../helpers/singleCell/themes";
@@ -127,6 +129,7 @@ const initState = {
   precompute: {}, // { manifest, qc, sphase, telomeres, calls, slices }: each { status, data } (helpers/singleCell/precompute.js)
   // Raw per-cell files already loaded for the heatmaps, reused by the tracks.
   cellFiles: {}, // { [cellId]: { genome, mutations } }
+  groups: null, // brief 74: cell groups with pseudobulk graphs (cells_bundle.json groups, without segments)
   selectedCellIds: [],
   visibleTracks: linkedTracks() || SC_DEFAULT_TRACKS,
   hetMode: linkedHetMode(), // ?hets=blocks
@@ -168,6 +171,13 @@ const trackStatus = {
 
 export default function appReducer(state = initState, action) {
   switch (action.type) {
+    case settingsActions.UPDATE_DATASET: {
+      // the CN scale follows the dataset (scDefaults.cnHighRamp: deck 0..500, 11+ continuous); a new palette object
+      // when it changes, so every colourer memoized on the palette is rebuilt
+      if (!setCnHighRamp(datasetFeature(action.dataset, "cnHighRamp"))) return state;
+      const preset = state.palette?.preset || DEFAULT_CN_PALETTE;
+      return { ...state, palette: { preset, ...normalizePalette(state.palette, preset) } };
+    }
     case caseReportActions.FETCH_CASE_REPORT_REQUEST:
     case actions.FETCH_SINGLE_CELL_DATA_REQUEST:
       return {
@@ -231,10 +241,15 @@ export default function appReducer(state = initState, action) {
         ampliconCatalog: action.ampliconCatalog || emptySource,
         // a dataset's Single-Cell defaults (datasets.json scDefaults, e.g. the talk demo: Mutations beside off) apply until the user toggles
         ...(action.scDefaults && typeof action.scDefaults.sidePanel === "boolean" && !state.sidePanelTouched ? { sidePanel: action.scDefaults.sidePanel } : {}),
+        // scDefaults.layout: layout keys the dataset sets when the viewer has not (e.g. the talk demo: mutation filter F1 >= 0.5)
+        ...(action.scDefaults && action.scDefaults.layout && typeof action.scDefaults.layout === "object"
+          ? { layout: { ...state.layout, ...Object.fromEntries(Object.entries(action.scDefaults.layout).filter(([k]) => state.layout?.[k] == null)) } }
+          : {}),
         treeVariant: action.treeVariant || "gos",
         treeVariantError: null,
         precompute: action.precompute || {},
         cellFiles: action.cellFiles,
+        groups: action.groups || null,
         selectedCellIds: linkedCells.length ? linkedCells : action.selectedCellIds,
         heatmapType: linked && link.heatmap && (link.heatmap === "drivers" || action[link.heatmap]?.status === "ok") ? link.heatmap : defaultHeatmap,
         driverDrawer: linked && link.driverOpen ? link.driverOpen : null,

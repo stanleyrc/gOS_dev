@@ -4,9 +4,9 @@ import actions from "./actions";
 import { dataToGenome } from "../../helpers/utility";
 import { getCurrentState } from "./selectors";
 import { getCancelToken } from "../../helpers/cancelToken";
+import { tryGet } from "../singleCell/loaders";
 import {
   isMissingDataError,
-  isMissingDataResponse,
 } from "../../helpers/dataAvailability";
 
 function* fetchData(action) {
@@ -15,19 +15,16 @@ function* fetchData(action) {
   const { id } = currentState.CaseReport;
   const filePath = `${dataset.dataPath}${id}/complex.json`;
   try {
-    const availabilityResponse = yield call(axios.head, filePath, {
-      cancelToken: getCancelToken(),
-    });
-    if (isMissingDataResponse(availabilityResponse)) {
+    // brief 66: tryGet also resolves a cell's graph from the dataset's graph bundles when the web copy has no
+    // per-cell complex.json
+    const r = yield call(tryGet, filePath, { cancelToken: getCancelToken() });
+    if (r.status === "missing") {
       yield put({ type: actions.FETCH_GENOME_DATA_MISSING });
       return;
     }
+    if (r.status === "error") throw r.error;
 
-    let responseGenomeData = yield call(axios.get, filePath, {
-      cancelToken: getCancelToken(),
-    });
-
-    let data = responseGenomeData.data || {
+    let data = r.data || {
       settings: {},
       intervals: [],
       connections: [],

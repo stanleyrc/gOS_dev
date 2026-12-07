@@ -2,6 +2,7 @@ import {
   CN_PALETTE_PRESETS,
   CN_NA_COLORS,
   cnColorer,
+  highCnHex,
   columnBins,
   countTicks,
   hexToRgb,
@@ -17,6 +18,7 @@ import {
   setSnvNaMode,
   SNV_REF_COLOR,
   SNV_NO_READS_BLUE,
+  setCnHighRamp,
 } from "./matrix";
 import { allelicRowFromAllelic, parseVariantId, snvFromSparse } from "./cellFiles";
 import { expressionByCell, parseRnaSummary, readMatrixBuffers, searchGeneNames } from "./staticRna";
@@ -29,11 +31,23 @@ const chromoBins = {
 const rgba = (hex) => packRGBA(hexToRgb(hex));
 
 describe("copy-number palettes", () => {
-  it("colours total CN with the pgv palette and 11+ as the last colour", () => {
+  it("colours total CN with the pgv palette and 11+ as the last colour (datasets without scDefaults.cnHighRamp)", () => {
     const color = cnColorer(CN_PALETTE_PRESETS.pgv, "total");
     expect(color(2)).toBe(rgba("#FFFFFF"));
     expect(color(0)).toBe(rgba("#168CCB"));
     expect(color(25)).toBe(rgba("#000000"));
+    expect(color(NaN)).toBe(rgba(CN_NA_COLORS.light));
+  });
+
+  it("colours total CN with the pgv palette and 11+ on the continuous ramp (scDefaults.cnHighRamp, brief 63)", () => {
+    setCnHighRamp(true);
+    const color = cnColorer(CN_PALETTE_PRESETS.pgv, "total");
+    setCnHighRamp(false);
+    expect(color(2)).toBe(rgba("#FFFFFF"));
+    expect(color(0)).toBe(rgba("#168CCB"));
+    expect(color(10)).toBe(rgba("#5A2630"));
+    expect(color(25)).toBe(rgba(highCnHex(25)));
+    expect(color(25)).not.toBe(color(11));
     expect(color(NaN)).toBe(rgba(CN_NA_COLORS.light)); // NA is a mid grey, never the white of CN 2
     expect(color(NaN)).not.toBe(color(2));
   });

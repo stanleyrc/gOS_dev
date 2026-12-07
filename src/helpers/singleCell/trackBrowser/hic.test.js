@@ -151,6 +151,10 @@ describe("hic helpers", () => {
     expect(hicStateFromTrack({}).mode).toBe("triangle");
     expect(hicStateFromTrack(hicTrack({ ...st, max: 12 })).max).toBe(12);
     expect(hicStateFromTrack({}).fit).toBe("full");
+    // the default normalization is "auto" (live) unless the dataset opts in to raw counts (scDefaults.hicRawDefault)
+    expect(hicStateFromTrack({}).normalization).toBe("auto");
+    expect(hicStateFromTrack({}, "raw").normalization).toBe("raw");
+    expect(hicStateFromTrack({ normalization: "auto" }, "raw").normalization).toBe("auto");
   });
 
   it("a spec with a hic track validates and round-trips through JSON", () => {

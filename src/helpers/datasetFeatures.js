@@ -8,7 +8,16 @@
 //   fitRows       heat map "auto" row height fits the viewport (1-4 px rows) instead of the 6 px default
 //   sampleLabels  bulk samples as cells: cells are named by sample_label / timepoint (+ PURPLE status if not NORMAL)
 //   pinPatientColumn  cohort sample table: the patient column is pinned on the left next to the sample column
-export const DATASET_FEATURES = ["homeSamples", "homeDedupe", "finalClades", "ampliconZoom", "trackBrowser", "fitRows", "sampleLabels", "pinPatientColumn"];
+//   cnHighRamp    CN heat maps: deck palette 0..500, CN 11+ on a continuous log ramp (legend bar), "CN / ploidy" switch
+//   hicRawDefault Hi-C maps open on raw counts (else "auto")
+//   cardWrap      case-list cards wrap long titles / tags / summaries (and 3-line headlines) instead of clipping them
+//   tbTrackToggles  Track Browser: Tracks row (Total CN, Coverage, Allelic CN, Het SNPs, SNVs, Junctions) with file probes
+//   tbSmoothZoom  Track Browser: smooth wheel / drag zoom (one redraw per frame, CSS preview for one window)
+// Graph-picker reports (metadata graph_picker) always get the two Track Browser features.
+export const DATASET_FEATURES = [
+  "homeSamples", "homeDedupe", "finalClades", "ampliconZoom", "trackBrowser", "fitRows", "sampleLabels", "pinPatientColumn",
+  "cnHighRamp", "hicRawDefault", "cardWrap", "tbTrackToggles", "tbSmoothZoom",
+];
 
 /** Whether a dataset opted in to `name` (scDefaults[name] === true). */
 export const datasetFeature = (dataset, name) => Boolean(dataset?.scDefaults && dataset.scDefaults[name] === true);

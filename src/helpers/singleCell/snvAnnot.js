@@ -482,7 +482,7 @@ export function setValues(filter, key, values) {
 // ---- the whole site-filter state in the URL (tracks, track filters, tree-site,
 // drivers, CellPhy, clade score, label mode, missing colour, isolate)
 
-export const SITE_URL_PARAMS = ["sntracks", "snfilter", "sncat", "sndrv", "sncp", "snf1", "snlabel", "snna", "snmark", "snlone", "ampzoom", "snisolate", "snhide", "snleg", "sigfit", "sigcand"];
+export const SITE_URL_PARAMS = ["sntracks", "snfilter", "sncat", "sndrv", "sncp", "snf1", "snlabel", "snna", "snmark", "snlone", "ampzoom", "snisolate", "snhide", "snleg", "sigfit", "sigcand", "hmnorm"];
 const LABEL_VALUES = ["gene", "protein", "position", "none"];
 
 export function serializeSiteState(layout) {
@@ -502,6 +502,7 @@ export function serializeSiteState(layout) {
   if (l.snvLegendHidden) params.snleg = "0";
   if (l.sigFit === "legacy" || l.sigFit === "joint") params.sigfit = l.sigFit; // the Signatures-tab fit switch, shared with the Signature track
   if (l.sigCandidates) params.sigcand = "1";
+  if (l.hmNorm === "ploidy") params.hmnorm = "ploidy"; // CN heatmap normalized by each row's ploidy (brief 63)
   return params;
 }
 
@@ -529,6 +530,7 @@ export function parseSiteState(search) {
   if (params.get("snleg") === "0") patch.snvLegendHidden = true;
   if (["joint", "legacy"].includes(params.get("sigfit"))) patch.sigFit = params.get("sigfit");
   if (params.get("sigcand") === "1") patch.sigCandidates = true;
+  if (params.get("hmnorm") === "ploidy") patch.hmNorm = "ploidy";
   return patch;
 }
 

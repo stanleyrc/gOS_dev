@@ -48,6 +48,7 @@ import QuantileLegend from "./quantileLegend";
 import PatientSummaryStrip from "./patientSummaryStrip";
 import ctgovLogo from "../../assets/images/ctgov_logo.png";
 import { entryType } from "../../helpers/singleCell/cellFiles";
+import { reportNormalization } from "../../helpers/coverageNormalization";
 
 const { Text } = Typography;
 const COPY_CASE_ID_TOOLTIP_KEY =
@@ -167,6 +168,8 @@ export class HeaderPanel extends Component {
       ? getRawPrimarySite(metadata)
       : null;
     const tumor_details = fieldValue("tumor_details");
+    // coverage normalization flag: the case's metadata.json, else its case-list record (helpers/coverageNormalization.js)
+    const normalization = reportNormalization(metadata, this.props.caseRecords, report);
     const treatment = fieldValue("treatment");
     const treatment_type = fieldValue("treatment_type");
     const treatment_best_response = fieldValue("treatment_best_response");
@@ -497,6 +500,14 @@ export class HeaderPanel extends Component {
                             <span>{primarySite.label}</span>
                           )}
                           {tumor_details != null && <span>{tumor_details}</span>}
+                          {normalization && (
+                            <Tooltip title={normalization.note || "How this report's coverage was normalized"} color="#27496b">
+                              <span data-testid="case-normalization">
+                                <Text type="secondary">Coverage normalization: </Text>
+                                {normalization.value}
+                              </span>
+                            </Tooltip>
+                          )}
                         </div>
                         {[
                           treatment,
@@ -651,6 +662,9 @@ const mapStateToProps = (state) => ({
   report: state.CaseReport.id,
   dataset: state.Settings.dataset,
   metadata: state.CaseReport.metadata,
+  caseRecords:
+    state.CaseReports?.manifestRecordsByDataset?.[state.Settings.dataset?.id] ||
+    state.CaseReports?.datafiles,
   plots: state.PopulationStatistics.general,
   loading: state.FilteredEvents?.loading || false,
 });

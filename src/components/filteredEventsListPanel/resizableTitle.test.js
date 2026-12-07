@@ -86,7 +86,7 @@ describe("resizable filtered-events columns", () => {
   test("accumulates real Resizable deltas locally and commits once without snapping back on release", () => {
     const onResize = jest.fn();
     const onResizeStop = jest.fn();
-    const title = makeTitle({ width: 120, onResize, onResizeStop });
+    const title = makeTitle({ width: 140, onResize, onResizeStop });
     const { handle, tables } = previewFixture();
     const resizable = new Resizable({ ...Resizable.defaultProps, ...title.render().props });
     const drag = (handler, deltaX) => {
@@ -95,17 +95,17 @@ describe("resizable filtered-events columns", () => {
     };
     drag("onResizeStart", 0);
     [15, 15, 25, -10].forEach((delta) => drag("onResize", delta));
-    expect(onResize.mock.calls.map(([, data]) => data.size.width)).toEqual([135, 150, 175, 165]);
-    expect(tables[0].column.style.width).toBe("165px");
+    expect(onResize.mock.calls.map(([, data]) => data.size.width)).toEqual([155, 170, 195, 185]);
+    expect(tables[0].column.style.width).toBe("185px");
     expect(onResizeStop).not.toHaveBeenCalled();
     drag("onResizeStop", 0);
     expect(onResizeStop).toHaveBeenCalledTimes(1);
-    expect(onResizeStop.mock.calls[0][1].size.width).toBe(165);
+    expect(onResizeStop.mock.calls[0][1].size.width).toBe(185);
     expect(title.state.resizeWidth).toBeNull();
     expect(tables[0].style.width).toBe("600px");
     // AntD may have measured the live widths already: don't roll those col
     // nodes back behind React's back when the parent commits the same width.
-    tables.forEach((table) => expect(table.column.style.width).toBe("165px"));
+    tables.forEach((table) => expect(table.column.style.width).toBe("185px"));
   });
 
   test("applies remembered widths while preserving existing header props", () => {

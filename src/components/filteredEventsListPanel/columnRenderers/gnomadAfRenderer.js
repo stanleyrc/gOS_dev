@@ -1,7 +1,7 @@
 import React, { Component } from "react";
 import { Tooltip, Typography } from "antd";
 import { BsDashLg } from "react-icons/bs";
-import * as d3 from "d3";
+import { normalizeNumericFilterValue } from "../../../helpers/numericRangeFilter";
 import {
   getGnomadVariant,
   getGnomadVariantUrl,
@@ -16,8 +16,9 @@ export default class GnomadAfRenderer extends Component {
   };
 
   render() {
-    const { value, record, format = ".3g" } = this.props;
-    if (value == null) {
+    const { value, record } = this.props;
+    const frequency = normalizeNumericFilterValue(value);
+    if (frequency === undefined) {
       return (
         <Text italic disabled>
           <BsDashLg />
@@ -25,7 +26,7 @@ export default class GnomadAfRenderer extends Component {
       );
     }
 
-    const displayValue = d3.format(format)(+value);
+    const displayValue = `${(frequency * 100).toExponential(2)}%`;
     const variant = getGnomadVariant(record);
     const href = getGnomadVariantUrl(record);
     if (!variant || !href) {

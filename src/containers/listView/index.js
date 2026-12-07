@@ -60,6 +60,7 @@ import {
 } from "../../helpers/browseScope";
 import { userAuthRepository } from "../../helpers/userAuth";
 import PatientCaseCard from "../../components/singleCell/patientCaseCard";
+import { cardFullText } from "../../helpers/coverageNormalization";
 import { currentCohortView, peekHelpTarget, subscribeCohortView, subscribeHelpTarget } from "../../helpers/singleCell/helpNav";
 import {
   isCellRecord,
@@ -1101,9 +1102,11 @@ export class ListView extends Component {
       }
       return null; // nothing for unknown renderer
     };
+    // scDefaults.cardWrap: case-list cards wrap their titles and text (else the live single-line titles)
+    const cardWrap = datasetFeature(this.props.dataset, "cardWrap");
 
     return (
-      <Wrapper>
+      <Wrapper className={cardWrap ? "cards-wrap" : undefined}>
         <SavedQueryEditModal
           open={favoriteModalOpen}
           favoriteName={favoriteName}
@@ -1326,11 +1329,11 @@ export class ListView extends Component {
                                   onClick={(e) => handleCardClick(e, d)}
                                   hoverable
                                   title={
-                                    <Space>
+                                    <Space {...(cardWrap ? { wrap: true, size: [8, 2] } : {})} title={cardFullText(d, cardName(d))}>
                                       <Tooltip title={d.pair}>
                                         <Text
                                           strong
-                                          ellipsis
+                                          ellipsis={!cardWrap}
                                           className="case-report-ellipsis-text"
                                         >
                                           {cardName(d)}
