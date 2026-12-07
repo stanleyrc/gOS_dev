@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { Alert, Card, Checkbox, Col, Empty, Row, Segmented, Select, Space, Tooltip, Typography } from "antd";
 import { TrackPlot } from "./cellTracksPanel";
 import ColorTag from "./colorTag";
+import ScErrorBoundary from "./errorBoundary";
 import Wrapper from "./index.style";
 import { loadCellTrack } from "../../redux/singleCell/loaders";
 import { dataToGenome } from "../../helpers/utility";
@@ -159,11 +160,15 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding }
         </div>
         <Row gutter={[16, 12]} style={trackPadding}>
           <Col span={24}>
+            <ScErrorBoundary resetKey={group.graph}>
             <TrackPlot cellId={group.label} track="total" data={graph.data} status={graph.status} error={graph.error} chromoBins={chromoBins} commonRangeY={range} height={PLOT_HEIGHT} />
+            </ScErrorBoundary>
           </Col>
           {showCov && (
             <Col span={24}>
-              <TrackPlot cellId={group.label} track="coverage" data={cov?.data} status={cov?.status || "loading"} error={cov?.error} chromoBins={chromoBins} commonRangeY={range} height={PLOT_HEIGHT} />
+              <ScErrorBoundary resetKey={`${group.graph}|cov`}>
+            <TrackPlot cellId={group.label} track="coverage" data={cov?.data} status={cov?.status || "loading"} error={cov?.error} chromoBins={chromoBins} commonRangeY={range} height={PLOT_HEIGHT} />
+            </ScErrorBoundary>
             </Col>
           )}
         </Row>

@@ -1125,7 +1125,8 @@
         "snv": "Tree inferred from shared SNVs (UPGMA)",
         "cn": "Tree inferred from copy-number similarity (UPGMA)",
         "none": "No tree — rows ordered by clone",
-        "picker": "No tree — graphs in type order (bulk, clone WGS, pseudobulk, cells)"
+        "picker": "No tree — graphs in type order (bulk, clone WGS, pseudobulk, cells)",
+        "groups": "Group blocks (pseudobulk summary row first; cells in CN-tree order within a block; ?gorder=tree for the tree)"
       },
       "heatmap": {
         "strip-selected": "Selected",

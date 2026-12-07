@@ -1434,7 +1434,7 @@ export default function CellHeatmapPanel() {
         ? drawnEntry.label || drawnEntry.name
         : tree.method === "file" && (Array.isArray(sc.altTrees?.data) ? sc.altTrees.data : []).find((x) => x?.name === "gos")?.short_label // tree.nwk named by its index entry (e.g. "SNV tree")
           || t(`components.single-cell.tree.${tree.method}`)
-      : tree.method === "picker" ? t("components.single-cell.tree.picker") : t("components.single-cell.tree.none");
+      : tree.method === "picker" ? t("components.single-cell.tree.picker") : tree.method === "groups" ? t("components.single-cell.tree.groups") : t("components.single-cell.tree.none");
   const altIndex = useSelector((s) => s.SingleCell.altTrees?.data);
   const treeQuality = drawnEntry && tree.method === "file" ? drawnEntry.note || null : treeQualityNote(altIndex); // e.g. "weak: relaxed site set, 356 sites" (trees/index.json note)
   const lengthVariants = useMemo(() => treeVariants(altIndex), [altIndex]); // branch-length versions of the drawn tree (trees/index.json topology_of) and drawable trees

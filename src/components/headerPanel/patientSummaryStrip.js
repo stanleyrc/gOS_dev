@@ -90,7 +90,7 @@ export default function PatientSummaryStrip({ metadata }) {
           )}
         </Item>
         <Item label="Tree" tip={tree ? `${tree.label}${tree.detail ? `. ${tree.detail}` : ""}` : undefined}>
-          {tree ? <Tag color={tree.kind === "older" ? "gold" : tree.kind === "current" ? "green" : "default"} style={{ margin: 0, maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>{tree.label}</Tag> : sc.tree?.method === "picker" ? <Tag style={{ margin: 0 }}>no tree: graphs in type order</Tag> : <NA why="no tree file and nothing to infer one from" />}
+          {tree ? <Tag color={tree.kind === "older" ? "gold" : tree.kind === "current" ? "green" : "default"} style={{ margin: 0, maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>{tree.label}</Tag> : sc.tree?.method === "picker" ? <Tag style={{ margin: 0 }}>no tree: graphs in type order</Tag> : sc.tree?.method === "groups" ? <Tag style={{ margin: 0 }}>group blocks (CN tree within groups)</Tag> : <NA why="no tree file and nothing to infer one from" />}
         </Item>
         <Item label="Median het-site depth" tip="Median over tumor cells of the read depth at germline heterozygous sites (precompute/qc.json)">
           {qc?.hetDepth != null ? `${fmt(qc.hetDepth, 1)}x` : <NA why={qcWhy} />}
