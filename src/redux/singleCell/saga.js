@@ -1,4 +1,5 @@
 import { writeLayout, writePref } from "../../helpers/singleCell/viewSettingsStore";
+import { datasetFeature } from "../../helpers/datasetFeatures";
 import { registerUnitSources } from "../../helpers/singleCell/unitSource";
 import { mergeSiteQc } from "../../helpers/singleCell/siteQc";
 import { isColumnarTable, snvFromColumnar } from "../../helpers/singleCell/snvColumnar";
@@ -153,9 +154,9 @@ function* fetchSingleCellData(action = {}) {
       // preview hook: ?sigdata=<url prefix> reads <prefix><patient>/signature_versions.json instead (staged files not in the live data dir)
       call(tryGet, signatureVersionsPath(dataset, id), { cancelToken }),
       // the paper's final clades on the paper tree (srctools fo_clade_hierarchy_261130/fp2_export_gos.py); optional
-      call(tryGet, casePath(dataset, id, "clades_final.json"), { cancelToken }),
+      datasetFeature(dataset, "finalClades") ? call(tryGet, casePath(dataset, id, "clades_final.json"), { cancelToken }) : missing(),
       // per-patient amplicon catalog for "Zoom to an amplicon" (srctools ho_demo_261202); optional, else the walks
-      call(tryGet, casePath(dataset, id, "amplicon_catalog.json"), { cancelToken }),
+      datasetFeature(dataset, "ampliconZoom") ? call(tryGet, casePath(dataset, id, "amplicon_catalog.json"), { cancelToken }) : missing(),
     ]);
     // Precomputed outputs (srctools precompute pipeline); each may be missing ("not yet computed").
     const precomputeKeys = Object.keys(PRECOMPUTE_FILES);

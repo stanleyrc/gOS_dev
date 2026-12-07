@@ -87,6 +87,11 @@ describe("URL / storage persistence", () => {
     expect(isDedupeOn({ dedupe: 1 })).toBe(true);
     expect(isDedupeOn({ dedupe: 0 })).toBe(false);
     expect(isDedupeOn({ dedupe: "0" })).toBe(false);
+    // per-dataset default (scDefaults.homeDedupe); an explicit value wins
+    expect(isDedupeOn({}, false)).toBe(false);
+    expect(isDedupeOn({ dedupe: 1 }, false)).toBe(true);
+    expect(isDedupeOn({ dedupe: "1" }, false)).toBe(true);
+    expect(isDedupeOn({ dedupe: 0 }, true)).toBe(false);
   });
 });
 

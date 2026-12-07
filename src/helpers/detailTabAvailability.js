@@ -1,3 +1,4 @@
+import { datasetFeature } from "./datasetFeatures";
 import { usableTrees } from "./singleCell/treeCompare";
 
 export const DETAIL_TAB_KEYS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13"];
@@ -123,7 +124,8 @@ export const getDetailTabAvailability = (state = {}) => {
     // Tab 20: events catalog of the patient (loads its own files)
     20: Boolean(state.SingleCell?.patient != null && state.SingleCell?.missing !== true),
     // Tab 21: track browser (stacked per-cell graph + coverage tracks on a shared locus; brief cu)
-    21: Boolean(state.SingleCell?.patient != null && state.SingleCell?.missing !== true && (state.SingleCell?.cells || []).length > 0),
+    // (per dataset: scDefaults.trackBrowser)
+    21: Boolean(datasetFeature(state.Settings?.dataset, "trackBrowser") && state.SingleCell?.patient != null && state.SingleCell?.missing !== true && (state.SingleCell?.cells || []).length > 0),
     // Tab 18: compare phylogenies; only for patients with an exported trees/index.json listing another tree
     18: Boolean(state.SingleCell?.patient != null && state.SingleCell?.missing !== true && (state.SingleCell?.cells || []).length > 0 && usableTrees(state.SingleCell?.altTrees?.data).length > 1),
   };

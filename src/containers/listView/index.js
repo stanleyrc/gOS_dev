@@ -78,6 +78,7 @@ import {
   writeSidebarWidth,
 } from "../../helpers/filtersSidebarWidth";
 import DataTypeBadges from "../../components/dataTypeBadges";
+import { datasetFeature, landsOnCohort } from "../../helpers/datasetFeatures";
 import ReportVersionsChip from "../../components/reportVersionsChip";
 
 const SingleCellCohortPanel = React.lazy(() => import("../../components/singleCell/singleCellCohortPanel"));
@@ -404,7 +405,20 @@ export class ListView extends Component {
 
   componentDidUpdate(prevProps) {
     // single-cell datasets land on the Single-Cell Cohort tab (once, unless a deep link or the user chose a tab)
-    // (brief ho) gOS opens on the Patients / Samples tab; single-cell datasets no longer jump to the Single-Cell Cohort tab
+    // datasets with scDefaults.homeSamples (droplet Hi-C) stay on the Patients / Samples cards
+    if (
+      landsOnCohort({
+        dataset: this.props.dataset,
+        alreadyLanded: this.landedOnCohort,
+        deepLinkTab: this.props.listViewTarget?.tab,
+        activeTab: this.state.activeTab,
+        isSingleCell: isSingleCellDataset(this.props.datafiles),
+        hasPatients: (this.props.datafiles || []).some(isPatientRecord),
+      })
+    ) {
+      this.landedOnCohort = true;
+      this.setState({ activeTab: "singleCellCohort" });
+    }
     if (prevProps.searchFilters !== this.props.searchFilters) {
       this.formRef.current.setFieldsValue(this.props.searchFilters);
       // data-type facet + "One per patient" persist in the URL (dtype=, dedupe=) and this browser
@@ -674,7 +688,7 @@ export class ListView extends Component {
   };
 
   renderDedupeToggle = () => {
-    const on = isDedupeOn(this.props.searchFilters || {});
+    const on = isDedupeOn(this.props.searchFilters || {}, datasetFeature(this.props.dataset, "homeDedupe"));
     const hidden = (this.props.totalReports || []).reduce((n, r) => n + (r?._versions?.length || 0), 0);
     return (
       <Tooltip

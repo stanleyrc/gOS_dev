@@ -17,6 +17,7 @@ import {
 } from "./specimenDate";
 import { isCellRecord } from "./singleCell/cellFiles";
 import { dedupeReports, isDedupeOn } from "./reportDataTypes";
+import { datasetFeature } from "./datasetFeatures";
 
 export const emptyInterpretationSummary = () => ({
   all: new Set(),
@@ -319,7 +320,7 @@ export const searchCaseReportRecords = (
     externalData,
   );
   // "One per patient": versioned copies collapse onto one canonical report
-  const matchedRecords = isDedupeOn(searchFilters || {})
+  const matchedRecords = isDedupeOn(searchFilters || {}, datasetFeature(externalData?.dataset, "homeDedupe"))
     ? dedupeReports(filtered)
     : filtered;
   const page = searchFilters?.page || defaultSearchFilters().page;

@@ -149,7 +149,9 @@ const SELECTED_RGBA = packRGBA(hexToRgb("#262626"));
 
 // "Fit" (brief ho): short rows, so the whole tree, heat map and strips fit one screen (viewport minus the toolbar and
 // axis room), e.g. MGH285 (461 cells) on 1440 x 900 and on a 1920 x 1080 projector; fixed heights stay selectable
-const heatmapHeight = (nRows, rowHeight = "auto", viewportH = 900) => fitHeatmapHeight(nRows, rowHeight, viewportH);
+// datasets without scDefaults.fitRows keep the earlier "auto" height (6 px rows, 160-720 px)
+const heatmapHeight = (nRows, rowHeight = "auto", viewportH = 900, fit = false) =>
+  fit || rowHeight !== "auto" ? fitHeatmapHeight(nRows, rowHeight, viewportH) : Math.min(720, Math.max(160, nRows * 6));
 const ROW_HEIGHTS = ["auto", 1, 2, 3, 4, 6, 10, 14, 20];
 const sidePanelWidth = (containerWidth) => Math.round(Math.min(420, Math.max(180, containerWidth * 0.22)));
 const isMulti = (event) => event.metaKey || event.ctrlKey;
@@ -172,6 +174,7 @@ export default function CellHeatmapPanel() {
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const sc = useSelector((state) => state.SingleCell);
+  const scDefaults = useSelector((state) => state.Settings.dataset?.scDefaults) || null; // per-dataset opt-in features
   const { domains, chromoBins, defaultDomain, genomeLength, zoomedByCmd } = useSelector((state) => state.Settings);
   const expression = useSelector((state) => state.ScAnalysis.expression);
   const geneList = useSelector((state) => state.ScAnalysis.geneList);
@@ -482,7 +485,7 @@ export default function CellHeatmapPanel() {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const baseHeight = layout.heatmapHeight || (fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight, viewportH));
+  const baseHeight = layout.heatmapHeight || (fitToViewport ? focusHeight : heatmapHeight(nRows, layout.rowHeight, viewportH, scDefaults?.fitRows === true));
   const height = dragHeight ?? baseHeight;
   const clampHeight = (h) => Math.round(Math.max(120, Math.min(6000, h)));
   const heightNow = useRef(height);
@@ -869,7 +872,8 @@ export default function CellHeatmapPanel() {
   }, [ampZoom, ampKey]);
   const toggleAmpZoom = () => dispatch(singleCellActions.updateLayout({ ampZoom: ampZoom ? null : true }));
   // "Zoom to an amplicon" (brief ho): one amplicon / ecDNA (or a combination) at a time; "Whole genome" goes back
-  const ampOptions = useMemo(() => ampliconOptions(sc.ampliconCatalog?.status === "ok" ? sc.ampliconCatalog.data : null, walkList), [sc.ampliconCatalog, walkList]);
+  const ampZoomOn = scDefaults?.ampliconZoom === true; // per dataset (scDefaults.ampliconZoom)
+  const ampOptions = useMemo(() => (ampZoomOn ? ampliconOptions(sc.ampliconCatalog?.status === "ok" ? sc.ampliconCatalog.data : null, walkList) : []), [ampZoomOn, sc.ampliconCatalog, walkList]);
   const [ampPick, setAmpPick] = useState(null);
   useEffect(() => setAmpPick(null), [sc.patient]);
   const pickAmplicon = (value) => {

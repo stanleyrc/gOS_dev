@@ -143,7 +143,7 @@ export function homeFilterQuery(search, filters = {}) {
 
 export function writeHomeFilterPrefs(filters = {}, storage = safeStorage()) {
   try {
-    storage?.setItem(HOME_PREFS_STORAGE_KEY, JSON.stringify({ dtype: filters[DATA_TYPE_FIELD] || [], dedupe: filters.dedupe === 0 ? 0 : 1 }));
+    storage?.setItem(HOME_PREFS_STORAGE_KEY, JSON.stringify({ dtype: filters[DATA_TYPE_FIELD] || [], dedupe: filters.dedupe === 0 || filters.dedupe === 1 ? filters.dedupe : null }));
   } catch (e) {
     // storage unavailable
   }
@@ -164,8 +164,13 @@ function safeStorage() {
 
 /* ---- "One per patient": group versioned copies of the same patient's data ---- */
 
-/** Dedupe is on unless explicitly turned off (dedupe: 0 / "0" / false). */
-export const isDedupeOn = (filters = {}) => !(filters.dedupe === 0 || filters.dedupe === "0" || filters.dedupe === false);
+/** Dedupe follows an explicit dedupe (0 / "0" / false off; 1 / "1" / true on), else `defaultOn` (per dataset: scDefaults.homeDedupe). */
+export const isDedupeOn = (filters = {}, defaultOn = true) => {
+  const v = filters?.dedupe;
+  if (v === 0 || v === "0" || v === false) return false;
+  if (v === 1 || v === "1" || v === true) return true;
+  return Boolean(defaultOn);
+};
 
 const reportName = (r) => `${r?.caseReportId ?? r?.pair ?? ""}`;
 
