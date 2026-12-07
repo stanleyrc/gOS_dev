@@ -51,8 +51,12 @@ export async function tryGzArrayBuffer(path, root = dataRootOf(path), cancelToke
     if (typeof DecompressionStream === "undefined" || !root || !`${path}`.startsWith(root)) return null;
     const index = await gzIndexFor(path, root);
     const entry = index && index.get(`${path}`.slice(root.length).split(/[?#]/)[0]);
-    if (!entry || !(await sourceFresh(path, entry, root))) return null;
-    const response = await axios.get(`${`${path}`.split(/[?#]/)[0]}.gz`, { cancelToken, responseType: "arraybuffer" });
+    if (!entry) return null;
+    // the HEAD check and the .gz download run together (one round trip, not two in series); the .gz is used only if fresh
+    const gz = axios.get(`${`${path}`.split(/[?#]/)[0]}.gz`, { cancelToken, responseType: "arraybuffer" });
+    gz.catch(() => null);
+    if (!(await sourceFresh(path, entry, root))) return null;
+    const response = await gz;
     if (isMissingDataResponse(response)) return null;
     const stream = new Blob([response.data]).stream().pipeThrough(new DecompressionStream("gzip"));
     return await new Response(stream).arrayBuffer();
