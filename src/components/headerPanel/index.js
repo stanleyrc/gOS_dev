@@ -49,6 +49,8 @@ import PatientSummaryStrip from "./patientSummaryStrip";
 import ctgovLogo from "../../assets/images/ctgov_logo.png";
 import { entryType } from "../../helpers/singleCell/cellFiles";
 import { reportNormalization } from "../../helpers/coverageNormalization";
+import { datasetFeature } from "../../helpers/datasetFeatures";
+import { shownHeaderFields } from "../../helpers/headerSummaryFields";
 
 const { Text } = Typography;
 const COPY_CASE_ID_TOOLTIP_KEY =
@@ -361,8 +363,13 @@ export class HeaderPanel extends Component {
 
     const hasMetadataBadges =
       inferred_sex != null || Boolean(qcMetricsComponent);
-    const summaryFields = headerList.filter((field) =>
-      datasetHasField(dataset, field === "msisensor.label" ? "msisensor.score" : field),
+    // scDefaults.hideUnavailableSummary: fields without a value (N/A) are left out; Purity/Ploidy is kept
+    const summaryFields = shownHeaderFields(
+      headerList.filter((field) =>
+        datasetHasField(dataset, field === "msisensor.label" ? "msisensor.score" : field),
+      ),
+      metadata,
+      datasetFeature(dataset, "hideUnavailableSummary"),
     );
     const hasPurityPloidy = datasetHasField(dataset, "purity") || datasetHasField(dataset, "ploidy");
     // Single-cell patients have no bulk metrics of their own (the dataset's

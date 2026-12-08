@@ -13,7 +13,8 @@
 //   cardWrap      case-list cards wrap long titles / tags / summaries (and 3-line headlines) instead of clipping them
 //   tbTrackToggles  Track Browser: Tracks row (Total CN, Coverage, Allelic CN, Het SNPs, SNVs, Junctions) with file probes
 //   tbSmoothZoom  Track Browser: smooth wheel / drag zoom (one redraw per frame, CSS preview for one window)
-//   hideUnavailableSummary  report header summary strip: fields whose value is "not available (...)" are left out
+//   hideUnavailableSummary  report header: single-cell summary strip fields that are "not available (...)" and bulk
+//                 summary fields without a value (N/A) are left out (Purity/Ploidy stays)
 // Graph-picker reports (metadata graph_picker) always get the two Track Browser features.
 export const DATASET_FEATURES = [
   "homeSamples", "homeDedupe", "finalClades", "ampliconZoom", "trackBrowser", "fitRows", "sampleLabels", "pinPatientColumn",
