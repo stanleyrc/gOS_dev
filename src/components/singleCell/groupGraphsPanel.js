@@ -1,14 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Alert, Button, Card, Checkbox, Col, Empty, Row, Segmented, Space, Tag, Tooltip, Typography } from "antd";
-import singleCellActions from "../../redux/singleCell/actions";
+import { Alert, Button, Card, Checkbox, Col, Empty, Row, Segmented, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import { tableFromIPC } from "apache-arrow";
+import singleCellActions, { SC_TRACKS } from "../../redux/singleCell/actions";
 import settingsActions from "../../redux/settings/actions";
 import useCovQc from "./useCovQc";
 import { TrackPlot } from "./cellTracksPanel";
 import ColorTag from "./colorTag";
 import ScErrorBoundary from "./errorBoundary";
 import Wrapper from "./index.style";
-import { loadCellTrack } from "../../redux/singleCell/loaders";
+import { casePath, loadCellTrack, tryGet } from "../../redux/singleCell/loaders";
+import TrackOptionsBar from "./trackOptionsBar";
+import PinnedGenesOverlay from "./pinnedGenesOverlay";
+import { storedTrack } from "../../helpers/singleCell/hetTracks";
+import { cellTrackRanges } from "../../helpers/singleCell/trackScale";
+import { UNIT_TRACK_FILES, ZOOM_1KB_BP, domainsSpan, probeFile, sliceCoverage, unitHetModes, unitTrackUnavailable } from "../../helpers/singleCell/unitTrackFiles";
 import { GroupAtacTracks, useGroupAtacIndex } from "./groupAtacTracks";
 import { atacEntryFor } from "../../helpers/singleCell/groupAtac";
 import { dataToGenome } from "../../helpers/utility";
@@ -308,16 +314,134 @@ function useUnitTrack(dataset, unit, track, chromoBins, enabled = true) {
   return res;
 }
 
+// brief 102: which optional track files a pseudobulk folder has (HEAD probes, cached), so its options enable themselves
+function useUnitFiles(dataset, unit, names) {
+  const [files, setFiles] = useState({});
+  const key = names.join("|");
+  useEffect(() => {
+    setFiles({});
+    if (!dataset || !unit) return undefined;
+    let alive = true;
+    names.forEach((name) =>
+      probeFile(casePath(dataset, unit, name)).then((ok) => alive && setFiles((f) => ({ ...f, [name]: ok })))
+    );
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset, unit, key]);
+  return files;
+}
+
+// brief 102: a pseudobulk's 1 kb coverage (coverage_1kb.arrow), decoded once into typed columns (small LRU), sliced to the shown windows
+const zoomCols = new Map();
+function loadZoomCols(dataset, unit) {
+  const key = `${dataset.id}/${unit}`;
+  if (!zoomCols.has(key)) {
+    const p = tryGet(casePath(dataset, unit, UNIT_TRACK_FILES.coverage1kb), { responseType: "arraybuffer" })
+      .then((res) => {
+        if (res.status !== "ok") return res;
+        const table = tableFromIPC(res.data);
+        return { status: "ok", cols: { x: table.getChild("x").toArray(), y: table.getChild("y").toArray(), color: table.getChild("color")?.toArray() } };
+      })
+      .catch((error) => ({ status: "error", error }));
+    zoomCols.set(key, p);
+    while (zoomCols.size > 4) zoomCols.delete(zoomCols.keys().next().value);
+  }
+  return zoomCols.get(key);
+}
+function useZoomCoverage(dataset, unit, enabled, domains) {
+  const [res, setRes] = useState(null);
+  useEffect(() => {
+    if (!enabled || !unit || !dataset) {
+      setRes(null);
+      return undefined;
+    }
+    let alive = true;
+    loadZoomCols(dataset, unit).then((r) => alive && setRes(r));
+    return () => {
+      alive = false;
+    };
+  }, [dataset, unit, enabled]);
+  return useMemo(() => {
+    if (!res) return null;
+    if (res.status !== "ok") return res;
+    return { status: "ok", data: sliceCoverage(res.cols, domains) };
+  }, [res, domains]);
+}
+
+/** One track of a unit (pseudobulk folder or cell) through the shared track cache; `data` given = already loaded. */
+function UnitTrack({ dataset, unit, label, track, chromoBins, range = null, windowRange = null, data = undefined }) {
+  const loaded = useUnitTrack(dataset, unit, track, chromoBins, data === undefined);
+  const res = data === undefined ? loaded : data;
+  return (
+    <Col span={24} data-unit-track={`${unit}|${track}`}>
+      <ScErrorBoundary resetKey={`${unit}|${track}`}>
+        <TrackPlot cellId={label} track={track} data={res?.data} status={res?.status || "loading"} error={res?.error} chromoBins={chromoBins} commonRangeY={windowRange ? null : range} windowRangesY={windowRange} height={PLOT_HEIGHT} />
+      </ScErrorBoundary>
+    </Col>
+  );
+}
+
+const PB_TRACK_FILES = [UNIT_TRACK_FILES.allelic, UNIT_TRACK_FILES.hetsnps, UNIT_TRACK_FILES.hetblocks, UNIT_TRACK_FILES.mutations];
+const ZOOM_FILES = [UNIT_TRACK_FILES.coverage1kb];
+const CELL_TRACKS_MAX = 2; // member cells drawn under one pseudobulk (each coverage plot is a WebGL canvas)
+
 function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, focusCell = null, atacIndex = null }) {
-  // brief 82: coverage on by default (graph and coverage requests start together); the checkbox hides it
-  const [showCov, setShowCov] = useState(Boolean(group.coverage));
+  const globalHetMode = useSelector((s) => s.SingleCell.hetMode) || "snps";
+  const selected = useSelector((s) => s.SingleCell.selectedCellIds);
+  // brief 102: the same track options as the cell tracks panel, per pseudobulk panel. Total CN + coverage on by default (brief 82).
+  const [tracks, setTracks] = useState(() => ["total", ...(group.coverage ? ["coverage"] : [])]);
+  const [yAx, setYAx] = useState({ mode: "shared", custom: null });
+  const [hetModeLocal, setHetMode] = useState(globalHetMode);
+  const [cellTracks, setCellTracks] = useState(true);
+  const files = useUnitFiles(dataset, group.graph, PB_TRACK_FILES);
+  const unavailable = useMemo(() => unitTrackUnavailable(files, group), [files, group]);
+  const hetModes = useMemo(() => unitHetModes(files), [files]);
+  const hetMode = hetModes.includes(hetModeLocal) ? hetModeLocal : hetModes[0];
+  const on = (track) => tracks.includes(track) && !unavailable[track];
+  const showCov = on("coverage");
+  // coverage: the 100 kb display copy; the 1 kb file when the shown windows are <= 20 Mb together and the folder has it
+  const zoomed = domainsSpan(domains) <= ZOOM_1KB_BP;
+  const zoomFiles = useUnitFiles(dataset, showCov && zoomed ? group.graph : null, ZOOM_FILES);
+  const use1kb = showCov && zoomed && zoomFiles[UNIT_TRACK_FILES.coverage1kb] === true;
   const graph = useUnitTrack(dataset, group.graph, "total", chromoBins) || LOADING;
-  const cov = useUnitTrack(dataset, group.graph, "coverage", chromoBins, showCov && Boolean(group.coverage));
+  const cov100 = useUnitTrack(dataset, group.graph, "coverage", chromoBins, showCov && !use1kb);
+  const cov1kb = useZoomCoverage(dataset, group.graph, use1kb, domains);
+  const cov = use1kb ? cov1kb : cov100;
+  const genome = graph.status === "ok" ? genomeOf(graph.data, chromoBins) : null;
+  const covOk = Boolean(showCov && cov?.status === "ok" && cov.data?.hasFit);
   const range = useMemo(() => {
-    const g = graph.status === "ok" ? genomeOf(graph.data, chromoBins) : null;
-    const c = showCov && cov?.status === "ok" && cov.data?.hasFit ? coverageInView(cov.data.dataPointsX, cov.data.dataPointsY1, domains) : null;
-    return cellCnRange({ graphMax: graphMaxInView(g?.intervals, domains), coverage: c });
-  }, [graph, cov, showCov, chromoBins, domains]);
+    const c = covOk ? coverageInView(cov.data.dataPointsX, cov.data.dataPointsY1, domains) : null;
+    return cellCnRange({ graphMax: graphMaxInView(genome?.intervals, domains), coverage: c });
+  }, [genome, cov, covOk, domains]);
+  const wr = useMemo(
+    () =>
+      cellTrackRanges({
+        intervals: genome?.intervals,
+        covX: covOk ? cov.data.dataPointsX : null,
+        covY: covOk ? cov.data.dataPointsY1 : null,
+        hasFit: covOk,
+        windows: domains || [],
+        mode: yAx.mode,
+        custom: yAx.custom,
+      }),
+    [genome, cov, covOk, domains, yAx]
+  );
+  // allelic CN shares the CN scale: the shared range, or the top of the per-window ranges
+  const allelicRange = wr && wr.total.length ? [0, Math.max(...wr.total.map((r) => r[1]))] : range;
+  // "Cell tracks" on a pseudobulk: the selected cells of this group (heatmap clicks; newest first), up to CELL_TRACKS_MAX, same ticked tracks
+  const members = useMemo(() => new Set((group.cells || []).map(String)), [group.cells]);
+  const memberSel = useMemo(() => {
+    const ids = (selected || []).filter((c) => members.has(String(c))).reverse();
+    if (focusCell != null && !ids.map(String).includes(String(focusCell))) ids.unshift(focusCell);
+    return ids;
+  }, [selected, members, focusCell]);
+  const shownCells = cellTracks ? memberSel.slice(0, CELL_TRACKS_MAX) : [];
+  const cellTrackKeys = SC_TRACKS.filter((t) => tracks.includes(t)).map((t) => storedTrack(t, globalHetMode));
+  const covNote = group.coverage
+    ? `coverage ${use1kb ? "1 kb (zoomed in)" : "100 kb display; 1 kb when zoomed to ≤ 20 Mb"}${group.coverage_bytes && !use1kb ? ` (${formatBytes(Number(group.coverage_bytes))})` : ""}`
+    : null;
   return (
     <Col span={24}>
       <div className="sc-cell-block" style={{ borderLeftColor: color }} data-group-block={group.id}>
@@ -328,28 +452,54 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
           <Text type="secondary">
             {`${group.n_cells ?? group.cells.length} cells${group.ploidy != null ? ` · ψ ${Number(group.ploidy).toFixed(2)}` : ""} · ${group.graph}`}
           </Text>
-          {group.coverage ? (
-            <Checkbox checked={showCov} onChange={(e) => setShowCov(e.target.checked)}>
-              {`coverage${group.coverage_bytes ? ` (${formatBytes(Number(group.coverage_bytes))})` : ""}`}
-            </Checkbox>
-          ) : (
-            <Text type="secondary">coverage not available (no coverage.arrow)</Text>
-          )}
+        </div>
+        <div className="sc-pb-track-options" data-pb-track-options={group.id} style={{ margin: "2px 0 6px" }}>
+          <TrackOptionsBar
+            leading={
+              <Tooltip title="Cell tracks: the ticked tracks of the cells you select in the heatmap that belong to this group (up to 2 under each pseudobulk; every selected cell is in the Cell tracks panel below).">
+                <Space size={6} data-pb-cell-tracks={cellTracks ? "on" : "off"}>
+                  <Switch size="small" checked={cellTracks} onChange={setCellTracks} />
+                  <Text>Cell tracks</Text>
+                </Space>
+              </Tooltip>
+            }
+            visibleTracks={tracks}
+            onTracks={setTracks}
+            unavailable={unavailable}
+            yAx={yAx}
+            onYAx={setYAx}
+            aboveTotal={wr?.above || 0}
+            hetMode={hetMode}
+            onHetMode={setHetMode}
+            hetModes={hetModes}
+            pinMaxWidth={200}
+            trailing={covNote && showCov ? <Text type="secondary" data-pb-cov-res={use1kb ? "1kb" : "100kb"}>{covNote}</Text> : null}
+          />
         </div>
         <Row gutter={[16, 12]} style={trackPadding}>
-          <Col span={24}>
-            <ScErrorBoundary resetKey={group.graph}>
-            <TrackPlot cellId={group.label} track="total" data={graph.data} status={graph.status} error={graph.error} chromoBins={chromoBins} commonRangeY={range} height={PLOT_HEIGHT} />
-            </ScErrorBoundary>
-          </Col>
+          {on("total") && (
+            <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="total" chromoBins={chromoBins} range={range} windowRange={wr ? wr.total : null} data={graph} />
+          )}
           {showCov && (
+            <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="coverage" chromoBins={chromoBins} range={covOk ? range : null} windowRange={wr && covOk ? wr.coverage : null} data={cov || LOADING} />
+          )}
+          {on("allelic") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="allelic" chromoBins={chromoBins} range={allelicRange} />}
+          {on("hetsnps") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track={storedTrack("hetsnps", hetMode)} chromoBins={chromoBins} />}
+          {on("mutations") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="mutations" chromoBins={chromoBins} />}
+          {cellTracks && memberSel.length > shownCells.length && (
             <Col span={24}>
-              <ScErrorBoundary resetKey={`${group.graph}|cov`}>
-            <TrackPlot cellId={group.label} track="coverage" data={cov?.data} status={cov?.status || "loading"} error={cov?.error} chromoBins={chromoBins} commonRangeY={range} height={PLOT_HEIGHT} />
-            </ScErrorBoundary>
+              <Text type="secondary" data-pb-cell-tracks-more>{`showing ${shownCells.length} of ${memberSel.length} selected cells of ${group.label} here; all of them are in the Cell tracks panel below`}</Text>
             </Col>
           )}
-          {focusCell && <CellCoverage cellId={focusCell} dataset={dataset} chromoBins={chromoBins} commonRangeY={range} />}
+          {shownCells.map((cellId) => (
+            <Col span={24} key={`cell:${cellId}`} data-focus-cell-coverage={cellId} data-pb-cell={cellId}>
+              <Row gutter={[16, 6]}>
+                {cellTrackKeys.map((track) => (
+                  <UnitTrack key={track} dataset={dataset} unit={cellId} label={cellId} track={track} chromoBins={chromoBins} range={track === "total" || track === "coverage" || track === "allelic" ? range : null} />
+                ))}
+              </Row>
+            </Col>
+          ))}
           {/* brief 94: the group's ATAC pool (signal, ATAC / CN with this graph, peaks) when the report has atac_groups.json */}
           {atacIndex && (
             <GroupAtacTracks
@@ -364,25 +514,6 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
           )}
         </Row>
       </div>
-    </Col>
-  );
-}
-
-/** The clicked cell's own coverage (CN scale) under its group's tracks; a short note when the cell has none. */
-function CellCoverage({ cellId, dataset, chromoBins, commonRangeY }) {
-  const cov = useUnitTrack(dataset, cellId, "coverage", chromoBins);
-  if (cov?.status === "missing") {
-    return (
-      <Col span={24}>
-        <Text type="secondary" data-focus-cell-coverage="missing">{`cell ${cellId}: coverage not available (no coverage.arrow for this cell)`}</Text>
-      </Col>
-    );
-  }
-  return (
-    <Col span={24} data-focus-cell-coverage={cellId}>
-      <ScErrorBoundary resetKey={`${cellId}|cov`}>
-        <TrackPlot cellId={cellId} track="coverage" data={cov?.data} status={cov?.status || "loading"} error={cov?.error} chromoBins={chromoBins} commonRangeY={commonRangeY} height={PLOT_HEIGHT} />
-      </ScErrorBoundary>
     </Col>
   );
 }
@@ -441,7 +572,18 @@ export default function GroupGraphsPanel({ state }) {
     const frame = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     return () => cancelAnimationFrame(frame);
   }, [plotInsets.left, plotInsets.right, state.view]);
-  if (!state.active || state.view === "cells") return null;
+  // brief 102: pinned genes down the pseudobulk plots, as in the cell tracks panel (same nesting, same overlay)
+  const rowRef = useRef(null);
+  const [rowWidth, setRowWidth] = useState(0);
+  const active = state.active && state.view !== "cells";
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!active || !el || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => setRowWidth(el.getBoundingClientRect().width - 16));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [active]);
+  if (!active) return null;
   const byId = new Map(state.groups.map((g) => [g.id, g]));
   const fallback = !state.pick.length && !state.focus && state.firstWithGraph ? [state.firstWithGraph] : [];
   const withGraph = (state.pick.length ? state.pick : fallback).map((id) => byId.get(id)).filter((g) => g && g.graph);
@@ -459,7 +601,9 @@ export default function GroupGraphsPanel({ state }) {
   return (
     <Wrapper>
       <Card size="small" title={<span data-group-graphs-title>Pseudobulk genome graphs of the ticked groups</span>} data-group-graphs>
-        <Row gutter={[16, 16]}>
+        <div style={{ position: "relative" }}>
+        <PinnedGenesOverlay left={plotInsets.left + 50} width={Math.max(0, rowWidth - plotInsets.left - plotInsets.right - 100)} />
+        <Row gutter={[16, 16]} ref={rowRef}>
           {!shown.length && !focus && (
             <Col span={24}>
               <Empty
@@ -495,6 +639,7 @@ export default function GroupGraphsPanel({ state }) {
             </Col>
           )}
         </Row>
+        </div>
       </Card>
     </Wrapper>
   );

@@ -41,6 +41,7 @@ import HeatmapLegend from "./heatmapLegend";
 import RowLabelsCanvas from "./rowLabelsCanvas";
 import { pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
 import { focusCellOf, isSummaryId } from "../../helpers/singleCell/groupGraphs";
+import { previewTransform, subsetRows } from "../../helpers/singleCell/summaryStrip";
 import { rowBands, rowLabel } from "../../helpers/singleCell/trackBrowser/heatmapView";
 import MutationSidePanel, { SNV_CATEGORIES } from "./mutationSidePanel";
 import { snvCategoryLabel } from "../../helpers/singleCell/snvCategoryLabels";
@@ -623,12 +624,9 @@ export default function CellHeatmapPanel() {
   const bounds = useMemo(() => [1, genomeLength || defaultDomain?.[1] || 1], [genomeLength, defaultDomain]);
   const pushDomains = (next) => {
     pendingDomains.current = next;
-    if (domains.length === 1 && next.length === 1 && heatmapType === "cn") {
-      const [a0, a1] = domains[0];
-      const [b0, b1] = next[0];
-      const scale = (a1 - a0) / Math.max(1, b1 - b0);
-      const tx = ((a0 - b0) * heatWidth) / Math.max(1, b1 - b0);
-      setPreview(`translateX(${tx}px) scaleX(${scale})`);
+    const tf = heatmapType === "cn" ? previewTransform(domains, next, heatWidth) : null;
+    if (tf) {
+      setPreview(tf); // the heatmap and the group summary strip above it both take this transform (brief h102)
       if (commitTimer.current) clearTimeout(commitTimer.current);
       commitTimer.current = setTimeout(() => {
         commitTimer.current = null;
@@ -1304,6 +1302,11 @@ export default function CellHeatmapPanel() {
       ? { rows: summaryRowIds.map((id) => { const c = cellById.get(id); return { id, row: rowOf.get(id), clone: c?.clone_id, label: c?.clone_id ?? id, title: c?.label || id }; }) }
       : null),
     [heatmapType, active, summaryRowIds, cellById, rowOf]
+  );
+  // brief h102: stable accessors, so the strip redraws with the heatmap's matrix only (not on every pan-preview render)
+  const summaryAccess = useMemo(
+    () => (summaryStrip ? subsetRows(active.cols, active.colorAt, summaryStrip.rows.map((r) => r.row)) : null),
+    [summaryStrip, active]
   );
   const handleRowClick = ({ row }, event) => {
     const id = order[row];
@@ -2333,11 +2336,12 @@ export default function CellHeatmapPanel() {
               </div>
               <div style={{ width: heatWidth, overflow: "hidden" }}>
                 <HeatmapCanvas
+                  style={preview ? { transform: preview, transformOrigin: "0 0" } : undefined}
                   width={active.width ?? heatWidth}
                   height={summaryStrip.rows.length * SUMMARY_ROW_H}
                   nRows={summaryStrip.rows.length}
-                  cols={typeof active.cols === "function" ? (r) => active.cols(summaryStrip.rows[r].row) : active.cols}
-                  colorAt={(r, c) => active.colorAt(summaryStrip.rows[r].row, c)}
+                  cols={summaryAccess.cols}
+                  colorAt={summaryAccess.colorAt}
                   pixelRatio={pixelRatio}
                   separators={active.axis.separators}
                   onClick={({ row, col }, event) => handleRowClick({ row: summaryStrip.rows[row].row, col }, event)}

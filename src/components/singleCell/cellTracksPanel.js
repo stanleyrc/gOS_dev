@@ -2,20 +2,20 @@ import { highlightEventJunctions } from "../../helpers/singleCell/complexZoom";
 import React, { useEffect, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
-import { Alert, Button, Card, Checkbox, Col, Empty, InputNumber, Row, Segmented, Select, Space, Switch, Typography } from "antd";
+import { Alert, Button, Card, Col, Empty, InputNumber, Row, Space, Typography } from "antd";
 import { CloseOutlined, ExportOutlined, MinusOutlined, PlusOutlined, UndoOutlined } from "@ant-design/icons";
 import GenomePanel from "../genomePanel";
 import ScatterPlotPanel from "../scatterPlotPanel";
 import MutationsPanel from "../mutationsPanel";
 import PinnedGenesOverlay from "./pinnedGenesOverlay";
-import PinGenesControl from "./pinGenesControl";
+import TrackOptionsBar from "./trackOptionsBar";
 import singleCellActions, { SC_FETCHED_TRACKS, SC_MAX_TRACK_CELLS, datasetTracks } from "../../redux/singleCell/actions";
 import datasetsActions from "../../redux/datasets/actions";
 import { dataRanges, dataToGenome } from "../../helpers/utility";
-import { effectiveTracks, HET_MODES, storedTrack } from "../../helpers/singleCell/hetTracks";
+import { effectiveTracks, storedTrack } from "../../helpers/singleCell/hetTracks";
 import { cellCnRange, coverageInView, effectiveRange, formatYMax, graphMaxInView, parseYMax } from "../../helpers/singleCell/cellYScale";
 import { readViewLink } from "../../helpers/singleCell/deepLink";
-import { Y_MODES, Y_MODE_LABELS, cellTrackRanges, formatYAxis, parseYAxis } from "../../helpers/singleCell/trackScale";
+import { Y_MODES, cellTrackRanges, formatYAxis, parseYAxis } from "../../helpers/singleCell/trackScale";
 import Wrapper from "./index.style";
 import { Provenance } from "./hintLine";
 import ColorTag from "./colorTag";
@@ -229,7 +229,6 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownKey, visibleTracks, hetMode]);
   const cellById = useMemo(() => new Map(cells.map((c) => [c.cell_id, c])), [cells]);
-  const label = (track) => t(`components.single-cell.tracks.${track}`);
 
   const totals = useMemo(
     () => Object.fromEntries(shown.map((id) => [id, toGenome(cellFiles[id]?.genome, chromoBins)])),
@@ -345,46 +344,23 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
       <Card
         size="small"
         title={
-          <div className="sc-cell-tracks-header">
-            <span className="sc-cell-tracks-title">
-              {title || t("components.single-cell.tracks.title")} <Provenance id="cellTracks" />
-            </span>
-            <Checkbox.Group
-              value={visibleTracks}
-              onChange={setTracks}
-              options={trackChoices.map((track) => ({ value: track, label: label(track) }))}
-            />
-            {!embedded && <PinGenesControl maxWidth={260} />}
-            {!embedded && (
-              <Space size={6} data-keep-genetrack-control>
-                <Switch size="small" checked={Boolean(sc.layout.keepGeneTrack)} onChange={(keepGeneTrack) => dispatch(singleCellActions.updateLayout({ keepGeneTrack }))} />
-                <Text>{t("components.single-cell.toggles.keep-genes")}</Text>
-              </Space>
-            )}
-            <Space size={4} className="sc-yaxis-control" data-yaxis-control>
-              <Text type="secondary">y-axis</Text>
-              <Select
-                size="small"
-                style={{ width: 150 }}
-                value={yAx.mode}
-                onChange={(mode) => changeYAx({ mode, custom: mode === "custom" ? yAx.custom || 10 : null })}
-                options={Y_MODES.map((m) => ({ value: m, label: Y_MODE_LABELS[m] }))}
-              />
-              {yAx.mode === "custom" && <InputNumber size="small" min={1} style={{ width: 70 }} value={yAx.custom} onChange={(v) => v > 0 && changeYAx({ mode: "custom", custom: v })} aria-label="custom y maximum" />}
-              {yAx.mode === "window" && <Text type="secondary" data-yaxis-note>y per window</Text>}
-              {yAx.mode === "track" && <Text type="secondary" data-yaxis-note>y per track</Text>}
-              {aboveTotal > 0 && <Text type="warning" data-yaxis-above>{`${aboveTotal} bins above ${yAx.custom} (drawn clamped / off the top)`}</Text>}
-            </Space>
-            {visibleTracks.includes("hetsnps") && (
-              <Segmented
-                size="small"
-                className="sc-het-mode"
-                value={hetMode}
-                onChange={(mode) => dispatch(singleCellActions.updateHetMode(mode))}
-                options={HET_MODES.map((mode) => ({ value: mode, label: t(`components.single-cell.tracks.het-mode-${mode}`) }))}
-              />
-            )}
-          </div>
+          <TrackOptionsBar
+            title={
+              <span className="sc-cell-tracks-title">
+                {title || t("components.single-cell.tracks.title")} <Provenance id="cellTracks" />
+              </span>
+            }
+            tracks={trackChoices}
+            visibleTracks={visibleTracks}
+            onTracks={setTracks}
+            showPin={!embedded}
+            showKeepGenes={!embedded}
+            yAx={yAx}
+            onYAx={changeYAx}
+            aboveTotal={aboveTotal}
+            hetMode={hetMode}
+            onHetMode={(mode) => dispatch(singleCellActions.updateHetMode(mode))}
+          />
         }
       >
         {/* embedded: compact lanes, one per cell, no blank space between them */}
