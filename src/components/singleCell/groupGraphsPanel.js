@@ -185,7 +185,8 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
     <Col span={24}>
       <div className="sc-cell-block" style={{ borderLeftColor: color }} data-group-block={group.id}>
         <div className="sc-cell-title">
-          <Text strong>{`${group.label} pseudobulk`}</Text>
+          {/* the graph's own row label when the bundle gives one (dATAC: "Pseudobulk · T0_B clade 1 · 170 cells · 1 kb") */}
+          <Text strong>{group.graph_label || `${group.label} pseudobulk`}</Text>
           <ColorTag color={color}>{group.label}</ColorTag>
           <Text type="secondary">
             {`${group.n_cells ?? group.cells.length} cells${group.ploidy != null ? ` · ψ ${Number(group.ploidy).toFixed(2)}` : ""} · ${group.graph}`}
