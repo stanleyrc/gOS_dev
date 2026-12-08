@@ -24,6 +24,7 @@ export const COHORT_VIEWS = [
   { key: "tsghits", group: "genome" },
   { key: "clinical", group: "genome" },
   { key: "amplicons", group: "genome" },
+  { key: "walks", group: "genome" },
   { key: "ecplast", group: "genome" },
   { key: "bulk", group: "genome" },
   { key: "mutations", group: "genome" },

@@ -1,0 +1,190 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Alert, Card, Empty, Input, InputNumber, Select, Skeleton, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import useCohortExport from "./useCohortExport";
+import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
+import { WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
+
+const { Text } = Typography;
+
+const STATUS_COLOR = { curated: "green", figure: "blue", unchecked: "default" };
+const STATUS_LABEL = { curated: "curated", figure: "in figure, not checked", unchecked: "not checked" };
+const HIST_BINS = ["1", "2-4", "5-9", "10-19", "20-49", "50-99", "100+"];
+
+const fmt = (v, d = 0) => (v == null || !Number.isFinite(v) ? "–" : v.toLocaleString(undefined, { maximumFractionDigits: d }));
+
+/** Carriers per copy bin, as tiny bars. */
+function CarrierBars({ hist }) {
+  const h = Array.isArray(hist) ? hist : [];
+  const max = Math.max(1, ...h);
+  if (!h.some((x) => x > 0)) return <Text type="secondary">–</Text>;
+  return (
+    <Tooltip title={h.map((n, i) => `${HIST_BINS[i]} copies: ${n} cells`).join(" · ")}>
+      <svg width={h.length * 7} height={18} aria-label="carriers per copy bin">
+        {h.map((n, i) => {
+          const bh = n ? Math.max(1.5, (16 * n) / max) : 0;
+          return <rect key={i} x={i * 7} y={18 - bh} width={5.5} height={bh} fill="#1677ff" opacity={0.8} />;
+        })}
+      </svg>
+    </Tooltip>
+  );
+}
+
+/**
+ * Every ecDNA / amplicon walk across the cohort (_cohort/walks_index.json): all its names, carriers and copies,
+ * curated / figure / not-checked status and walk set; filters live in the URL; a row opens the tumor's ecDNA tab
+ * with that walk selected.
+ */
+export default function CohortWalksPanel({ dataset }) {
+  const { status, data } = useCohortExport(dataset, "walks_index.json");
+  const [f, setF] = useState(() => parseWalkFilters(typeof window === "undefined" ? "" : window.location.search));
+  const update = (patch) => setF((prev) => ({ ...prev, ...patch }));
+  useEffect(() => {
+    try {
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${withWalkFilters(window.location.search, f)}${window.location.hash}`);
+    } catch (e) {
+      // URL persistence is a convenience only
+    }
+  }, [f]);
+  const all = useMemo(() => data?.rows || [], [data]);
+  const shown = useMemo(() => selectWalkRows(all, f), [all, f]);
+  const counts = useMemo(() => walkRowCounts(shown), [shown]);
+  const tumors = useMemo(() => [...new Set(all.map((r) => r.tumor))].sort(), [all]);
+  const walkSets = useMemo(() => [...new Set(all.map((r) => r.walk_set))].sort(), [all]);
+  if (status === "loading") return <Skeleton active />;
+  if (!data) return <Empty description="Cohort walk index not available (_cohort/walks_index.json not exported; skilift gos_sc_walks_index.py)." />;
+
+  const hrefOf = (r) => walkRowHref(r, { dataset: dataset?.id, fallbackDataset: "gbm-sc" });
+  const open = (r) => {
+    const href = hrefOf(r);
+    if (!href) return;
+    if (getOpenInNewTab()) window.open(href, "_blank", "noopener");
+    else window.location.assign(href);
+  };
+  const sortOrder = (key) => (f.sort === key ? (f.desc ? "descend" : "ascend") : null);
+  const num = (key, title, d = 0, width = 90) => ({ key, title, dataIndex: key, width, align: "right", sorter: true, sortOrder: sortOrder(key), render: (v) => fmt(v, d) });
+  const columns = [
+    { key: "tumor", title: "Tumor", dataIndex: "tumor", width: 80, sorter: true, sortOrder: sortOrder("tumor") },
+    {
+      key: "display_name",
+      title: "Walk (all names)",
+      dataIndex: "display_name",
+      sorter: true,
+      sortOrder: sortOrder("display_name"),
+      render: (v, r) => {
+        const href = hrefOf(r);
+        return (
+          <Space direction="vertical" size={2}>
+            {href ? (
+              <a href={href} onClick={(e) => { e.preventDefault(); e.stopPropagation(); open(r); }}><Text strong>{v}</Text></a>
+            ) : (
+              <Tooltip title={r.link_note}><Text strong>{v}</Text></Tooltip>
+            )}
+            {(r.aliases || []).length > 0 && (
+              <Space size={[2, 2]} wrap>
+                {r.aliases.map((a) => <Tag key={a} style={{ margin: 0, fontSize: 11 }}>{a}</Tag>)}
+              </Space>
+            )}
+          </Space>
+        );
+      },
+    },
+    {
+      key: "status",
+      title: "Status",
+      dataIndex: "status",
+      width: 150,
+      sorter: true,
+      sortOrder: sortOrder("status"),
+      render: (v, r) => (
+        <Space direction="vertical" size={2}>
+          <Tag color={STATUS_COLOR[v]} style={{ margin: 0 }}>{STATUS_LABEL[v] || v}</Tag>
+          {r.figure_panel && <Tooltip title={r.figure_panel}><Text type="secondary" style={{ fontSize: 11 }}>{r.figure_panel.slice(0, 40)}{r.figure_panel.length > 40 ? "…" : ""}</Text></Tooltip>}
+        </Space>
+      ),
+    },
+    {
+      key: "walk_set",
+      title: "Walk set",
+      dataIndex: "walk_set",
+      width: 110,
+      sorter: true,
+      sortOrder: sortOrder("walk_set"),
+      render: (v, r) => (
+        <Tooltip title={r.link_note || (r.canonical_report ? `report ${r.report}` : `report ${r.report} (not the patient's default report)`)}>
+          <Text style={{ fontSize: 12 }}>{v}{r.walk_set === "current" && !r.canonical_report ? " *" : ""}</Text>
+        </Tooltip>
+      ),
+    },
+    { key: "circular", title: "Circular", dataIndex: "circular", width: 70, render: (v) => (v ? "yes" : "no") },
+    num("n_cells", "Cells", 0, 70),
+    num("n_tumor_cells", "Tumor cells", 0, 80),
+    num("total_copies", "Total copies", 0, 95),
+    num("median_copies", "Median / carrier", 1, 90),
+    num("max_copies", "Max", 0, 70),
+    { key: "hist", title: "Carriers by copies", dataIndex: "carrier_hist", width: 90, render: (h) => <CarrierBars hist={h} /> },
+    num("span_mb", "Span (Mb)", 2, 80),
+    num("n_nodes", "Segments", 0, 75),
+    {
+      key: "drivers",
+      title: "Driver genes / genes",
+      dataIndex: "driver_genes",
+      width: 200,
+      sorter: true,
+      sortOrder: sortOrder("drivers"),
+      render: (d, r) => (
+        <Tooltip title={(r.genes || []).join(", ")}>
+          <Space size={[2, 2]} wrap>
+            {(d || []).map((g) => <Tag key={g} color="volcano" style={{ margin: 0 }}>{g}</Tag>)}
+            {!(d || []).length && <Text type="secondary" style={{ fontSize: 12 }}>{(r.genes || []).slice(0, 3).join(", ")}{(r.genes || []).length > 3 ? ` +${r.genes.length - 3}` : ""}</Text>}
+          </Space>
+        </Tooltip>
+      ),
+    },
+  ];
+  const sm = data.summary || {};
+  return (
+    <Card size="small" title="ecDNA walks across the cohort" className="sc-walks-cohort">
+      <Space direction="vertical" size={10} style={{ width: "100%" }}>
+        <Text type="secondary">
+          Every walk of every tumor with all of its names (figure, curated, gOS label, peel name, amplicon id). Click a walk to open the
+          tumor's ecDNA tab with it selected. {sm.n_curated ?? 0} curated, {sm.n_figure_not_checked ?? 0} drawn in figures but not checked
+          by hand, {sm.n_figure_share_only ?? 0} figure walks without a gOS walk.
+          {(sm.tumors_without_walks || []).length > 0 && ` No walks exported for ${sm.tumors_without_walks.join(", ")}.`}
+        </Text>
+        <Space wrap size={[12, 8]}>
+          <Select mode="multiple" allowClear placeholder="All tumors" style={{ minWidth: 180 }} value={f.tumors} onChange={(v) => update({ tumors: v })} options={tumors.map((t) => ({ value: t, label: t }))} />
+          <Select mode="multiple" allowClear placeholder="Any status" style={{ minWidth: 200 }} value={f.statuses} onChange={(v) => update({ statuses: v })} options={WALK_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
+          <Select mode="multiple" allowClear placeholder="All walk sets" style={{ minWidth: 160 }} value={f.walkSets} onChange={(v) => update({ walkSets: v })} options={walkSets.map((s) => ({ value: s, label: s }))} />
+          <Space size={4}><Switch size="small" checked={f.circularOnly} onChange={(v) => update({ circularOnly: v })} /><Text>circular only</Text></Space>
+          <Space size={4}><Text>min cells</Text><InputNumber size="small" min={0} value={f.minCells} onChange={(v) => update({ minCells: v || 0 })} style={{ width: 70 }} /></Space>
+          <Space size={4}><Text>min total copies</Text><InputNumber size="small" min={0} value={f.minTotal} onChange={(v) => update({ minTotal: v || 0 })} style={{ width: 80 }} /></Space>
+          <Space size={4}><Text>min median copies</Text><InputNumber size="small" min={0} value={f.minMedian} onChange={(v) => update({ minMedian: v || 0 })} style={{ width: 70 }} /></Space>
+          <Input.Search size="small" allowClear placeholder="gene or driver" style={{ width: 150 }} defaultValue={f.gene} onSearch={(v) => update({ gene: v })} onChange={(e) => !e.target.value && update({ gene: "" })} />
+          <Input.Search size="small" allowClear placeholder="any walk name" style={{ width: 170 }} defaultValue={f.name} onSearch={(v) => update({ name: v })} onChange={(e) => !e.target.value && update({ name: "" })} />
+          {JSON.stringify({ ...f, sort: 0, desc: 0 }) !== JSON.stringify({ ...WALKS_FILTER_DEFAULTS, sort: 0, desc: 0 }) && <a onClick={() => setF({ ...WALKS_FILTER_DEFAULTS, sort: f.sort, desc: f.desc })}>reset filters</a>}
+        </Space>
+        <Text>
+          <Text strong>{counts.n}</Text> of {all.length} walks shown
+          {Object.keys(counts.status).length > 0 && ` (${WALK_STATUSES.filter((s) => counts.status[s]).map((s) => `${counts.status[s]} ${STATUS_LABEL[s]}`).join(", ")})`}
+        </Text>
+        {all.some((r) => r.walk_set === "current" && !r.canonical_report) && (
+          <Alert type="info" showIcon message="* walks from a report that is not the patient's default one; their link opens that report in the full dataset." style={{ padding: "2px 8px" }} />
+        )}
+        <Table
+          size="small"
+          rowKey="key"
+          dataSource={shown}
+          columns={columns}
+          pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] }}
+          scroll={{ x: 1500 }}
+          onChange={(_, __, sorter) => {
+            const s = Array.isArray(sorter) ? sorter[0] : sorter;
+            if (s?.columnKey && s.order) update({ sort: s.columnKey, desc: s.order === "descend" });
+            else update({ sort: WALKS_FILTER_DEFAULTS.sort, desc: true });
+          }}
+          onRow={(r) => ({ onClick: () => open(r), style: { cursor: hrefOf(r) ? "pointer" : "default" } })}
+        />
+      </Space>
+    </Card>
+  );
+}

@@ -94,6 +94,7 @@ const CohortEventsCatalog = React.lazy(() => import("./events/cohortEventsCatalo
 const CohortRnaPanel = React.lazy(() => import("./cohort/cohortRnaPanel"));
 const CohortConvergencePanel = React.lazy(() => import("./cohort/cohortConvergencePanel"));
 const CohortAmpliconPanel = React.lazy(() => import("./cohort/cohortAmpliconPanel"));
+const CohortWalksPanel = React.lazy(() => import("./cohort/cohortWalksPanel"));
 const CohortFiguresPanel = React.lazy(() => import("./figures/cohortFiguresPanel"));
 const CohortCnExpressionPanel = React.lazy(() => import("./cohort/cohortCnExpressionPanel"));
 const CohortRnaHighlights = React.lazy(() => import("./cohort/cohortRnaHighlights"));
@@ -776,6 +777,11 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
         {view === "amplicons" && (
           <Col span={24}>
             <CohortAmpliconPanel summaries={summaries} files={files} cnRows={rows} chromoBins={chromoBins} />
+          </Col>
+        )}
+        {view === "walks" && (
+          <Col span={24}>
+            <CohortWalksPanel dataset={datasets.find((d) => `${d.id}` === `${summaries[0]?.record.datasetId}`) || currentDataset || null} />
           </Col>
         )}
         {view === "ecplast" && (
