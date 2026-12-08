@@ -14,6 +14,10 @@ import {
   writeGroupState,
   groupOfCell,
   focusCellOf,
+  readGroupOnly,
+  readGrouping,
+  resolveGrouping,
+  cardViewsOf,
 } from "./groupGraphs";
 
 const groups = groupsOf([
@@ -21,16 +25,20 @@ const groups = groupsOf([
   { id: "c2", label: "clone c2", cells: ["b"], graph: "T0/PB_c2", segments: { c: ["1", "2"], s: [1, 1], e: [100, 50], y: [2, 4] } },
 ]);
 
-test("URL state: view, pick (max 3, known ids), summary rows, order", () => {
+test("URL state: view, pick (unbounded, known ids), summary rows, order", () => {
   expect(readGroupView("")).toBe("both");
   expect(readGroupView("?view=both")).toBe("both");
   expect(readGroupView("?view=nonsense")).toBe("both");
   expect(readGroupView("?view=cells")).toBe("cells");
-  expect(readGroupPick("?group=c1,c2,c3,c4")).toEqual(["c1", "c2", "c3"]);
+  expect(readGroupPick("?group=c1,c2,c3,c4")).toEqual(["c1", "c2", "c3", "c4"]);
+  expect(readGroupPick("?groups=c2,c1")).toEqual(["c2", "c1"]);
   expect(readGroupPick("?group=c1,zz", ["c1", "c2"])).toEqual(["c1"]);
   expect(readSummaryRows("")).toBe(true);
   expect(readSummaryRows("?gsum=0")).toBe(false);
   expect(readGroupOrder("?gorder=tree")).toBe("tree");
+  expect(readGroupOrder("", "tree")).toBe("tree");
+  expect(readGroupOrder("?gorder=groups", "tree")).toBe("groups");
+  expect(readGroupOrder("", null)).toBe("groups");
   expect(readGroupOrder("")).toBe("groups");
   expect(writeGroupState("?dataset=x&view=cells", { view: "both", pick: [] })).toBe("?dataset=x");
   expect(writeGroupState("?dataset=x", { view: "cells", pick: [] })).toBe("?dataset=x&view=cells");
@@ -76,4 +84,24 @@ test("brief 82: a clicked cell's group and the focus cell of a selection change"
   expect(focusCellOf(["a", "b"], ["a"])).toBe("a");
   expect(focusCellOf(["a"], [summaryIdOf("c1")])).toBe(null);
   expect(focusCellOf(["a"], [])).toBe(null);
+});
+
+test("brief 95: only / grouping / card views", () => {
+  expect(readGroupOnly("?only=1")).toBe(true);
+  expect(readGroupOnly("?only=0")).toBe(false);
+  expect(readGrouping("?gby=joint")).toBe("joint");
+  expect(readGrouping("")).toBe(null);
+  expect(writeGroupState("?groups=a,b&only=1", { view: "both", pick: ["a", "b"], only: true })).toBe("?group=a%2Cb&only=1");
+  expect(writeGroupState("?group=a&only=1", { view: "both", pick: [], only: true })).toBe("");
+  expect(writeGroupState("?group=a&only=1", { view: "both", pick: ["a"], only: false })).toBe("?group=a");
+  const bundle = { groups: [{ id: "p1", graph: "g" }, { id: "p2" }], groupings: [{ id: "pc", label: "plate x clade" }, { id: "j", label: "joint", note: "rows only", groups: [{ id: "j1" }] }] };
+  expect(resolveGrouping(bundle, null)).toMatchObject({ active: "pc", groups: bundle.groups });
+  const j = resolveGrouping(bundle, "j");
+  expect(j.active).toBe("j");
+  expect(j.groups.map((g) => g.id)).toEqual(["j1"]);
+  expect(j.groupings.map((g) => [g.id, g.nGroups, g.nGraphs])).toEqual([["pc", 2, 1], ["j", 1, 0]]);
+  expect(resolveGrouping({ groups: [{ id: "x" }] }).groupings).toEqual([]);
+  expect(cardViewsOf({ card_views: { cells: "A", pseudobulks: "B" } })).toEqual({ cells: "A", pseudobulks: "B", label: null });
+  expect(cardViewsOf(null, { card_views: '{"cells": "A", "pseudobulks": "B"}' })).toMatchObject({ pseudobulks: "B" });
+  expect(cardViewsOf({ card_views: "x" }, {})).toBe(null);
 });

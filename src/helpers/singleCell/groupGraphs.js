@@ -8,10 +8,15 @@ export const VIEW_PARAM = "view";
 export const GROUP_PARAM = "group";
 export const SUMMARY_PARAM = "gsum";
 export const ORDER_PARAM = "gorder";
+// brief 95: ?groups= is accepted as an alias of ?group=; ?only=1 limits the heatmap to the picked groups; ?gby= the grouping
+export const GROUPS_ALIAS = "groups";
+export const ONLY_PARAM = "only";
+export const GROUPING_PARAM = "gby";
 export const VIEWS = ["cells", "graphs", "both"];
 // brief 82: Both is the default for reports with groups (cards without groups have no view switch)
 export const DEFAULT_VIEW = "both";
-export const MAX_GROUPS = 3;
+// brief 95: the pick (ticked groups) is unbounded (it also drives "Show selected only"); at most MAX_GROUPS graphs stack
+export const MAX_GROUPS = 6;
 // a group's summary row: a pseudo-cell id that cannot clash with a record id
 export const SUMMARY_PREFIX = "__group__:";
 export const summaryIdOf = (groupId) => `${SUMMARY_PREFIX}${groupId}`;
@@ -32,27 +37,81 @@ export function readGroupView(search) {
   return VIEWS.includes(v) ? v : DEFAULT_VIEW;
 }
 
-/** ?group=a,b,c -> ids (at most MAX_GROUPS, known ones only when `known` is given). */
+/** ?group=a,b,c (or ?groups=) -> ids (known ones only when `known` is given). */
 export function readGroupPick(search, known = null) {
-  const raw = params(search).get(GROUP_PARAM);
+  const p = params(search);
+  const raw = p.get(GROUP_PARAM) || p.get(GROUPS_ALIAS);
   if (!raw) return [];
   const ids = [...new Set(raw.split(",").map((s) => s.trim()).filter(Boolean))];
-  const ok = known ? ids.filter((id) => known.includes(id)) : ids;
-  return ok.slice(0, MAX_GROUPS);
+  return known ? ids.filter((id) => known.includes(id)) : ids;
+}
+
+/** ?only=1: the heatmap shows the picked groups' rows only (brief 95). */
+export const readGroupOnly = (search) => params(search).get(ONLY_PARAM) === "1";
+
+/** ?gby=<grouping id> (brief 95), or null. */
+export const readGrouping = (search) => params(search).get(GROUPING_PARAM) || null;
+
+/**
+ * Groupings of a bundle (brief 95): bundle.groupings = [{ id, label, note, groups? }] (a grouping without its own
+ * groups uses bundle.groups). Returns { groups (raw, of the active grouping), groupings: [{ id, label, note, nGraphs }],
+ * active }. Without groupings: the bundle's groups as the only (unnamed) grouping.
+ */
+export function resolveGrouping(bundle, wanted = null) {
+  const base = Array.isArray(bundle?.groups) ? bundle.groups : [];
+  const list = Array.isArray(bundle?.groupings) ? bundle.groupings.filter((g) => g && g.id != null) : [];
+  if (!list.length) return { groups: base, groupings: [], active: null };
+  const groupsOfEntry = (e) => (Array.isArray(e.groups) ? e.groups : base);
+  const groupings = list.map((e) => ({
+    id: `${e.id}`,
+    label: `${e.label ?? e.id}`,
+    note: e.note || null,
+    nGroups: groupsOfEntry(e).length,
+    nGraphs: groupsOfEntry(e).filter((g) => g && g.graph).length,
+  }));
+  const hit = list.find((e) => `${e.id}` === `${wanted}`) || list[0];
+  return { groups: groupsOfEntry(hit), groupings, active: `${hit.id}` };
+}
+
+/**
+ * Two reports shown as one card (brief 95): record / bundle field card_views = { cells: <report>, pseudobulks: <report> }
+ * (an object, or its JSON text). Returns { cells, pseudobulks } or null.
+ */
+export function cardViewsOf(...sources) {
+  for (const src of sources) {
+    let v = src?.card_views;
+    if (typeof v === "string") {
+      try {
+        v = JSON.parse(v);
+      } catch (e) {
+        v = null;
+      }
+    }
+    if (v && typeof v === "object" && v.cells && v.pseudobulks) return { cells: `${v.cells}`, pseudobulks: `${v.pseudobulks}`, label: v.label ? `${v.label}` : null };
+  }
+  return null;
 }
 
 /** ?gsum=0 hides the summary rows (default shown). */
 export const readSummaryRows = (search) => params(search).get(SUMMARY_PARAM) !== "0";
-/** ?gorder=tree keeps the tree (summary rows go below it); default: group blocks. */
-export const readGroupOrder = (search) => (params(search).get(ORDER_PARAM) === "tree" ? "tree" : "groups");
+/** ?gorder=tree|groups, else the bundle's row_order ("tree" keeps the tree, summary rows below it); default: group blocks. */
+export const readGroupOrder = (search, fallback = null) => {
+  const v = params(search).get(ORDER_PARAM) || fallback;
+  return v === "tree" ? "tree" : "groups";
+};
 
-/** The search string with the view / pick written (defaults dropped). */
-export function writeGroupState(search, { view, pick }) {
+/** The search string with the view / pick / only written (defaults dropped; ?groups= folds into ?group=). */
+export function writeGroupState(search, { view, pick, only = undefined }) {
   const p = params(search);
   if (view && view !== DEFAULT_VIEW) p.set(VIEW_PARAM, view);
   else p.delete(VIEW_PARAM);
-  if (pick && pick.length) p.set(GROUP_PARAM, pick.slice(0, MAX_GROUPS).join(","));
+  p.delete(GROUPS_ALIAS);
+  if (pick && pick.length) p.set(GROUP_PARAM, pick.join(","));
   else p.delete(GROUP_PARAM);
+  if (only !== undefined) {
+    p.delete(ONLY_PARAM); // written last, after group=
+    if (only && pick && pick.length) p.set(ONLY_PARAM, "1");
+  }
   const s = p.toString();
   return s ? `?${s}` : "";
 }

@@ -207,7 +207,8 @@ export default function SingleCellTab() {
         <Col span={24}>
           <HicScPanel />
         </Col>
-        {groupView.active && (
+        {/* brief 95: the card's toggle row on every single-cell report (view, grouping, QC-fail hide, group chips) */}
+        {patient && (cells || []).length > 0 && (
           <Col span={24}>
             <GroupViewBar state={groupView} />
           </Col>

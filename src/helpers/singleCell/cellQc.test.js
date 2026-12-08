@@ -52,7 +52,7 @@ describe("coverage QC", () => {
     expect(thresholdsFromSearch("?tab=7")).toBeNull();
     expect(withCovQcSearch("?tab=7", true)).toBe("?tab=7&hidelowqc=1");
     expect(withCovQcSearch("?tab=7", true, { mapd: 0.3 })).toBe("?tab=7&hidelowqc=1&qcthr=mapd%3A0.3");
-    expect(withCovQcSearch("?tab=7&hidelowqc=1&qcthr=mapd:0.3", false)).toBe("?tab=7");
+    expect(withCovQcSearch("?tab=7&hidelowqc=1&qcthr=mapd:0.3", false)).toBe("?tab=7&hidelowqc=0");
   });
   it("feeds the global cell filter only when the toggle is on", () => {
     const cells = [good, noisy, dropout, noMetrics];

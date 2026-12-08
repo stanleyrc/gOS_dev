@@ -32,7 +32,7 @@ import {
   snvFromSparse,
 } from "../../helpers/singleCell/cellFiles";
 import { orderUnitsByType, pickerConfig, typeOfCell } from "../../helpers/singleCell/trackBrowser/graphPicker";
-import { applyGroups, groupBlockOrder, groupsOf, readGroupOrder, readSummaryRows, summaryCells, summaryGenome } from "../../helpers/singleCell/groupGraphs";
+import { applyGroups, cardViewsOf, groupBlockOrder, groupsOf, readGroupOrder, readGrouping, readSummaryRows, resolveGrouping, summaryCells, summaryGenome } from "../../helpers/singleCell/groupGraphs";
 import { parseRnaSummary } from "../../helpers/singleCell/staticRna";
 import { normalizeFusions } from "../../helpers/singleCell/rnaFusions";
 import { normalizeBreakpointTranscripts, normalizeDnaSupport, normalizeFusionIsoforms } from "../../helpers/singleCell/breakpointRna";
@@ -173,7 +173,11 @@ function* fetchSingleCellData(action = {}) {
     const pcData = (k) => (precompute[k].status === "ok" ? precompute[k].data : null);
     // brief 74: cell groups (cells_bundle.json "groups"): members take the group as clone; one summary row per group
     const bundle = yield call(loadGraphBundle, dataset, id, cancelToken);
-    const groups = groupsOf(bundle?.groups);
+    // brief 95: a report may offer several groupings (bundle.groupings, ?gby=), e.g. plate x clade vs joint clade
+    const grouping = resolveGrouping(bundle, readGrouping(typeof window !== "undefined" ? window.location.search : ""));
+    const groups = groupsOf(grouping.groups);
+    // brief 95: a cells report and its pseudobulk-graph picker shown as one card (card_views on either record)
+    const cardViews = cardViewsOf(bundle, metadata, own);
     const grouped = groups.length ? applyGroups(recordCells, groups) : { cells: recordCells, clones: [] };
     const cells = grouped.cells;
     const cellsWithPrecompute = mergePrecomputeIntoCells(cells, {
@@ -299,7 +303,7 @@ function* fetchSingleCellData(action = {}) {
       order = [...tree.data.layout.leaves, ...order.filter((c) => unplaced.has(c))];
     }
     // brief 74: groups -> rows in group blocks (each led by its summary row; cells in the tree's order inside a block),
-    // unless the report has its own tree.nwk or the link asks for the tree (?gorder=tree: summary rows go below the tree)
+    // unless the link (?gorder=tree) or the bundle (row_order "tree") asks for the tree: summary rows then go below it
     let shownTree = tree;
     let shownCells = cellsWithPrecompute;
     let shownCn = cn;
@@ -307,7 +311,9 @@ function* fetchSingleCellData(action = {}) {
       const search = typeof window !== "undefined" ? window.location.search : "";
       const withSummary = readSummaryRows(search);
       const sums = withSummary ? summaryCells(groups, patientKey) : [];
-      if (treeFile.status !== "ok" && readGroupOrder(search) === "groups") {
+      // brief 82: group blocks by default even with a tree.nwk (cells keep the tree's order inside their block, so a
+      // clade's rows are contiguous); ?gorder=tree, or a bundle with row_order "tree", keeps the tree layout
+      if (readGroupOrder(search, bundle?.row_order) === "groups") {
         order = groupBlockOrder(order, groups, { summary: withSummary });
         shownTree = { ...missing(), method: "groups" };
       } else {
@@ -338,6 +344,9 @@ function* fetchSingleCellData(action = {}) {
       precompute,
       cloneColors: cloneColorMap(cells, [...grouped.clones, ...(metadata?.clones || own.clones || [])]),
       groups: groups.length ? groups.map(({ segments, ...g }) => g) : null,
+      groupings: grouping.groupings,
+      grouping: grouping.active,
+      cardViews,
       order,
       tree: shownTree,
       cn: shownCn,
