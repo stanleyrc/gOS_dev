@@ -19,3 +19,23 @@ export function withoutCohortCards(records = [], dataset) {
   if (!cards.size) return records;
   return records.filter((r) => !((isPatientRecord(r) || isCellRecord(r)) && cards.has(patientKeyOf(r))));
 }
+
+const isCardPatient = (r, cards) => isPatientRecord(r) && cards.has(patientKeyOf(r));
+
+/** Stable reorder: the dataset's cohort-card patient records first (in scDefaults order), then the rest in their given order. */
+export function pinCohortCards(records = [], dataset) {
+  const cards = cohortCardReports(dataset);
+  if (!cards.size || !records.some((r) => isCardPatient(r, cards))) return records;
+  const order = [...cards];
+  const pinned = records.filter((r) => isCardPatient(r, cards)).sort((a, b) => order.indexOf(patientKeyOf(a)) - order.indexOf(patientKeyOf(b)));
+  return [...pinned, ...records.filter((r) => !isCardPatient(r, cards))];
+}
+
+/** The cohort-card patient records of `records` (empty when the dataset lists none). */
+export function cohortCardRecords(records = [], dataset) {
+  const cards = cohortCardReports(dataset);
+  return cards.size ? records.filter((r) => isCardPatient(r, cards)) : [];
+}
+
+/** Whether a list record is a cohort card of `dataset` (for the "Cohort" badge). */
+export const isCohortCardRecord = (record, dataset) => isCardPatient(record, cohortCardReports(dataset));

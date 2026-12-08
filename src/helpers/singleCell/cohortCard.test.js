@@ -1,4 +1,4 @@
-import { cohortCardReports, isCohortCard, withoutCohortCards } from "./cohortCard";
+import { cohortCardRecords, cohortCardReports, isCohortCard, isCohortCardRecord, pinCohortCards, withoutCohortCards } from "./cohortCard";
 import { cohortSummaries } from "./cellFiles";
 
 const records = [
@@ -36,5 +36,28 @@ describe("cohort cards", () => {
     const summaries = cohortSummaries(kept);
     expect(summaries.map((s) => s.caseReportId)).toEqual(["P1", "P2"]);
     expect(summaries.reduce((n, s) => n + s.nCells, 0)).toBe(3);
+  });
+});
+
+describe("pinning cohort cards in the list", () => {
+  const list = [records[0], records[3], records[5], { pair: "BULK1" }];
+  it("moves card patient records first and keeps the rest in order", () => {
+    expect(pinCohortCards(list, withCard).map((r) => r.pair)).toEqual(["CARD", "P1", "P2", "BULK1"]);
+  });
+  it("orders several cards by scDefaults order", () => {
+    const two = { scDefaults: { cohortCardReports: ["P2", "CARD"] } };
+    expect(pinCohortCards(list, two).map((r) => r.pair)).toEqual(["P2", "CARD", "P1", "BULK1"]);
+  });
+  it("returns the same array without cards or without a matching record", () => {
+    expect(pinCohortCards(list, { id: "x" })).toBe(list);
+    expect(pinCohortCards([records[0]], withCard)).toEqual([records[0]]);
+    expect(pinCohortCards(undefined, withCard)).toEqual([]);
+  });
+  it("finds card records and flags them", () => {
+    expect(cohortCardRecords(records, withCard).map((r) => r.pair)).toEqual(["CARD"]);
+    expect(cohortCardRecords(records, {})).toEqual([]);
+    expect(isCohortCardRecord(records[5], withCard)).toBe(true);
+    expect(isCohortCardRecord(records[6], withCard)).toBe(false);
+    expect(isCohortCardRecord(records[5], {})).toBe(false);
   });
 });

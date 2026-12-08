@@ -18,7 +18,7 @@ import {
   cohortSummaries,
   medianCnRow,
 } from "../../helpers/singleCell/cellFiles";
-import { withoutCohortCards } from "../../helpers/singleCell/cohortCard";
+import { cohortCardRecords, withoutCohortCards } from "../../helpers/singleCell/cohortCard";
 import { maskChrX, CHRX_MASK_NOTE } from "../../helpers/singleCell/chrxMask";
 import {
   binLabel,
@@ -163,6 +163,7 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
   // cohort cards (scDefaults.cohortCardReports) mirror other reports' samples: left out so each sample appears once
   const currentDataset = useSelector((state) => state.Settings.dataset);
   const datafiles = useMemo(() => withoutCohortCards(allDatafiles, currentDataset), [allDatafiles, currentDataset]);
+  const cohortCards = useMemo(() => cohortCardRecords(allDatafiles, currentDataset), [allDatafiles, currentDataset]);
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const datasetRecords = useSelector((state) => state.Datasets.records);
@@ -574,6 +575,12 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
               {cohortFiles.progress < 100 && <Progress percent={cohortFiles.progress} size="small" style={{ width: 160 }} />}
             </Space>
             <Space size={12} wrap>
+            {cohortCards.map((card) => (
+              <Button key={card.pair} type="primary" size="small" data-testid="open-cohort-card"
+                onClick={() => dispatch(datasetsActions.openCaseReport(card.datasetId || currentDataset?.id, card.caseReportId ?? card.pair, { allowNewTab: true }))}>
+                {cohortCards.length > 1 ? `Open cohort card: ${card.patient_id}` : "Open cohort card"}
+              </Button>
+            ))}
             <Tooltip title={t("components.single-cell.cohort.clade-filter-help")}>
               <Space size={6}>
                 <Switch size="small" checked={cladeFilterOn} onChange={setCladeFilterOn} />

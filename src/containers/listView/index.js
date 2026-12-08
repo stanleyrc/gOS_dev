@@ -59,6 +59,7 @@ import {
   sourceDatasetHasField,
 } from "../../helpers/browseScope";
 import { userAuthRepository } from "../../helpers/userAuth";
+import { isCohortCardRecord } from "../../helpers/singleCell/cohortCard";
 import PatientCaseCard from "../../components/singleCell/patientCaseCard";
 import { cardFullText } from "../../helpers/coverageNormalization";
 import { currentCohortView, peekHelpTarget, subscribeCohortView, subscribeHelpTarget } from "../../helpers/singleCell/helpNav";
@@ -1296,6 +1297,7 @@ export class ListView extends Component {
                                   onClick={(e) => handleCardClick(e, d)}
                                   extraTitle={
                                     <>
+                                      {isCohortCardRecord(d, this.props.dataset) && <Tag color="blue" data-testid="cohort-card-badge" style={{ marginInlineEnd: 4 }}>Cohort</Tag>}
                                       <DataTypeBadges types={d[DATA_TYPE_FIELD]} />
                                       <ReportVersionsChip record={d} onOpen={(e, v) => handleCardClick(e, v)} />
                                     </>

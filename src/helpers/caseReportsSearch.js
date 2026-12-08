@@ -1,4 +1,5 @@
 import * as d3 from "d3";
+import { pinCohortCards } from "./singleCell/cohortCard";
 import {
   defaultSearchFilters,
   getValueByPath,
@@ -370,13 +371,15 @@ export const searchCaseReportRecords = (
   const matchedRecords = isDedupeOn(searchFilters || {}, datasetFeature(externalData?.dataset, "homeDedupe"))
     ? dedupeReports(filtered)
     : filtered;
+  // dataset cohort cards (scDefaults.cohortCardReports) always lead the list, whatever the sort
+  const pinned = pinCohortCards(matchedRecords, externalData?.dataset);
   const page = searchFilters?.page || defaultSearchFilters().page;
   const perPage =
     searchFilters?.per_page || defaultSearchFilters().per_page;
 
   return {
-    matchedRecords,
-    pageRecords: matchedRecords.slice((page - 1) * perPage, page * perPage),
+    matchedRecords: pinned,
+    pageRecords: pinned.slice((page - 1) * perPage, page * perPage),
   };
 };
 
