@@ -26,6 +26,7 @@ import { defaultHicLayout, hicLayoutFromSpec, hicLayoutToSpec, loadHicLayout, sa
 import PairedHicView from "./pairedHicView";
 import useUnitData from "./useUnitData";
 import { covTilesBase, loadCovTilesIndex } from "./covTilesLoader";
+import HeatRowsPanel from "./heatRowsPanel";
 import { COLORS, drawGenes, drawJunctions, drawRuler, drawTree, hitTest, setupCanvas } from "./draw";
 import { CanvasRow, ExtraRow, GraphPlotRow, NoteRow } from "./trackRow";
 import CellHeatmapPanel from "../cellHeatmapPanel";
@@ -226,6 +227,9 @@ export default function TrackBrowserPanel() {
   // smooth zoom / pan: true while a wheel or drag gesture runs (rows draw on canvas, y scales frozen)
   const [interacting, setInteracting] = useState(false);
   const [mode, setMode] = useState(() => (urlParam("tbmode") === "cells" ? "cells" : "pseudobulk"));
+  // CN heat map of all cells + server-side clade rows from the coverage tiles (?tbheat=1)
+  const [heat, setHeat] = useState(() => urlParam("tbheat") === "1");
+  useEffect(() => setUrlParam("tbheat", heat ? "1" : null), [heat]);
   const [expanded, setExpanded] = useState({});
   // graph rows: the standard gOS genome-graph component ("ggraph", default) or the compact canvas drawing (alternative)
   const [graphStyle, setGraphStyle] = useState(() => (urlParam("tbstyle") === "canvas" ? "canvas" : "ggraph"));
@@ -492,18 +496,6 @@ export default function TrackBrowserPanel() {
   const { items, total } = useMemo(() => rowOffsets(rowsList, effBase, ov, tracksOn, ROW_GAP), [rowsList, effBase, ov, tracksOn]);
   const bodyH = Math.max(60, Math.min(viewH, total));
   const visibleItems = useMemo(() => items.filter((it) => it.top + it.height >= scrollTop - 200 && it.top <= scrollTop + bodyH + 200), [items, scrollTop, bodyH]);
-  const coverageIds = useMemo(() => {
-    if (!showCov) return [];
-    const ids = visibleItems.filter((it) => it.row.kind === "cell" && it.coverage > 0).map((it) => it.row.id);
-    pinned.forEach((k) => k.startsWith("cell:") && ids.push(k.slice(5)));
-    if (hicLayout.hicMode === "paired") hic.units.forEach((id) => ids.push(id));
-    return ids;
-  }, [visibleItems, showCov, pinned, hicLayout.hicMode, hic.units]);
-
-  const extraKeys = useMemo(() => ["allelic", "hets", "snv"].filter((k) => tracksState[k]), [tracksState]);
-  const extraIds = useMemo(() => (extraKeys.length ? visibleItems.filter((it) => it.row.kind === "cell").map((it) => it.row.id) : []), [extraKeys, visibleItems]);
-  // the toggles' files are probed (HEAD) for the shown graphs of picker reports, and for up to 40 rows elsewhere
-  const probeIds = useMemo(() => (!trackToggles ? [] : picker ? unitIds : unitIds.slice(0, 40)), [trackToggles, picker, unitIds]);
   // coverage tiles (gos-cov-tiles/1) where the dataset has them (covTilesPath); else each row's coverage.arrow
   const tilesBase = covTilesBase(dataset, patientId);
   // undefined while the index is being read (no coverage.arrow requests meanwhile), null when there are no tiles
@@ -516,6 +508,19 @@ export default function TrackBrowserPanel() {
       alive = false;
     };
   }, [tilesBase]);
+  const heatOn = heat && Boolean(covTiles);
+  const coverageIds = useMemo(() => {
+    if (!showCov || heatOn) return [];
+    const ids = visibleItems.filter((it) => it.row.kind === "cell" && it.coverage > 0).map((it) => it.row.id);
+    pinned.forEach((k) => k.startsWith("cell:") && ids.push(k.slice(5)));
+    if (hicLayout.hicMode === "paired") hic.units.forEach((id) => ids.push(id));
+    return ids;
+  }, [visibleItems, showCov, pinned, hicLayout.hicMode, hic.units, heatOn]);
+
+  const extraKeys = useMemo(() => ["allelic", "hets", "snv"].filter((k) => tracksState[k]), [tracksState]);
+  const extraIds = useMemo(() => (extraKeys.length ? visibleItems.filter((it) => it.row.kind === "cell").map((it) => it.row.id) : []), [extraKeys, visibleItems]);
+  // the toggles' files are probed (HEAD) for the shown graphs of picker reports, and for up to 40 rows elsewhere
+  const probeIds = useMemo(() => (!trackToggles ? [] : picker ? unitIds : unitIds.slice(0, 40)), [trackToggles, picker, unitIds]);
   const data = useUnitData({
     dataPath, patient: patientId, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles,
     extraKeys, extraIds, probeIds, probeKeys: ["cov", "allelic", "hets", "snv"],
@@ -1137,6 +1142,11 @@ export default function TrackBrowserPanel() {
       <>
       <Space wrap style={{ marginBottom: 6 }}>
         <Segmented size="small" value={mode} onChange={(v) => { setMode(v); setScrollTop(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }} options={[{ label: "clade pseudobulk", value: "pseudobulk" }, { label: "all cells + tree", value: "cells" }]} />
+        {covTiles ? (
+          <Tooltip title="Every cell as a thin CN row (tree order) with the clades' mean CN on top, read from the coverage tiles and painted in one pass; replaces the per-cell rows below">
+            <Space size={4}><Switch size="small" checked={heat} onChange={setHeat} /><Text>CN heat map</Text></Space>
+          </Tooltip>
+        ) : null}
         {mode === "pseudobulk" && <Space size={4}><Text>clade junctions ≥</Text><InputNumber size="small" min={0} max={100} value={minSupport} onChange={(v) => setMinSupport(v ?? 0)} style={{ width: 62 }} /><Text>% of cells</Text></Space>}
         {mode === "pseudobulk" && <Button size="small" onClick={() => setExpanded(Object.values(expanded).some(Boolean) ? {} : Object.fromEntries(Object.keys(allUnits.groups).map((g) => [g, true])))}>{Object.values(expanded).some(Boolean) ? "collapse all" : "expand all"}</Button>}
         {!trackToggles && <Space size={4}><Switch size="small" checked={showGraph} onChange={setShowGraph} /><Text>graph</Text></Space>}
@@ -1244,7 +1254,10 @@ export default function TrackBrowserPanel() {
             yNote={multiSample ? `Graph y: ${ySample ? "per sample" : "shared across units"}.` : ""} versionNote={hicDataVersion(unitsJson, hicList)}
           />
         )}
-        <div ref={scrollRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} style={{ height: hicUnits.length > 0 && hicLayout.hicMode === "paired" ? 0 : bodyH, overflowY: "auto", overflowX: "hidden", position: "relative", borderTop: hicUnits.length > 0 && hicLayout.hicMode === "paired" ? "none" : "1px solid #ddd" }}>
+        {heatOn && (
+          <HeatRowsPanel covTiles={covTiles} cellUnits={orderedUnits} groupColor={groupColor} windows={windows} slots={slots} leftW={leftW} gapX={gapX} width={width} chromoBins={chromoBins} maxH={viewH} />
+        )}
+        <div ref={scrollRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} style={{ display: heatOn ? "none" : undefined, height: hicUnits.length > 0 && hicLayout.hicMode === "paired" ? 0 : bodyH, overflowY: "auto", overflowX: "hidden", position: "relative", borderTop: hicUnits.length > 0 && hicLayout.hicMode === "paired" ? "none" : "1px solid #ddd" }}>
           <div style={{ height: total, position: "relative" }}>
             {treeW > 0 && <canvas ref={treeRef} onClick={onTreeClick} style={{ position: "sticky", top: 0, display: "block", cursor: "pointer", zIndex: 2 }} title="click a node: show its clade" />}
             <div style={{ position: "absolute", left: 0, top: 0, width, height: total }}>{visibleItems.map((it) => renderRow(it))}</div>
