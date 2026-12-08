@@ -31,7 +31,7 @@ const CONCURRENCY = 4;
  */
 export default function useUnitData({
   dataPath, patient, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles, extraKeys = [], extraIds = [], probeIds = [], probeKeys = [],
-  covTiles = null, windows = [], widthPx = 1000, chromoBins = null,
+  covTiles = null, covTilesPending = false, windows = [], widthPx = 1000, chromoBins = null,
 }) {
   const store = useRef({ graphs: new Map(), coverage: new Map(), extra: new Map(), status: new Map(), lru: [], xlru: [] });
   const [version, setVersion] = useState(0);
@@ -97,7 +97,7 @@ export default function useUnitData({
 
   // coverage: rows in view first
   useEffect(() => {
-    if (!coverageTrack) return;
+    if (!coverageTrack || covTilesPending) return; // wait for the tiles index: rows it holds never read coverage.arrow
     const s = store.current;
     coverageIds.forEach((id) => {
       const key = `cov:${id}`;
@@ -135,7 +135,7 @@ export default function useUnitData({
     });
     pump();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coverageIds.join("|"), coverageTrack?.url, dataPath, covTiles]);
+  }, [coverageIds.join("|"), coverageTrack?.url, dataPath, covTiles, covTilesPending]);
 
   // coverage tiles (gos-cov-tiles/1): the rows in view, at the resolution where bins ~ pixels, for the shown windows
   // only; the previous windows' data stay drawn (global x) until the new read lands

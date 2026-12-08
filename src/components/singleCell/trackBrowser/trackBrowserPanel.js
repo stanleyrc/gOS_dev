@@ -506,10 +506,11 @@ export default function TrackBrowserPanel() {
   const probeIds = useMemo(() => (!trackToggles ? [] : picker ? unitIds : unitIds.slice(0, 40)), [trackToggles, picker, unitIds]);
   // coverage tiles (gos-cov-tiles/1) where the dataset has them (covTilesPath); else each row's coverage.arrow
   const tilesBase = covTilesBase(dataset, patientId);
-  const [covTiles, setCovTiles] = useState(null);
+  // undefined while the index is being read (no coverage.arrow requests meanwhile), null when there are no tiles
+  const [covTiles, setCovTiles] = useState(tilesBase ? undefined : null);
   useEffect(() => {
     let alive = true;
-    setCovTiles(null);
+    setCovTiles(tilesBase ? undefined : null);
     loadCovTilesIndex(tilesBase).then((t) => alive && setCovTiles(t));
     return () => {
       alive = false;
@@ -518,7 +519,7 @@ export default function TrackBrowserPanel() {
   const data = useUnitData({
     dataPath, patient: patientId, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles,
     extraKeys, extraIds, probeIds, probeKeys: ["cov", "allelic", "hets", "snv"],
-    covTiles, windows, widthPx: Math.max(160, width - 300), chromoBins,
+    covTiles: covTiles || null, covTilesPending: covTiles === undefined, windows, widthPx: Math.max(160, width - 300), chromoBins,
   });
   const statusOf = useCallback(
     (k, id) => (k === "graph" ? data.status.get(`graph:${id}`) : data.status.get(`has:${k}:${id}`) || (k === "cov" ? data.status.get(`cov:${id}`) : undefined)),
