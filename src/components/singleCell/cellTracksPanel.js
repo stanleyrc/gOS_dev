@@ -29,6 +29,24 @@ const HET_BLOCKS_RANGE = [0, 0.5]; // minor allele fraction
 const HET_SNPS_RANGE = [0, 1]; // BAF = alt / depth
 const noNotification = { status: null, heading: null, messages: [] };
 
+// het SNP scatter whose values exceed a BAF (allele CN per SNP), cached per decoded object
+const hetsScale = new WeakMap();
+export const hetsOnCnScale = (data) => {
+  const ys = data && data.dataPointsY1;
+  if (!ys || typeof ys !== "object") return false;
+  if (!hetsScale.has(data)) {
+    let cn = false;
+    for (let i = 0; i < ys.length; i += 1) {
+      if (ys[i] > 1.001) {
+        cn = true;
+        break;
+      }
+    }
+    hetsScale.set(data, cn);
+  }
+  return hetsScale.get(data);
+};
+
 // Converted genome graphs, keyed by the raw JSON object so panels get
 // stable references (they compare props by identity).
 const genomeCache = new WeakMap();
@@ -122,6 +140,8 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
     );
   }
   const isHets = track === "hetsnps";
+  // brief 102: hetsnps.arrow as allele CN (two colors per SNP, values above 1: datac / gOS pileups) is drawn on the CN range, not as BAF
+  const hetsCn = isHets && hetsOnCnScale(data);
   return (
     <ScatterPlotPanel
       {...{
@@ -139,9 +159,9 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
         chromoBins,
         visible: true,
         height,
-        yAxisTitle: isHets ? t("components.single-cell.tracks.hetsnps-y") : data.hasFit ? t("components.tracks-modal.coverage-copy-number") : t("components.tracks-modal.coverage-count"),
+        yAxisTitle: hetsCn ? t("components.tracks-modal.allelic-plot-y-axis-title") : isHets ? t("components.single-cell.tracks.hetsnps-y") : data.hasFit ? t("components.tracks-modal.coverage-copy-number") : t("components.tracks-modal.coverage-count"),
         yAxis2Title: t("components.tracks-modal.coverage-count"),
-        commonRangeY: isHets ? HET_SNPS_RANGE : track === "coverage" && data.hasFit ? commonRangeY : null,
+        commonRangeY: hetsCn ? commonRangeY : isHets ? HET_SNPS_RANGE : track === "coverage" && data.hasFit ? commonRangeY : null,
         windowRangesY: track === "coverage" && data.hasFit ? windowRangesY : null,
       }}
     />

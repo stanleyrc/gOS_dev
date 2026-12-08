@@ -484,7 +484,7 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
             <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="coverage" chromoBins={chromoBins} range={covOk ? range : null} windowRange={wr && covOk ? wr.coverage : null} data={cov || LOADING} />
           )}
           {on("allelic") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="allelic" chromoBins={chromoBins} range={allelicRange} />}
-          {on("hetsnps") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track={storedTrack("hetsnps", hetMode)} chromoBins={chromoBins} />}
+          {on("hetsnps") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track={storedTrack("hetsnps", hetMode)} chromoBins={chromoBins} range={allelicRange} />}
           {on("mutations") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="mutations" chromoBins={chromoBins} />}
           {cellTracks && memberSel.length > shownCells.length && (
             <Col span={24}>
@@ -495,7 +495,7 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
             <Col span={24} key={`cell:${cellId}`} data-focus-cell-coverage={cellId} data-pb-cell={cellId}>
               <Row gutter={[16, 6]}>
                 {cellTrackKeys.map((track) => (
-                  <UnitTrack key={track} dataset={dataset} unit={cellId} label={cellId} track={track} chromoBins={chromoBins} range={track === "total" || track === "coverage" || track === "allelic" ? range : null} />
+                  <UnitTrack key={track} dataset={dataset} unit={cellId} label={cellId} track={track} chromoBins={chromoBins} range={track === "total" || track === "coverage" || track === "allelic" || track === "hetsnps" ? range : null} />
                 ))}
               </Row>
             </Col>
