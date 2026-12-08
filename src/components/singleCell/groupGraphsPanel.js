@@ -179,7 +179,8 @@ export function GroupViewBar({ state }) {
   const caseId = patient?.caseReportId;
   const onPicker = Boolean(cardViews && caseId === cardViews.pseudobulks);
   const viewValue = onPicker ? "graphs" : state.active ? state.view : "cells";
-  const viewOptions = state.active || cardViews ? VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v] })) : null;
+  // a cells report without groups (no Both) offers Cells | Pseudobulks only; the picker report shows its cells report's options
+  const viewOptions = state.active || onPicker ? VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v] })) : cardViews ? ["cells", "graphs"].map((v) => ({ value: v, label: VIEW_LABELS[v] })) : null;
   const onView = (v) => {
     if (cardViews && v === "graphs") {
       if (!onPicker) openReport(cardViews.pseudobulks);
