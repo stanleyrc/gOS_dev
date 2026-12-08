@@ -110,3 +110,15 @@ export function countFlagged(cells = []) {
   });
   return { flagged, assessed, unassessed: cells.length - assessed };
 }
+
+// Fields of the report header summary strip, in display order.
+export const SUMMARY_FIELDS = ["cells", "truncal", "subclonal", "tree", "hetDepth", "mapd", "hetSites", "flagged"];
+
+/**
+ * Fields of the summary strip to draw. `available`: { field: boolean } (false = the field would read
+ * "not available (...)"). Without `hideUnavailable` (dataset flag scDefaults.hideUnavailableSummary) every field is
+ * drawn; with it, only the available ones.
+ */
+export function shownSummaryFields(available = {}, hideUnavailable = false) {
+  return SUMMARY_FIELDS.filter((k) => !hideUnavailable || available[k] === true);
+}

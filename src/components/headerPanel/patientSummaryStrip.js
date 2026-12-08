@@ -10,7 +10,9 @@ import {
   currentTreeLabel,
   summarizeQc,
   summarizeTmb,
+  shownSummaryFields,
 } from "../../helpers/singleCell/patientSummary";
+import { datasetFeature } from "../../helpers/datasetFeatures";
 import QuantileLegend from "./quantileLegend";
 
 const { Text } = Typography;
@@ -62,21 +64,37 @@ export default function PatientSummaryStrip({ metadata }) {
   if (notCohortPatient(dataset, metadata)) return null;
   const usesQuantile = tmb && (tmb.truncalClass != null || tmb.subclonalClass != null);
   const qcWhy = sc.precompute?.qc?.status === "ok" ? "no tumor cells in qc.json" : "precompute/qc.json not exported for this patient";
+  // scDefaults.hideUnavailableSummary: leave out the fields that would read "not available (...)"
+  const shown = new Set(
+    shownSummaryFields(
+      {
+        cells: true,
+        truncal: tmb?.truncalPerMb != null,
+        subclonal: tmb?.subclonalPerMb != null,
+        tree: Boolean(tree) || sc.tree?.method === "picker" || sc.tree?.method === "groups",
+        hetDepth: qc?.hetDepth != null,
+        mapd: qc?.mapd != null,
+        hetSites: qc?.hetSites != null,
+        flagged: flagged.assessed > 0,
+      },
+      datasetFeature(dataset, "hideUnavailableSummary")
+    )
+  );
   const tmbWhy = tmbDoc.status === "loading" ? "loading" : tmbDoc.status === "none" ? "_cohort/patient_summary_261109.json not exported" : "no SNV calls for this patient yet";
 
   return (
     <div className="sc-patient-summary" data-testid="sc-patient-summary" style={{ marginTop: 8 }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, max-content))", gap: "6px 28px", alignItems: "start" }}>
-        <Item label="Cells" tip={`${counts.tumor} tumor and ${counts.normal} normal cells in the manifest`}>
+        {shown.has("cells") && <Item label="Cells" tip={`${counts.tumor} tumor and ${counts.normal} normal cells in the manifest`}>
           {fmt(counts.total, 0)} <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{`${counts.tumor} T / ${counts.normal} N`}</Text>
-        </Item>
-        <Item
+        </Item>}
+        {shown.has("truncal") && <Item
           label="Truncal SNVs/Mb (our calls)"
           tip={tmb ? `${TMB_LABEL}, Figure 1 version A: blood-filtered truncal calls at CN 2${tmb.truncalCorrected ? " (leakage-corrected central value, no blood normal)" : ""} per Mb of callable territory${tmb.truncalSites != null ? ` (${Math.round(tmb.truncalSites).toLocaleString("en-US")} sites)` : ""}. Colored by its quantile among ${tmb.nCohort} patients.` : undefined}
         >
           {tmb?.truncalPerMb != null ? <span style={{ color: classColor(tmb.truncalClass) }}>{fmt(tmb.truncalPerMb)}</span> : <NA why={tmbWhy} />}
-        </Item>
-        <Item
+        </Item>}
+        {shown.has("subclonal") && <Item
           label="Subclonal SNVs/Mb (our calls)"
           tip={tmb ? `${TMB_LABEL}, Figure 1 version A: median over tumor cells of the shared subclonal calls (clade with at least 3 supporting cells) per callable Mb of the cell. Colored by its quantile among ${tmb.nCohort} patients.` : undefined}
         >
@@ -88,22 +106,22 @@ export default function PatientSummaryStrip({ metadata }) {
           ) : (
             <NA why={tmbWhy} />
           )}
-        </Item>
-        <Item label="Tree" tip={tree ? `${tree.label}${tree.detail ? `. ${tree.detail}` : ""}` : undefined}>
+        </Item>}
+        {shown.has("tree") && <Item label="Tree" tip={tree ? `${tree.label}${tree.detail ? `. ${tree.detail}` : ""}` : undefined}>
           {tree ? <Tag color={tree.kind === "older" ? "gold" : tree.kind === "current" ? "green" : "default"} style={{ margin: 0, maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom" }}>{tree.label}</Tag> : sc.tree?.method === "picker" ? <Tag style={{ margin: 0 }}>no tree: graphs in type order</Tag> : sc.tree?.method === "groups" ? <Tag style={{ margin: 0 }}>group blocks (CN tree within groups)</Tag> : <NA why="no tree file and nothing to infer one from" />}
-        </Item>
-        <Item label="Median het-site depth" tip="Median over tumor cells of the read depth at germline heterozygous sites (precompute/qc.json)">
+        </Item>}
+        {shown.has("hetDepth") && <Item label="Median het-site depth" tip="Median over tumor cells of the read depth at germline heterozygous sites (precompute/qc.json)">
           {qc?.hetDepth != null ? `${fmt(qc.hetDepth, 1)}x` : <NA why={qcWhy} />}
-        </Item>
-        <Item label="Median MAPD" tip="Median absolute pairwise difference of 500 kb bin coverage over tumor cells; lower is cleaner (precompute/qc.json)">
+        </Item>}
+        {shown.has("mapd") && <Item label="Median MAPD" tip="Median absolute pairwise difference of 500 kb bin coverage over tumor cells; lower is cleaner (precompute/qc.json)">
           {qc?.mapd != null ? fmt(qc.mapd, 3) : <NA why={qcWhy} />}
-        </Item>
-        <Item label="Median het sites / cell" tip="Median over tumor cells of the germline heterozygous sites with usable reads (precompute/qc.json)">
+        </Item>}
+        {shown.has("hetSites") && <Item label="Median het sites / cell" tip="Median over tumor cells of the germline heterozygous sites with usable reads (precompute/qc.json)">
           {qc?.hetSites != null ? fmt(qc.hetSites, 0) : <NA why={qcWhy} />}
-        </Item>
-        <Item label="Flagged cells" tip={`Cells (tumor and normal) carrying a QC flag: doublet (biallelic hets in LOH), high allelic dropout, high MAPD, coverage not fitting integer CN, or failing the coverage QC thresholds. Counted among the ${flagged.assessed} cells that have QC calls${flagged.unassessed ? `; ${flagged.unassessed} of the ${counts.total} cells have none` : ""}.`}>
+        </Item>}
+        {shown.has("flagged") && <Item label="Flagged cells" tip={`Cells (tumor and normal) carrying a QC flag: doublet (biallelic hets in LOH), high allelic dropout, high MAPD, coverage not fitting integer CN, or failing the coverage QC thresholds. Counted among the ${flagged.assessed} cells that have QC calls${flagged.unassessed ? `; ${flagged.unassessed} of the ${counts.total} cells have none` : ""}.`}>
           {flagged.assessed ? <>{`${fmt(flagged.flagged, 0)} of ${fmt(flagged.assessed, 0)}`}<Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{flagged.unassessed ? " with QC calls" : " cells"}</Text></> : <NA why="no per-cell QC flags exported" />}
-        </Item>
+        </Item>}
       </div>
       {usesQuantile ? (
         <div style={{ marginTop: 4 }}>

@@ -1,4 +1,4 @@
-import { countFlagged, countTumorNormal, currentTreeLabel, describeTree, median, quantile, quantileClass, summarizeQc, summarizeTmb } from "./patientSummary";
+import { SUMMARY_FIELDS, shownSummaryFields, countFlagged, countTumorNormal, currentTreeLabel, describeTree, median, quantile, quantileClass, summarizeQc, summarizeTmb } from "./patientSummary";
 
 const row = (t, sub, perCell) => ({ truncal_per_mb: t, truncal_n: 100, truncal_corrected: false, subclonal_per_mb_median: sub, subclonal_per_cell_median: perCell });
 const doc = { patients: { A: row(0.5, 0.1, 5), B: row(1, 1, 9), C: row(2, 2, 20), D: row(3, 3, 30), E: row(4, 4, 40) } };
@@ -48,5 +48,18 @@ describe("patientSummary", () => {
   });
   test("countFlagged only counts cells with a QC call", () => {
     expect(countFlagged([{ "QC flag": "pass" }, { "QC flag": "doublet" }, { QC: "fail" }, {}])).toEqual({ flagged: 2, assessed: 3, unassessed: 1 });
+  });
+});
+
+describe("shownSummaryFields (scDefaults.hideUnavailableSummary)", () => {
+  const avail = { cells: true, truncal: false, subclonal: false, tree: true, hetDepth: false, mapd: false, hetSites: false, flagged: false };
+  test("every field without the flag", () => {
+    expect(shownSummaryFields(avail)).toEqual(SUMMARY_FIELDS);
+    expect(shownSummaryFields(avail, false)).toEqual(SUMMARY_FIELDS);
+  });
+  test("only available fields with the flag, in display order", () => {
+    expect(shownSummaryFields(avail, true)).toEqual(["cells", "tree"]);
+    expect(shownSummaryFields({ ...avail, mapd: true, flagged: true }, true)).toEqual(["cells", "tree", "mapd", "flagged"]);
+    expect(shownSummaryFields({}, true)).toEqual([]);
   });
 });
