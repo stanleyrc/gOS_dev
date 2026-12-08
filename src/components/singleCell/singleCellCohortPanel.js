@@ -579,7 +579,7 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
           <div className="sc-cohort-bar">
             <Space size={12} wrap>
               <Tooltip title={scopeTip}><Text type="secondary" data-testid="cohort-scope">{scopeText}</Text></Tooltip>
-              {scope.reports > scope.patients && <Text type="warning" style={{ fontSize: 12 }}>{t("components.single-cell.cohort.headline-scope-versions")}</Text>}
+              {scope.reports > scope.patients && <Text type="warning" style={{ fontSize: 12 }}>{t("components.single-cell.cohort.headline-scope-versions", { reports: scope.reports, patients: scope.patients })}</Text>}
               {cohortFiles.progress < 100 && <Progress percent={cohortFiles.progress} size="small" style={{ width: 160 }} />}
             </Space>
             <Space size={12} wrap>

@@ -1584,7 +1584,7 @@
         "headline-title": "Major findings",
         "headline-scope": "{{patients}} patients · {{cells}} cells",
         "headline-scope-reports": "{{patients}} patients · {{cells}} cells ({{reports}} reports)",
-        "headline-scope-versions": "This dataset lists several reports (graph versions) per patient; cohort views below count every report. Use the one-report-per-patient dataset for cohort numbers.",
+        "headline-scope-versions": "{{reports}} reports for {{patients}} patients (extra graph versions of some patients): the cohort views below count every report; the totals here use one report per patient.",
         "headline-more": "Per-patient findings",
         "headline-story": "Story",
         "headline-open": "Open",
