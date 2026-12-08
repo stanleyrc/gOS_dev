@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Card, Empty, Input, InputNumber, Select, Skeleton, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Button, Card, Empty, Input, InputNumber, Select, Skeleton, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
 import useCohortExport from "./useCohortExport";
 import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
+import CohortWalksStacked from "./cohortWalksStacked";
+import { STACK_MAX, capSelection, parseStackState, withStackState } from "../../../helpers/singleCell/walksStacked";
 import { WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
 
 const { Text } = Typography;
@@ -38,18 +40,30 @@ export default function CohortWalksPanel({ dataset }) {
   const { status, data } = useCohortExport(dataset, "walks_index.json");
   const [f, setF] = useState(() => parseWalkFilters(typeof window === "undefined" ? "" : window.location.search));
   const update = (patch) => setF((prev) => ({ ...prev, ...patch }));
+  // selected walks (stacked genome view) and its options, in the URL (?wsel=..&wscol=..&wsord=..&wssort=..)
+  const [stack, setStackRaw] = useState(() => parseStackState(typeof window === "undefined" ? "" : window.location.search));
+  const setStack = useCallback((patch) => setStackRaw((prev) => ({ ...prev, ...patch })), []);
+  const [capNote, setCapNote] = useState("");
+  const stackRef = useRef(null);
   useEffect(() => {
     try {
-      window.history.replaceState(window.history.state, "", `${window.location.pathname}${withWalkFilters(window.location.search, f)}${window.location.hash}`);
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${withStackState(withWalkFilters(window.location.search, f), stack)}${window.location.hash}`);
     } catch (e) {
       // URL persistence is a convenience only
     }
-  }, [f]);
+  }, [f, stack]);
   const all = useMemo(() => data?.rows || [], [data]);
   const shown = useMemo(() => selectWalkRows(all, f), [all, f]);
   const counts = useMemo(() => walkRowCounts(shown), [shown]);
   const tumors = useMemo(() => [...new Set(all.map((r) => r.tumor))].sort(), [all]);
   const walkSets = useMemo(() => [...new Set(all.map((r) => r.walk_set))].sort(), [all]);
+  const selectedRows = useMemo(() => {
+    const byKey = new Map(all.map((r) => [r.key, r]));
+    return stack.keys.map((k) => byKey.get(k)).filter(Boolean);
+  }, [all, stack.keys]);
+  const datasetId = dataset?.id;
+  const hrefOfRow = useCallback((r) => walkRowHref(r, { dataset: datasetId, fallbackDataset: "gbm-sc" }), [datasetId]);
+  const scrollToStack = () => setTimeout(() => stackRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   if (status === "loading") return <Skeleton active />;
   if (!data) return <Empty description="Cohort walk index not available (_cohort/walks_index.json not exported; skilift gos_sc_walks_index.py)." />;
 
@@ -170,9 +184,35 @@ export default function CohortWalksPanel({ dataset }) {
         {all.some((r) => r.walk_set === "current" && !r.canonical_report) && (
           <Alert type="info" showIcon message="* walks from a report that is not the patient's default one; their link opens that report in the full dataset." style={{ padding: "2px 8px" }} />
         )}
+        <Space wrap size={[8, 6]}>
+          <Button size="small" type="primary" disabled={!stack.keys.length} onClick={scrollToStack}>Show selected ({stack.keys.length})</Button>
+          <Button
+            size="small"
+            disabled={!shown.length}
+            onClick={() => {
+              const c = capSelection(shown, STACK_MAX);
+              setStack({ keys: c.keys });
+              setCapNote(c.cut ? `Showing the first ${STACK_MAX} of ${shown.length} filtered walks (in table order); narrow the filters to see the rest.` : "");
+              scrollToStack();
+            }}
+          >
+            Show all filtered ({Math.min(shown.length, STACK_MAX)}{shown.length > STACK_MAX ? ` of ${shown.length}` : ""})
+          </Button>
+          {stack.keys.length > 0 && <a onClick={() => { setStack({ keys: [] }); setCapNote(""); }}>clear selection</a>}
+          <Text type="secondary" style={{ fontSize: 12 }}>Tick walks to stack them on one genome track with their cells (up to {STACK_MAX}).</Text>
+        </Space>
+        {capNote && <Alert type="info" showIcon closable onClose={() => setCapNote("")} message={capNote} style={{ padding: "2px 8px" }} />}
         <Table
           size="small"
           rowKey="key"
+          rowSelection={{
+            selectedRowKeys: stack.keys,
+            preserveSelectedRowKeys: true,
+            hideSelectAll: true,
+            columnWidth: 36,
+            onChange: (keys) => setStack({ keys: keys.slice(0, STACK_MAX) }),
+            getCheckboxProps: (r) => ({ disabled: !stack.keys.includes(r.key) && stack.keys.length >= STACK_MAX }),
+          }}
           dataSource={shown}
           columns={columns}
           pagination={{ pageSize: 50, showSizeChanger: true, pageSizeOptions: [25, 50, 100, 200] }}
@@ -182,8 +222,17 @@ export default function CohortWalksPanel({ dataset }) {
             if (s?.columnKey && s.order) update({ sort: s.columnKey, desc: s.order === "descend" });
             else update({ sort: WALKS_FILTER_DEFAULTS.sort, desc: true });
           }}
-          onRow={(r) => ({ onClick: () => open(r), style: { cursor: hrefOf(r) ? "pointer" : "default" } })}
+          onRow={(r) => ({
+            onClick: (e) => {
+              if (e?.target?.closest?.(".ant-table-selection-column")) return;
+              open(r);
+            },
+            style: { cursor: hrefOf(r) ? "pointer" : "default" },
+          })}
         />
+        <div ref={stackRef}>
+          {selectedRows.length > 0 && <CohortWalksStacked dataset={dataset} rows={selectedRows} allTumors={tumors} state={stack} setState={setStack} hrefOfRow={hrefOfRow} />}
+        </div>
       </Space>
     </Card>
   );
