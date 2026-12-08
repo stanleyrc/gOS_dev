@@ -1,0 +1,99 @@
+// Brief 102: which track files a unit (pseudobulk graph folder) has, and the 1 kb coverage shown on zoom.
+// Pure helpers (tested) plus a small cached HEAD probe.
+
+/** The file behind each pseudobulk track option (the same files a cell's tracks use). */
+export const UNIT_TRACK_FILES = {
+  coverage: "coverage.arrow",
+  coverage1kb: "coverage_1kb.arrow",
+  allelic: "allelic.json",
+  hetsnps: "hetsnps.arrow",
+  hetblocks: "hetblocks.json",
+  mutations: "mutations.json",
+};
+
+/** Window span (bp, all shown windows together) at or below which a pseudobulk's 1 kb coverage replaces the 100 kb display copy. */
+export const ZOOM_1KB_BP = 20e6;
+
+/** Total bp of the shown windows ([[start, end], ...] in genome coordinates); Infinity when unknown. */
+export function domainsSpan(domains) {
+  if (!domains || !domains.length) return Infinity;
+  return domains.reduce((t, d) => t + Math.max(0, Number(d[1]) - Number(d[0])), 0);
+}
+
+/**
+ * Reasons a pseudobulk's track options are unavailable ({ track: reason }), from the probe of its files
+ * (`files`: { filename: true | false | undefined while probing }) and the group record. Total CN is the graph itself.
+ */
+export function unitTrackUnavailable(files = {}, group = {}) {
+  const out = {};
+  if (!group.graph) out.total = "no pseudobulk graph";
+  if (!group.coverage && files[UNIT_TRACK_FILES.coverage] !== true) out.coverage = "no coverage.arrow for this pseudobulk";
+  const missing = (file, reason) => (files[file] === false ? reason : files[file] === undefined ? "checking files…" : null);
+  const allelic = missing(UNIT_TRACK_FILES.allelic, "no allelic CN (allelic.json) for this pseudobulk yet");
+  if (allelic) out.allelic = allelic;
+  const hets = files[UNIT_TRACK_FILES.hetsnps] === true || files[UNIT_TRACK_FILES.hetblocks] === true ? null : missing(UNIT_TRACK_FILES.hetsnps, "no het SNP pileup (hetsnps.arrow) for this pseudobulk yet");
+  if (hets) out.hetsnps = hets;
+  const snvs = missing(UNIT_TRACK_FILES.mutations, "no group-level SNV calls (mutations.json) for this pseudobulk");
+  if (snvs) out.mutations = snvs;
+  return out;
+}
+
+/** The het-SNP modes a unit can show: SNP points need hetsnps.arrow, blocks need hetblocks.json. */
+export function unitHetModes(files = {}) {
+  const modes = [];
+  if (files[UNIT_TRACK_FILES.hetsnps]) modes.push("snps");
+  if (files[UNIT_TRACK_FILES.hetblocks]) modes.push("blocks");
+  return modes.length ? modes : ["snps"];
+}
+
+/**
+ * Decoded coverage columns (typed arrays: x Float64, y and color as stored) cut to the shown windows (plus `pad` of
+ * each window's width on both sides), in the scatter shape TrackPlot draws. Keeps the decode out of the hot path:
+ * the whole-genome 1 kb arrays are decoded once; panning only re-slices.
+ */
+export function sliceCoverage(cols, domains, pad = 0.25) {
+  const { x, y, color } = cols;
+  const wins = (domains || []).map((d) => {
+    const w = Number(d[1]) - Number(d[0]);
+    return [Number(d[0]) - w * pad, Number(d[1]) + w * pad];
+  });
+  const keep = [];
+  for (let i = 0; i < x.length; i += 1) {
+    const v = x[i];
+    for (let k = 0; k < wins.length; k += 1) {
+      if (v >= wins[k][0] && v <= wins[k][1]) {
+        keep.push(i);
+        break;
+      }
+    }
+  }
+  const n = keep.length;
+  const dataPointsX = new Array(n);
+  const dataPointsXHigh = new Array(n);
+  const dataPointsXLow = new Array(n);
+  const dataPointsY1 = new Array(n);
+  const dataPointsColor = new Array(n);
+  for (let j = 0; j < n; j += 1) {
+    const i = keep[j];
+    const v = Number(x[i]);
+    const hi = Math.fround(v);
+    dataPointsX[j] = v;
+    dataPointsXHigh[j] = hi;
+    dataPointsXLow[j] = v - hi;
+    dataPointsY1[j] = Number(y[i]);
+    dataPointsColor[j] = color ? color[i] : 0;
+  }
+  return { dataPointsX, dataPointsXHigh, dataPointsXLow, dataPointsY1, dataPointsY2: dataPointsY1, dataPointsColor, hasFit: true };
+}
+
+const probeCache = new Map();
+/** true when `url` exists (HEAD 2xx, not an HTML fallback page), false when not; cached per URL. */
+export function probeFile(url) {
+  if (!probeCache.has(url)) {
+    const p = (typeof fetch === "function" ? fetch(url, { method: "HEAD" }) : Promise.reject(new Error("no fetch")))
+      .then((r) => r.ok && !/text\/html/i.test(r.headers.get("content-type") || ""))
+      .catch(() => false);
+    probeCache.set(url, p);
+  }
+  return probeCache.get(url);
+}
