@@ -2,7 +2,10 @@
 
 export const WALKSETS = ["curated", "peel_v4", "compare"];
 
-/** ?walkset=peel_v4|compare from a query string; anything else is the curated set. */
+/** Regenerated walk sets (walks_regen_<set>.json): "regen_261208", "regen_261208_c11final", ... */
+export const isRegenSet = (v) => /^regen_[A-Za-z0-9_]+$/.test(`${v ?? ""}`);
+
+/** ?walkset=peel_v4|compare|regen_<x> (current = curated) from a query string; anything else is the curated set. */
 export function parseWalkset(search) {
   let v = null;
   try {
@@ -10,7 +13,30 @@ export function parseWalkset(search) {
   } catch (e) {
     v = null;
   }
-  return WALKSETS.includes(v) ? v : "curated";
+  if (v === "current") return "curated";
+  return WALKSETS.includes(v) || isRegenSet(v) ? v : "curated";
+}
+
+/** Walk file of a regenerated set (walks_<set>.json), or null. */
+export const regenSetFile = (v) => (isRegenSet(v) ? `walks_${v}.json` : null);
+
+/** "Regen 261208 (c11final)" for "regen_261208_c11final". */
+export function regenSetLabel(v) {
+  const m = /^regen_([0-9]+)(?:_(.+))?$/.exec(`${v}`);
+  if (!m) return `${v}`.replace(/_/g, " ");
+  return `Regen ${m[1]}${m[2] ? ` (${m[2].replace(/_/g, " ")})` : ""}`;
+}
+
+/**
+ * Regenerated walk sets listed for a report by the cohort walk index (_cohort/walks_index.json rows): sets of rows of
+ * this report, else of its tumor (report id = tumor or tumor_...). Sorted, base set first.
+ */
+export function regenSetsFor(rows = [], report = "") {
+  const r = `${report || ""}`;
+  const of = (pred) => [...new Set(rows.filter(pred).map((x) => x.walk_set).filter(isRegenSet))];
+  let sets = of((x) => x.report === r);
+  if (!sets.length) sets = of((x) => x.tumor && (r === x.tumor || r.startsWith(`${x.tumor}_`)));
+  return sets.sort((a, b) => a.length - b.length || a.localeCompare(b));
 }
 
 /** The query string with walkset set (curated removes the parameter). */

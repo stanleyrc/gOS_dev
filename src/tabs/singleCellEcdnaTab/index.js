@@ -21,7 +21,8 @@ import WalkDiagram from "../../components/singleCell/ecdna/walkDiagram";
 import WalkContainmentCard from "../../components/singleCell/ecdna/walkContainmentCard";
 import WalkTreeBars from "../../components/singleCell/ecdna/walkTreeBars";
 import WalkCooccurrence from "../../components/singleCell/ecdna/walkCooccurrence";
-import { PeelBanner, RecoverySummary, WalkSetSelector, usePeelSource } from "../../components/singleCell/ecdna/walkSetControls";
+import { PeelBanner, RecoverySummary, WalkSetSelector, usePeelSource, useWalkFileSource } from "../../components/singleCell/ecdna/walkSetControls";
+import { loadCohortExport } from "../../components/singleCell/cohort/useCohortExport";
 import WalkSetCompareCard from "../../components/singleCell/ecdna/walkSetCompareCard";
 import CnStateCard from "../../components/singleCell/ecdna/cnStateCard";
 import DisplayMenu from "../../components/singleCell/ecdna/displayMenu";
@@ -36,7 +37,7 @@ import WalksLegend from "../../components/singleCell/ecdna/walksLegend";
 import HintLine, { Provenance } from "../../components/singleCell/hintLine";
 import { SC_GUTTER } from "../../components/singleCell/density";
 import { linkAppliesTo, readDeepLink, readViewLink, walkIdsForLabels } from "../../helpers/singleCell/deepLink";
-import { pairWalkSets, parseWalkset, peelSourceWithCopies, recoveryMap, withWalkset } from "../../helpers/singleCell/walkSetCompare";
+import { isRegenSet, pairWalkSets, parseWalkset, peelSourceWithCopies, recoveryMap, regenSetFile, regenSetLabel, regenSetsFor, withWalkset } from "../../helpers/singleCell/walkSetCompare";
 import { subscribeEvidence, takeEvidence } from "../../helpers/singleCell/evidenceFocus";
 
 const { Text } = Typography;
@@ -97,6 +98,21 @@ export default function SingleCellEcdnaTab() {
   const peelSource = useMemo(() => peelSourceWithCopies(peelRaw, peelCopies), [peelRaw, peelCopies]);
   const recovery = useMemo(() => (peelRaw.status === "ok" ? recoveryMap(peelRaw.data) : null), [peelRaw]);
   const curatedSource = useSelector((s) => s.SingleCell.walks);
+  // regenerated walk sets (walks_regen_*.json): the ones the cohort walk index lists for this report, plus ?walkset=
+  const regenFile = regenSetFile(walkset);
+  const regenRaw = useWalkFileSource(Boolean(regenFile), patient, regenFile);
+  const dataset = useSelector((s) => s.Settings.dataset);
+  const [regenSets, setRegenSets] = useState([]);
+  useEffect(() => {
+    if (!dataset || !patient) return undefined;
+    let active = true;
+    loadCohortExport(dataset, "walks_index.json")
+      .then((d) => active && setRegenSets(regenSetsFor(d?.rows || [], patient)))
+      .catch(() => active && setRegenSets([]));
+    return () => {
+      active = false;
+    };
+  }, [dataset, patient]);
   const setWalkset = (v) => {
     setWalksetState(v);
     try {
@@ -105,14 +121,16 @@ export default function SingleCellEcdnaTab() {
       // URL persistence is a convenience only
     }
   };
-  const { status, all, measured, filtered, filters, setFilters, colorOf, byId, idMatch } = useWalks(cellIds, walkset === "peel_v4" ? peelSource : null);
+  const { status, all, measured, filtered, filters, setFilters, colorOf, byId, idMatch } = useWalks(cellIds, walkset === "peel_v4" ? peelSource : regenFile ? regenRaw : null);
   const [selected, setSelected] = useState([]);
   const [focus, setFocus] = useState(null);
   // walk ids repeat between sets: start the selection afresh when the set changes
   useEffect(() => {
     setSelected([]);
     setFocus(null);
-  }, [walkset === "peel_v4"]);
+  }, [walkset]);
+  // walks opened by ?walk= stay drawn even when the walk filters would hide them
+  const pinnedIds = useRef(new Set());
   const [pad, setPad] = useState(2.5e5);
   const [colorBy, setColorBy] = useState("walk");
   const [laneHeight, setLaneHeight] = useState(18);
@@ -131,6 +149,7 @@ export default function SingleCellEcdnaTab() {
     const link = readDeepLink();
     const ids = linkAppliesTo(link, patient) ? walkIdsForLabels(all, link.walks) : [];
     if (!ids.length) return;
+    pinnedIds.current = new Set(ids);
     setSelected(ids);
     setFocus(ids[0]);
   }, [all, patient]);
@@ -150,7 +169,7 @@ export default function SingleCellEcdnaTab() {
   useEffect(() => {
     if (!filtered.length) return;
     setSelected((prev) => {
-      const kept = prev.filter((id) => filtered.some((w) => w.id === id));
+      const kept = prev.filter((id) => filtered.some((w) => w.id === id) || pinnedIds.current.has(id));
       if (kept.length) return kept;
       // default: every walk in a family that holds a curated walk (the species and its variants)
       const fams = walkFamilies(filtered).filter((fam) => fam.some((w) => w.curated));
@@ -210,7 +229,10 @@ export default function SingleCellEcdnaTab() {
 
   const selector = (
     <Space wrap>
-      <WalkSetSelector value={walkset} onChange={setWalkset} peelStatus={peelRaw.status} />
+      <WalkSetSelector value={walkset} onChange={setWalkset} peelStatus={peelRaw.status} regenSets={regenSets} />
+      {isRegenSet(walkset) && regenRaw.status === "ok" && (
+        <Text type="secondary">{(regenRaw.data?.walks || []).length} walks in {regenSetLabel(walkset)} (walks_{walkset}.json; regenerated candidates, not curated)</Text>
+      )}
       {walkset !== "peel_v4" && peelRaw.status === "ok" && <RecoverySummary data={peelRaw.data} />}
       {walkset === "peel_v4" && peelRaw.status === "ok" && (
         <Text type="secondary">{(peelRaw.data?.walks || []).length} peel walks</Text>
@@ -231,10 +253,10 @@ export default function SingleCellEcdnaTab() {
     );
   }
   if (status !== "ok" || !all.length) {
-    const reason = walkset === "peel_v4" ? (peelRaw.status === "missing" || peelRaw.status === "error" ? "not available (no peel v4 walks for this patient)" : peelRaw.status === "ok" ? "not available (peel v4 file holds no walks)" : "loading peel v4 walks") : t("components.single-cell.ecdna.none");
+    const reason = isRegenSet(walkset) ? (regenRaw.status === "missing" || regenRaw.status === "error" ? `not available (no walks_${walkset}.json for this report)` : regenRaw.status === "ok" ? "not available (the regenerated set holds no walks)" : `loading ${regenSetLabel(walkset)} walks`) : walkset === "peel_v4" ? (peelRaw.status === "missing" || peelRaw.status === "error" ? "not available (no peel v4 walks for this patient)" : peelRaw.status === "ok" ? "not available (peel v4 file holds no walks)" : "loading peel v4 walks") : t("components.single-cell.ecdna.none");
     return (
       <SingleCellWrapper>
-        {walkset !== "curated" || peelRaw.status === "ok" ? <Card size="small" style={{ marginBottom: 8 }}>{selector}</Card> : null}
+        {walkset !== "curated" || peelRaw.status === "ok" || regenSets.length ? <Card size="small" style={{ marginBottom: 8 }}>{selector}</Card> : null}
         <Empty description={reason} />
       </SingleCellWrapper>
     );

@@ -2,30 +2,39 @@ import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { Alert, Segmented, Space, Tag, Tooltip } from "antd";
 import { casePath, tryGet } from "../../../redux/singleCell/loaders";
-import { fitText, recoveryBadge, recoverySummary, walkChips } from "../../../helpers/singleCell/walkSetCompare";
+import { fitText, isRegenSet, recoveryBadge, recoverySummary, regenSetLabel, walkChips } from "../../../helpers/singleCell/walkSetCompare";
 
-/** walks_peel_v4.json of the open patient, fetched on first use: { status: idle | loading | ok | missing | error, data }. */
-export function usePeelSource(active, patient) {
+/** A walk file (walks_*.json) of the open patient, fetched on first use: { status: idle | loading | ok | missing | error, data }. */
+export function useWalkFileSource(active, patient, file) {
   const dataset = useSelector((s) => s.Settings.dataset);
-  const [state, setState] = useState({ patient: null, source: { status: "idle" } });
+  const key = `${patient}|${file}`;
+  const [state, setState] = useState({ key: null, source: { status: "idle" } });
   useEffect(() => {
-    if (!active || !dataset || !patient) return undefined;
-    if (state.patient === patient && state.source.status !== "idle") return undefined;
+    if (!active || !dataset || !patient || !file) return undefined;
+    if (state.key === key && state.source.status !== "idle") return undefined;
     let cancelled = false;
-    setState({ patient, source: { status: "loading" } });
-    tryGet(casePath(dataset, patient, "walks_peel_v4.json")).then((res) => {
-      if (!cancelled) setState({ patient, source: res });
+    setState({ key, source: { status: "loading" } });
+    tryGet(casePath(dataset, patient, file)).then((res) => {
+      if (!cancelled) setState({ key, source: res });
     });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, dataset, patient]);
-  return state.patient === patient ? state.source : { status: active ? "loading" : "idle" };
+  }, [active, dataset, patient, file]);
+  return state.key === key ? state.source : { status: active && file ? "loading" : "idle" };
 }
 
-/** Curated / Peel v4 / Compare selector; Peel v4 is disabled with a reason when the patient has no such file. */
-export function WalkSetSelector({ value, onChange, peelStatus }) {
+/** walks_peel_v4.json of the open patient, fetched on first use. */
+export function usePeelSource(active, patient) {
+  return useWalkFileSource(active, patient, "walks_peel_v4.json");
+}
+
+/**
+ * Curated (walks.json, "current") / Peel v4 / Compare / regenerated sets (walks_regen_*.json listed for the report by the
+ * cohort walk index) selector; Peel v4 is disabled with a reason when the patient has no such file.
+ */
+export function WalkSetSelector({ value, onChange, peelStatus, regenSets = [] }) {
   const missing = peelStatus === "missing" || peelStatus === "error";
   const peelLabel = missing ? (
     <Tooltip title="not available (no peel v4 walks for this patient)"><span>Peel v4 (proposed)</span></Tooltip>
@@ -41,6 +50,7 @@ export function WalkSetSelector({ value, onChange, peelStatus }) {
         { value: "curated", label: "Curated (yours)" },
         { value: "peel_v4", label: peelLabel, disabled: missing && value !== "peel_v4" },
         { value: "compare", label: missing ? <Tooltip title="not available (no peel v4 walks for this patient)"><span>Compare</span></Tooltip> : "Compare", disabled: missing && value !== "compare" },
+        ...[...new Set([...regenSets, ...(isRegenSet(value) ? [value] : [])])].map((v) => ({ value: v, label: <Tooltip title={`walks_${v}.json: regenerated walks (candidates, not curated)`}><span>{regenSetLabel(v)}</span></Tooltip> })),
       ]}
     />
   );

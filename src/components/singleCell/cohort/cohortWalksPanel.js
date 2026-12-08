@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Empty, Input, InputNumber, Select, Skeleton, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Empty, Segmented, Input, InputNumber, Select, Skeleton, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
 import useCohortExport from "./useCohortExport";
 import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
 import CohortWalksStacked from "./cohortWalksStacked";
 import { STACK_MAX, capSelection, parseStackState, withStackState } from "../../../helpers/singleCell/walksStacked";
-import { WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
+import { AMP_RULE, amplifiedHidden, rowOpenable, WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
 
 const { Text } = Typography;
 
@@ -55,6 +55,7 @@ export default function CohortWalksPanel({ dataset }) {
   const all = useMemo(() => data?.rows || [], [data]);
   const shown = useMemo(() => selectWalkRows(all, f), [all, f]);
   const counts = useMemo(() => walkRowCounts(shown), [shown]);
+  const ampHidden = useMemo(() => amplifiedHidden(all, f), [all, f]);
   const tumors = useMemo(() => [...new Set(all.map((r) => r.tumor))].sort(), [all]);
   const walkSets = useMemo(() => [...new Set(all.map((r) => r.walk_set))].sort(), [all]);
   const selectedRows = useMemo(() => {
@@ -91,7 +92,7 @@ export default function CohortWalksPanel({ dataset }) {
             {href ? (
               <a href={href} onClick={(e) => { e.preventDefault(); e.stopPropagation(); open(r); }}><Text strong>{v}</Text></a>
             ) : (
-              <Tooltip title={r.link_note}><Text strong>{v}</Text></Tooltip>
+              <Tooltip title={r.link_note || "no gOS walk to open"}><Text strong>{v}</Text></Tooltip>
             )}
             {(r.aliases || []).length > 0 && (
               <Space size={[2, 2]} wrap>
@@ -124,7 +125,7 @@ export default function CohortWalksPanel({ dataset }) {
       sorter: true,
       sortOrder: sortOrder("walk_set"),
       render: (v, r) => (
-        <Tooltip title={r.link_note || (r.canonical_report ? `report ${r.report}` : `report ${r.report} (not the patient's default report)`)}>
+        <Tooltip title={(!rowOpenable(r) && r.link_note) || (r.canonical_report ? `report ${r.report}` : `report ${r.report} (not the patient's default report)`)}>
           <Text style={{ fontSize: 12 }}>{v}{r.walk_set === "current" && !r.canonical_report ? " *" : ""}</Text>
         </Tooltip>
       ),
@@ -170,6 +171,12 @@ export default function CohortWalksPanel({ dataset }) {
           <Select mode="multiple" allowClear placeholder="Any status" style={{ minWidth: 200 }} value={f.statuses} onChange={(v) => update({ statuses: v })} options={WALK_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
           <Select mode="multiple" allowClear placeholder="All walk sets" style={{ minWidth: 160 }} value={f.walkSets} onChange={(v) => update({ walkSets: v })} options={walkSets.map((s) => ({ value: s, label: s }))} />
           <Space size={4}><Switch size="small" checked={f.circularOnly} onChange={(v) => update({ circularOnly: v })} /><Text>circular only</Text></Space>
+          <Tooltip title={`Amplified walk: median copies in carriers ≥ ${AMP_RULE.minMedian} (or max ≥ ${AMP_RULE.orMax}) and ≥ ${AMP_RULE.minCarriers} carrier cells. 'regenerated sets' applies it to the walks_regen_* rows only (default), 'all sets' to every row.`}>
+            <Space size={4}>
+              <Text>amplified walks only</Text>
+              <Segmented size="small" value={f.amplified} onChange={(v) => update({ amplified: v })} options={[{ value: "auto", label: "regenerated sets" }, { value: "on", label: "all sets" }, { value: "off", label: "off" }]} />
+            </Space>
+          </Tooltip>
           <Space size={4}><Text>min cells</Text><InputNumber size="small" min={0} value={f.minCells} onChange={(v) => update({ minCells: v || 0 })} style={{ width: 70 }} /></Space>
           <Space size={4}><Text>min total copies</Text><InputNumber size="small" min={0} value={f.minTotal} onChange={(v) => update({ minTotal: v || 0 })} style={{ width: 80 }} /></Space>
           <Space size={4}><Text>min median copies</Text><InputNumber size="small" min={0} value={f.minMedian} onChange={(v) => update({ minMedian: v || 0 })} style={{ width: 70 }} /></Space>
@@ -179,6 +186,7 @@ export default function CohortWalksPanel({ dataset }) {
         </Space>
         <Text>
           <Text strong>{counts.n}</Text> of {all.length} walks shown
+          {ampHidden > 0 && <Text type="secondary">{` · ${ampHidden} hidden as not amplified (median < ${AMP_RULE.minMedian} and max < ${AMP_RULE.orMax} copies, or < ${AMP_RULE.minCarriers} carriers)`}</Text>}
           {Object.keys(counts.status).length > 0 && ` (${WALK_STATUSES.filter((s) => counts.status[s]).map((s) => `${counts.status[s]} ${STATUS_LABEL[s]}`).join(", ")})`}
         </Text>
         {all.some((r) => r.walk_set === "current" && !r.canonical_report) && (

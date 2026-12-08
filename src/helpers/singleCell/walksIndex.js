@@ -15,7 +15,36 @@ export const WALKS_FILTER_DEFAULTS = {
   walkSets: [], // empty = every walk set
   sort: "n_cells",
   desc: true,
+  amplified: "auto", // "auto" = amplified-only for regenerated-set rows, "on" = every row, "off" = none
 };
+
+// "amplified" walk: median copies in carriers >= 5 (or max >= 10) and >= 3 carriers
+export const AMP_RULE = { minMedian: 5, orMax: 10, minCarriers: 3 };
+const REGEN_RE = /^regen_/;
+
+/** Whether a row is an amplified walk (AMP_RULE). */
+export function isAmplifiedRow(row, rule = AMP_RULE) {
+  const med = Number(row?.median_copies);
+  const max = Number(row?.max_copies);
+  const n = Number(row?.n_cells);
+  return n >= rule.minCarriers && ((Number.isFinite(med) && med >= rule.minMedian) || (Number.isFinite(max) && max >= rule.orMax));
+}
+
+/** Whether the amplified-only rule applies to a row under the filters (auto: rows of a regenerated set only). */
+export function amplifiedApplies(row, f = WALKS_FILTER_DEFAULTS) {
+  if (f.amplified === "off") return false;
+  if (f.amplified === "on") return true;
+  return REGEN_RE.test(`${row?.walk_set ?? ""}`);
+}
+
+/**
+ * Whether a row opens in the ecDNA tab: the index's own flag, or a row of a walk set the tab loads by ?walkset=
+ * (regenerated sets, peel v4) with a report and a walk id.
+ */
+export function rowOpenable(row) {
+  if (!row || !row.report || row.gos_id == null) return false;
+  return Boolean(row.linkable) || REGEN_RE.test(`${row.walk_set ?? ""}`) || row.walk_set === "peel_v4";
+}
 
 const NUM_KEYS = { minCells: "wmincells", minTotal: "wmintotal", minMedian: "wminmed" };
 
@@ -49,7 +78,14 @@ export function passesWalkFilters(row, f = WALKS_FILTER_DEFAULTS) {
     const q = lower(f.name).trim();
     if (q && ![...rowNames(row), row.gos_id, row.peel_name].some((x) => lower(x).includes(q))) return false;
   }
+  if (amplifiedApplies(row, f) && !isAmplifiedRow(row)) return false;
   return true;
+}
+
+/** Rows passing every filter except amplified-only but failing that one (the count it hides). */
+export function amplifiedHidden(rows = [], f = WALKS_FILTER_DEFAULTS) {
+  const off = { ...f, amplified: "off" };
+  return rows.filter((r) => passesWalkFilters(r, off) && !passesWalkFilters(r, f)).length;
 }
 
 const STATUS_RANK = { curated: 0, figure: 1, unchecked: 2 };
@@ -108,6 +144,7 @@ export function parseWalkFilters(search = "") {
   f.walkSets = listOf(p.get("wset"));
   if (p.get("wsort")) f.sort = p.get("wsort");
   f.desc = p.get("wasc") !== "1";
+  f.amplified = ["on", "off"].includes(p.get("wamp")) ? p.get("wamp") : "auto";
   return f;
 }
 
@@ -124,6 +161,7 @@ export function withWalkFilters(search = "", f = WALKS_FILTER_DEFAULTS) {
   set("wset", (f.walkSets || []).join(","));
   set("wsort", f.sort && f.sort !== WALKS_FILTER_DEFAULTS.sort ? f.sort : "");
   set("wasc", f.desc === false ? "1" : "");
+  set("wamp", f.amplified === "on" || f.amplified === "off" ? f.amplified : "");
   const s = p.toString();
   return s ? `?${s}` : "";
 }
@@ -134,7 +172,7 @@ export function withWalkFilters(search = "", f = WALKS_FILTER_DEFAULTS) {
  * dataset (`fallbackDataset`) that lists every report.
  */
 export function walkRowHref(row, { dataset, fallbackDataset = "gbm-sc", base = "" } = {}) {
-  if (!row?.linkable || !row.report || row.gos_id == null) return null;
+  if (!rowOpenable(row)) return null;
   const ds = row.canonical_report && dataset ? dataset : fallbackDataset;
   const q = new URLSearchParams({ dataset: `${ds}`, report: `${row.report}`, tab: "14", walk: `${row.gos_id}` });
   if (row.walk_set && row.walk_set !== "current") q.set("walkset", row.walk_set);

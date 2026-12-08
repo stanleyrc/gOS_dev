@@ -9,6 +9,7 @@ import { INK } from "../../../helpers/singleCell/plotTheme";
 import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
 import useContainerWidth from "../useContainerWidth";
 import useGeneSpans from "./useGeneSpans";
+import { rowOpenable } from "../../../helpers/singleCell/walksIndex";
 import { axisPos, carrierStats, cladeRuns, cnTicks, copiesTextColor, coCarriage, concatRegions, copiesColor, copiesIndex, fmtMb, genesInRegions, genomicAt, idKey, laneLayout, orderCells, panWindow, regionTicks, stackColors, stackWalk, walkFileOf, zoomWindow } from "../../../helpers/singleCell/walksStacked";
 
 const { Text } = Typography;
@@ -70,7 +71,7 @@ function useStackData(dataset, rows) {
     const m = {};
     rows.forEach((r) => {
       const f = walkFileOf(r.walk_set);
-      if (!r.report || !f || !r.linkable) return;
+      if (!r.report || !f || !rowOpenable(r)) return;
       if (!m[r.report]) m[r.report] = new Set();
       m[r.report].add(f);
     });
@@ -598,7 +599,7 @@ export default function CohortWalksStacked({ dataset, rows, allTumors, state, se
     });
     return [...m.values()].sort((a, b) => a.tumor.localeCompare(b.tumor) || a.report.localeCompare(b.report));
   }, [walks]);
-  const missing = walks.filter((w) => w.source === "coordinates" && w.row.linkable);
+  const missing = walks.filter((w) => w.source === "coordinates" && rowOpenable(w.row));
   // one absolute scale across every tumor and walk shown (default), or each tumor block up to its own max
   const globalMax = useMemo(() => Math.max(1, ...walks.filter((w) => w.cells).map((w) => Math.max(0, ...Object.values(w.cells).map(Number).filter(Number.isFinite)))), [walks]);
   const scaleMax = state.scale === "tumor" ? null : globalMax;

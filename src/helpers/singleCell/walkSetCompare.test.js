@@ -1,4 +1,4 @@
-import { recoveryMap, recoveryBadge, recoverySummary, walkChips, pairWalkSets, parseWalkset, withWalkset, peelSourceWithCopies, summarizePairs, fitText } from "./walkSetCompare";
+import { recoveryMap, recoveryBadge, recoverySummary, walkChips, pairWalkSets, parseWalkset, withWalkset, regenSetFile, regenSetLabel, regenSetsFor, peelSourceWithCopies, summarizePairs, fitText } from "./walkSetCompare";
 
 describe("walkSetCompare", () => {
   const curated = [{ id: "a1" }, { id: "a2" }, { id: "a3" }];
@@ -26,6 +26,22 @@ describe("walkSetCompare", () => {
   test("url parameter", () => {
     expect(parseWalkset("?tab=14&walkset=peel_v4")).toBe("peel_v4");
     expect(parseWalkset("?walkset=bogus")).toBe("curated");
+    expect(parseWalkset("?walkset=regen_261208_c11final")).toBe("regen_261208_c11final");
+    expect(parseWalkset("?walkset=current")).toBe("curated");
+    expect(parseWalkset("?walkset=regen_../x")).toBe("curated");
+    expect(regenSetFile("regen_261208")).toBe("walks_regen_261208.json");
+    expect(regenSetFile("peel_v4")).toBeNull();
+    expect(regenSetLabel("regen_261208_c11final")).toBe("Regen 261208 (c11final)");
+    const idx = [
+      { report: "PT1_v2", tumor: "PT1", walk_set: "regen_261208_c13" },
+      { report: "PT1_v2", tumor: "PT1", walk_set: "regen_261208" },
+      { report: "PT1_v2", tumor: "PT1", walk_set: "current" },
+      { report: "PT2_a", tumor: "PT2", walk_set: "regen_261208" },
+    ];
+    expect(regenSetsFor(idx, "PT1_v2")).toEqual(["regen_261208", "regen_261208_c13"]);
+    expect(regenSetsFor(idx, "PT1")).toEqual(["regen_261208", "regen_261208_c13"]);
+    expect(regenSetsFor(idx, "PT2_b")).toEqual(["regen_261208"]);
+    expect(regenSetsFor(idx, "PT3")).toEqual([]);
     expect(withWalkset("?tab=14", "compare")).toBe("?tab=14&walkset=compare");
     expect(withWalkset("?tab=14&walkset=compare", "curated")).toBe("?tab=14");
   });

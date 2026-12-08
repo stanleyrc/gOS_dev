@@ -1,4 +1,4 @@
-import { WALKS_FILTER_DEFAULTS, parseWalkFilters, passesWalkFilters, rowNames, selectWalkRows, sortWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "./walksIndex";
+import { AMP_RULE, amplifiedHidden, isAmplifiedRow, rowOpenable, WALKS_FILTER_DEFAULTS, parseWalkFilters, passesWalkFilters, rowNames, selectWalkRows, sortWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "./walksIndex";
 
 // synthetic rows only
 const rows = [
@@ -66,8 +66,36 @@ describe("walkRowHref", () => {
     expect(walkRowHref(rows[2], { dataset: "ds-clean", fallbackDataset: "ds" })).toBe("?dataset=ds&report=PT2_old&tab=14&walk=sp1_c1_k1");
     expect(walkRowHref({ ...rows[4], linkable: true }, { dataset: "ds" })).toContain("walkset=regen_261208");
   });
-  it("gives no link for share-only or unlinkable rows", () => {
+  it("gives no link for share-only rows; regenerated-set rows open with their walk set", () => {
     expect(walkRowHref(rows[3], { dataset: "ds" })).toBeNull();
-    expect(walkRowHref(rows[4], { dataset: "ds" })).toBeNull();
+    expect(walkRowHref(rows[4], { dataset: "ds" })).toBe("?dataset=ds&report=PT1_v2&tab=14&walk=r1&walkset=regen_261208");
+    expect(walkRowHref({ ...rows[4], walk_set: "other_set" }, { dataset: "ds" })).toBeNull();
+    expect(rowOpenable({ ...rows[4], gos_id: null })).toBe(false);
+  });
+});
+
+describe("amplified-only walks", () => {
+  const regen = [
+    { key: "r1", tumor: "PT1", walk_set: "regen_261208", n_cells: 279, median_copies: 1, max_copies: 6 }, // noise: wide, 1 copy
+    { key: "r2", tumor: "PT1", walk_set: "regen_261208", n_cells: 12, median_copies: 2, max_copies: 30 }, // kept by max
+    { key: "r3", tumor: "PT1", walk_set: "regen_261208_c11final", n_cells: 2, median_copies: 50, max_copies: 80 }, // too few carriers
+    { key: "r4", tumor: "PT1", walk_set: "regen_261208", n_cells: 40, median_copies: 5, max_copies: 9 },
+    { key: "c1", tumor: "PT1", walk_set: "current", n_cells: 3, median_copies: 1, max_copies: 1 },
+  ];
+  it("applies the rule", () => {
+    expect(AMP_RULE).toEqual({ minMedian: 5, orMax: 10, minCarriers: 3 });
+    expect(regen.map((r) => isAmplifiedRow(r))).toEqual([false, true, false, true, false]);
+  });
+  it("auto hides only regenerated-set noise; on / off override; counts what it hides", () => {
+    expect(selectWalkRows(regen, WALKS_FILTER_DEFAULTS).map((r) => r.key).sort()).toEqual(["c1", "r2", "r4"]);
+    expect(amplifiedHidden(regen, WALKS_FILTER_DEFAULTS)).toBe(2);
+    expect(selectWalkRows(regen, { ...WALKS_FILTER_DEFAULTS, amplified: "on" }).map((r) => r.key).sort()).toEqual(["r2", "r4"]);
+    expect(selectWalkRows(regen, { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).toHaveLength(5);
+    expect(amplifiedHidden(regen, { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).toBe(0);
+  });
+  it("keeps the toggle in the URL", () => {
+    expect(parseWalkFilters(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).amplified).toBe("off");
+    expect(withWalkFilters("", WALKS_FILTER_DEFAULTS)).toBe("");
+    expect(parseWalkFilters("?wamp=bogus").amplified).toBe("auto");
   });
 });
