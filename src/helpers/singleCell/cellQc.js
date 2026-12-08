@@ -105,8 +105,8 @@ export function thresholdsFromSearch(search = "") {
 /** Search string with the hide flag and the thresholds that differ from the defaults. */
 export function withCovQcSearch(search = "", on = false, thresholds = null) {
   const params = new URLSearchParams(search);
-  if (on) params.set(QC_PARAM, "1");
-  else params.delete(QC_PARAM);
+  // brief 95: hiding is the default for reports with QC fields, so "off" is written as hidelowqc=0
+  params.set(QC_PARAM, on ? "1" : "0");
   const thr = resolveThresholds(thresholds);
   const diff = COV_QC_METRICS.filter((m) => thr[m.key] !== DEFAULT_COV_QC[m.key]).map((m) => `${m.key}:${thr[m.key]}`);
   if (on && diff.length) params.set(QC_THRESHOLD_PARAM, diff.join(","));

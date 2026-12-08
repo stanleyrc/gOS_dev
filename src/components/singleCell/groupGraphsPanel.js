@@ -145,17 +145,29 @@ export function QcFailToggle() {
   const real = useMemo(() => cells.filter((c) => !c.group_summary), [cells]);
   const failed = useMemo(() => real.filter((c) => failedIds.has(c.cell_id) || failedIds.has(`${c.cell_id}`)).length, [real, failedIds]);
   const tip = available
-    ? "Hide the cells that fail the coverage QC thresholds (MAPD, zero-bin and CN0 fractions, segments per Gb; edit them in the QC tab) from the heatmap and every other view. Pseudobulk graphs were built from a fixed cell set, so their cell counts stay as built."
+    ? "On by default: the cells that fail the coverage QC thresholds are hidden (MAPD, zero-bin and CN0 fractions, segments per Gb; edit them in the QC tab) from the heatmap and every other view; ?hidelowqc=0 shows them. Pseudobulk graphs were built from a fixed cell set, so their cell counts stay as built."
     : "Not available: this report's rows carry no per-cell coverage QC fields (qc_mapd, qc_zero_bin_frac, qc_cn0_frac, qc_seg_per_gb).";
+  if (available && hide) {
+    return (
+      <Tooltip title={tip}>
+        <span data-qc-toggle="on" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Text data-qc-count={`${failed}/${real.length}`}>{`QC-fail hidden: ${failed} of ${real.length}`}</Text>
+          <Button size="small" type="link" style={{ padding: 0 }} onClick={() => setHide(false)} data-qc-show>
+            show
+          </Button>
+        </span>
+      </Tooltip>
+    );
+  }
   return (
     <Tooltip title={tip}>
-      <span data-qc-toggle={available ? (hide ? "on" : "off") : "disabled"} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-        <Checkbox checked={available && hide} disabled={!available} onChange={(e) => setHide(e.target.checked)}>
+      <span data-qc-toggle={available ? "off" : "disabled"} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <Checkbox checked={false} disabled={!available} onChange={(e) => setHide(e.target.checked)}>
           Hide QC-fail cells
         </Checkbox>
         {available && (
-          <Text type={hide ? undefined : "secondary"} data-qc-count={`${failed}/${real.length}`}>
-            {hide ? `hiding ${failed} of ${real.length}` : `${failed} of ${real.length} fail`}
+          <Text type="secondary" data-qc-count={`${failed}/${real.length}`}>
+            {`${failed} of ${real.length} fail`}
           </Text>
         )}
       </span>

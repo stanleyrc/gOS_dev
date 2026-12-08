@@ -17,7 +17,7 @@ import { parseSelection } from "../../helpers/singleCell/driverLayer";
 import { splitFromSearch } from "../../helpers/singleCell/panelSplit";
 import { driverLayoutFromSearch } from "../../helpers/singleCell/driverColumns";
 import { junctionFocusFromSearch } from "../../helpers/singleCell/junctionFocus";
-import { hideLowQcFromSearch, thresholdsFromSearch } from "../../helpers/singleCell/cellQc";
+import { hasCovQc, hideLowQcFromSearch, thresholdsFromSearch } from "../../helpers/singleCell/cellQc";
 import { effectiveSignatures, sigFitMode } from "../../helpers/singleCell/signatureJoint";
 import { annotationFromSearch } from "../../helpers/singleCell/cellSignatures";
 import { readLayout, readPref } from "../../helpers/singleCell/viewSettingsStore";
@@ -181,6 +181,76 @@ function groupSelOf(groups) {
 }
 const groupOnlyOf = (groups) => groupSelOf(groups).length > 0 && readGroupOnly(searchNow());
 
+/** The Single-Cell state after a patient loads (FETCH_SINGLE_CELL_DATA_SUCCESS). */
+function successState(state, action) {
+  // a deep link (?scsel=, ?heatmap=) opens the patient on that selection / heatmap
+  const link = readDeepLink();
+  const linked = linkAppliesTo(link, action.patient?.caseReportId);
+  const linkedCells = linked
+    ? cellsOfGroups(state.layout.savedGroups?.[action.patient?.caseReportId] || [], link.groups, action.order || [])
+    : [];
+  const defaultHeatmap = action.cn.status === "ok" ? "cn" : action.snv.status === "ok" ? "snv" : "junctions";
+  return {
+    ...state,
+    loading: false,
+    loadingPercentage: 100,
+    missing: false,
+    error: null,
+    patient: action.patient,
+    cells: action.cells,
+    // dataset colours are kept as `cloneColorsFixed`; the shown ones follow the theme
+    cloneColorsFixed: action.cloneColors,
+    cloneColors: withCloneOverrides(
+      cloneColorsForTheme(Object.keys(action.cloneColors || {}), state.layout.theme || DEFAULT_THEME, action.cloneColors),
+      linked ? readViewLink().cloneColors : {}
+    ),
+    order: action.order,
+    tree: action.tree,
+    cn: action.cn,
+    snv: action.snv,
+    junctions: action.junctions,
+    rna: action.rna || emptySource,
+    signatures: effectiveSignatures(
+      action.signatures || emptySource,
+      action.signaturesJoint || emptySource,
+      sigFitMode(state.layout, action.signaturesJoint?.status === "ok"),
+      Boolean(state.layout.sigCandidates)
+    ),
+    signaturesLegacy: action.signatures || emptySource,
+    signaturesJoint: action.signaturesJoint || emptySource,
+    signatureVersions: action.signatureVersions || emptySource,
+    walks: action.walks || emptySource,
+    rnaFusions: action.rnaFusions || emptySource,
+    rnaSplicing: action.rnaSplicing || emptySource,
+    rnaBreakpoint: action.rnaBreakpoint || emptySource,
+    rnaDnaSupport: action.rnaDnaSupport || emptySource,
+    rnaIsoforms: action.rnaIsoforms || emptySource,
+    altTrees: action.altTrees || emptySource,
+    cladesFinal: action.cladesFinal || emptySource,
+    ampliconCatalog: action.ampliconCatalog || emptySource,
+    // a dataset's Single-Cell defaults (datasets.json scDefaults, e.g. the talk demo: Mutations beside off) apply until the user toggles
+    ...(action.scDefaults && typeof action.scDefaults.sidePanel === "boolean" && !state.sidePanelTouched ? { sidePanel: action.scDefaults.sidePanel } : {}),
+    // scDefaults.layout: layout keys the dataset sets when the viewer has not (e.g. the talk demo: mutation filter F1 >= 0.5)
+    ...(action.scDefaults && action.scDefaults.layout && typeof action.scDefaults.layout === "object"
+      ? { layout: { ...state.layout, ...Object.fromEntries(Object.entries(action.scDefaults.layout).filter(([k]) => state.layout?.[k] == null)) } }
+      : {}),
+    treeVariant: action.treeVariant || "gos",
+    treeVariantError: null,
+    precompute: action.precompute || {},
+    cellFiles: action.cellFiles,
+    groups: action.groups || null,
+    groupSel: groupSelOf(action.groups),
+    groupOnly: groupOnlyOf(action.groups),
+    groupings: action.groupings || [],
+    grouping: action.grouping || null,
+    cardViews: action.cardViews || null,
+    selectedCellIds: linkedCells.length ? linkedCells : action.selectedCellIds,
+    heatmapType: linked && link.heatmap && (link.heatmap === "drivers" || action[link.heatmap]?.status === "ok") ? link.heatmap : defaultHeatmap,
+    driverDrawer: linked && link.driverOpen ? link.driverOpen : null,
+    perCell: {},
+  };
+}
+
 export default function appReducer(state = initState, action) {
   switch (action.type) {
     case caseReportActions.FETCH_CASE_REPORT_REQUEST:
@@ -199,72 +269,12 @@ export default function appReducer(state = initState, action) {
     case actions.FETCH_SINGLE_CELL_DATA_PROGRESS:
       return { ...state, loadingPercentage: action.loadingPercentage };
     case actions.FETCH_SINGLE_CELL_DATA_SUCCESS: {
-      // a deep link (?scsel=, ?heatmap=) opens the patient on that selection / heatmap
-      const link = readDeepLink();
-      const linked = linkAppliesTo(link, action.patient?.caseReportId);
-      const linkedCells = linked
-        ? cellsOfGroups(state.layout.savedGroups?.[action.patient?.caseReportId] || [], link.groups, action.order || [])
-        : [];
-      const defaultHeatmap = action.cn.status === "ok" ? "cn" : action.snv.status === "ok" ? "snv" : "junctions";
-      return {
-        ...state,
-        loading: false,
-        loadingPercentage: 100,
-        missing: false,
-        error: null,
-        patient: action.patient,
-        cells: action.cells,
-        // dataset colours are kept as `cloneColorsFixed`; the shown ones follow the theme
-        cloneColorsFixed: action.cloneColors,
-        cloneColors: withCloneOverrides(
-          cloneColorsForTheme(Object.keys(action.cloneColors || {}), state.layout.theme || DEFAULT_THEME, action.cloneColors),
-          linked ? readViewLink().cloneColors : {}
-        ),
-        order: action.order,
-        tree: action.tree,
-        cn: action.cn,
-        snv: action.snv,
-        junctions: action.junctions,
-        rna: action.rna || emptySource,
-        signatures: effectiveSignatures(
-          action.signatures || emptySource,
-          action.signaturesJoint || emptySource,
-          sigFitMode(state.layout, action.signaturesJoint?.status === "ok"),
-          Boolean(state.layout.sigCandidates)
-        ),
-        signaturesLegacy: action.signatures || emptySource,
-        signaturesJoint: action.signaturesJoint || emptySource,
-        signatureVersions: action.signatureVersions || emptySource,
-        walks: action.walks || emptySource,
-        rnaFusions: action.rnaFusions || emptySource,
-        rnaSplicing: action.rnaSplicing || emptySource,
-        rnaBreakpoint: action.rnaBreakpoint || emptySource,
-        rnaDnaSupport: action.rnaDnaSupport || emptySource,
-        rnaIsoforms: action.rnaIsoforms || emptySource,
-        altTrees: action.altTrees || emptySource,
-        cladesFinal: action.cladesFinal || emptySource,
-        ampliconCatalog: action.ampliconCatalog || emptySource,
-        // a dataset's Single-Cell defaults (datasets.json scDefaults, e.g. the talk demo: Mutations beside off) apply until the user toggles
-        ...(action.scDefaults && typeof action.scDefaults.sidePanel === "boolean" && !state.sidePanelTouched ? { sidePanel: action.scDefaults.sidePanel } : {}),
-        // scDefaults.layout: layout keys the dataset sets when the viewer has not (e.g. the talk demo: mutation filter F1 >= 0.5)
-        ...(action.scDefaults && action.scDefaults.layout && typeof action.scDefaults.layout === "object"
-          ? { layout: { ...state.layout, ...Object.fromEntries(Object.entries(action.scDefaults.layout).filter(([k]) => state.layout?.[k] == null)) } }
-          : {}),
-        treeVariant: action.treeVariant || "gos",
-        treeVariantError: null,
-        precompute: action.precompute || {},
-        cellFiles: action.cellFiles,
-        groups: action.groups || null,
-        groupSel: groupSelOf(action.groups),
-        groupOnly: groupOnlyOf(action.groups),
-        groupings: action.groupings || [],
-        grouping: action.grouping || null,
-        cardViews: action.cardViews || null,
-        selectedCellIds: linkedCells.length ? linkedCells : action.selectedCellIds,
-        heatmapType: linked && link.heatmap && (link.heatmap === "drivers" || action[link.heatmap]?.status === "ok") ? link.heatmap : defaultHeatmap,
-        driverDrawer: linked && link.driverOpen ? link.driverOpen : null,
-        perCell: {},
-      };
+      const next = successState(state, action);
+      // brief 95: "Hide QC-fail cells" is ON by default for a report whose cells carry coverage QC fields; the link's
+      // ?hidelowqc=0|1 wins (also over a stored layout), so every card opens with its QC-fail cells hidden unless asked
+      const linkHide = hideLowQcFromSearch(searchNow());
+      const hideLowQc = linkHide != null ? linkHide : (action.cells || []).some((c) => !c.group_summary && hasCovQc(c));
+      return next.layout.hideLowQc === hideLowQc ? next : { ...next, layout: { ...next.layout, hideLowQc } };
     }
     case actions.FETCH_SINGLE_CELL_DATA_MISSING:
       return { ...initState, ...preferences(state), missing: true };
