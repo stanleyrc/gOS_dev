@@ -6,6 +6,8 @@ import ColorTag from "./colorTag";
 import ScErrorBoundary from "./errorBoundary";
 import Wrapper from "./index.style";
 import { loadCellTrack } from "../../redux/singleCell/loaders";
+import { GroupAtacTracks, useGroupAtacIndex } from "./groupAtacTracks";
+import { atacEntryFor } from "../../helpers/singleCell/groupAtac";
 import { dataToGenome } from "../../helpers/utility";
 import { cellCnRange, coverageInView, graphMaxInView } from "../../helpers/singleCell/cellYScale";
 import {
@@ -169,7 +171,7 @@ function useUnitTrack(dataset, unit, track, chromoBins, enabled = true) {
   return res;
 }
 
-function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, focusCell = null }) {
+function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, focusCell = null, atacIndex = null }) {
   // brief 82: coverage on by default (graph and coverage requests start together); the checkbox hides it
   const [showCov, setShowCov] = useState(Boolean(group.coverage));
   const graph = useUnitTrack(dataset, group.graph, "total", chromoBins) || LOADING;
@@ -210,6 +212,18 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
             </Col>
           )}
           {focusCell && <CellCoverage cellId={focusCell} dataset={dataset} chromoBins={chromoBins} commonRangeY={range} />}
+          {/* brief 94: the group's ATAC pool (signal, ATAC / CN with this graph, peaks) when the report has atac_groups.json */}
+          {atacIndex && (
+            <GroupAtacTracks
+              entry={atacEntryFor(atacIndex, { group: group.id, unit: group.graph })}
+              index={atacIndex}
+              dataset={dataset}
+              chromoBins={chromoBins}
+              domains={domains}
+              intervals={graph.status === "ok" ? graph.data?.intervals || null : null}
+              ploidy={group.ploidy}
+            />
+          )}
         </Row>
       </div>
     </Col>
@@ -282,6 +296,8 @@ export default function GroupGraphsPanel({ state }) {
   const dataset = useSelector((s) => s.Settings.dataset);
   const { chromoBins, domains } = useSelector((s) => s.Settings);
   const { cloneColors, plotInsets } = useSelector((s) => s.SingleCell);
+  const patient = useSelector((s) => s.SingleCell.patient);
+  const atacIndex = useGroupAtacIndex(dataset, patient?.caseReportId);
   // genome panels measure their width on mount / resize only
   useEffect(() => {
     const frame = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
@@ -312,7 +328,7 @@ export default function GroupGraphsPanel({ state }) {
             </Col>
           )}
           {shown.map((g) => (
-            <GroupBlock key={g.id} group={g} dataset={dataset} chromoBins={chromoBins} domains={domains} color={cloneColors?.[g.label] || g.color} trackPadding={trackPadding} focusCell={focusInShown && focusGroup.id === g.id ? focus.cellId : null} />
+            <GroupBlock key={g.id} group={g} dataset={dataset} chromoBins={chromoBins} domains={domains} color={cloneColors?.[g.label] || g.color} trackPadding={trackPadding} focusCell={focusInShown && focusGroup.id === g.id ? focus.cellId : null} atacIndex={atacIndex} />
           ))}
           {focus && !focusInShown && !(focusGroup && focusGroup.graph) && (
             <CellBlock key={`cell:${focus.cellId}`} cellId={focus.cellId} group={focusGroup} dataset={dataset} chromoBins={chromoBins} domains={domains} color={(focusGroup && (cloneColors?.[focusGroup.label] || focusGroup.color)) || "#999"} trackPadding={trackPadding} />

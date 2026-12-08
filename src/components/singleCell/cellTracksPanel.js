@@ -20,6 +20,7 @@ import Wrapper from "./index.style";
 import { Provenance } from "./hintLine";
 import ColorTag from "./colorTag";
 import useCellLabels from "./useCellLabels";
+import { UnitAtacTracks } from "./groupAtacTracks";
 
 const { Text } = Typography;
 const PLOT_HEIGHT = 160;
@@ -181,6 +182,7 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
   const dispatch = useDispatch();
   const sc = useSelector((state) => state.SingleCell);
   const { chromoBins, domains } = useSelector((state) => state.Settings);
+  const dataset = useSelector((state) => state.Settings.dataset);
   const { selectedCellIds, perCell, cellFiles, cells, cloneColors, patient, plotInsets } = sc;
   // Embedded (event popup): its own track choice, CN graph + coverage first.
   const [localTracks, setLocalTracks] = React.useState(["total", "coverage"]);
@@ -442,6 +444,10 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
                         {renderTrack(cellId, track)}
                       </Col>
                     ))}
+                    {/* brief 94: a picked graph with an ATAC pool (atac_groups.json of the report): signal, ATAC / CN, peaks */}
+                    {!embedded && patient && (
+                      <UnitAtacTracks unitId={cellId} report={patient.caseReportId} dataset={dataset} chromoBins={chromoBins} domains={domains} intervals={cellFiles[cellId]?.genome?.intervals || null} ploidy={cellById.get(cellId)?.ploidy} />
+                    )}
                   </Row>
                 </div>
               </Col>
