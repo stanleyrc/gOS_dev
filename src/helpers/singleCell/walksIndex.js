@@ -168,12 +168,24 @@ export function withWalkFilters(search = "", f = WALKS_FILTER_DEFAULTS) {
 
 /**
  * Link of a row to its tumor's ecDNA tab (tab 14) with the walk selected (?walk=<gos id>), or null when the walk has
- * no gOS walk to open. The current dataset is kept when the row's report is its canonical one; otherwise the full
- * dataset (`fallbackDataset`) that lists every report.
+ * no gOS walk to open. The current dataset is kept when it holds the row's report (`reports`, else the index's
+ * canonical flag); otherwise the full dataset (`fallbackDataset`) that lists every report.
  */
-export function walkRowHref(row, { dataset, fallbackDataset = "gbm-sc", base = "" } = {}) {
+/**
+ * Whether a row's report is one of the current dataset's reports (`reports`: its case report ids); without that list,
+ * the index's canonical_report flag decides.
+ */
+export function rowInDataset(row, reports = null) {
+  if (Array.isArray(reports) || reports instanceof Set) {
+    const set = reports instanceof Set ? reports : new Set(reports.map((x) => `${x}`));
+    return set.has(`${row?.report}`);
+  }
+  return Boolean(row?.canonical_report);
+}
+
+export function walkRowHref(row, { dataset, fallbackDataset = "gbm-sc", base = "", reports = null } = {}) {
   if (!rowOpenable(row)) return null;
-  const ds = row.canonical_report && dataset ? dataset : fallbackDataset;
+  const ds = dataset && rowInDataset(row, reports) ? dataset : fallbackDataset;
   const q = new URLSearchParams({ dataset: `${ds}`, report: `${row.report}`, tab: "14", walk: `${row.gos_id}` });
   if (row.walk_set && row.walk_set !== "current") q.set("walkset", row.walk_set);
   return `${base}?${q.toString()}`;

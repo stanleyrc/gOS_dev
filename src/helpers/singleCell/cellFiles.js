@@ -520,3 +520,33 @@ export function snvFromSparse(sparse, cellIds, chromoBins) {
   });
   return { cells: [...cellIds], variants, status, alt, depth, gt: hasGt ? gt : null, pl: hasPl ? pl : null, source: "matrix", categoryLabels: normalizeCategoryLabels(sparse?.categoryLabels) };
 }
+
+/**
+ * Cohort totals counted by patient, not by report: a dataset may list several reports (graph versions) of one patient.
+ * Cells come from one report per patient: the canonical one (record.canonical === true), else the report named after
+ * the patient, else the one with most cells. Returns { patients, cells, reports, perPatient: [{ patient, caseReportId,
+ * nCells, canonical }] } (perPatient sorted by patient).
+ */
+export function cohortScope(summaries = []) {
+  const by = new Map();
+  summaries.forEach((s) => {
+    const p = `${s?.record?.patient || s?.caseReportId || ""}`;
+    if (!p) return;
+    if (!by.has(p)) by.set(p, []);
+    by.get(p).push(s);
+  });
+  const rank = (s, p) => [s.record?.canonical === true ? 1 : 0, `${s.caseReportId}` === p ? 1 : 0, s.nCells || 0];
+  const better = (a, b, p) => {
+    const ra = rank(a, p);
+    const rb = rank(b, p);
+    for (let i = 0; i < ra.length; i += 1) if (ra[i] !== rb[i]) return ra[i] > rb[i];
+    return naturalCompare(a.caseReportId, b.caseReportId) < 0;
+  };
+  const perPatient = [...by.entries()]
+    .map(([patient, list]) => {
+      const pick = list.reduce((best, s) => (better(s, best, patient) ? s : best), list[0]);
+      return { patient, caseReportId: pick.caseReportId, nCells: pick.nCells || 0, canonical: pick.record?.canonical === true };
+    })
+    .sort((a, b) => naturalCompare(a.patient, b.patient));
+  return { patients: perPatient.length, cells: perPatient.reduce((s, r) => s + r.nCells, 0), reports: summaries.length, perPatient };
+}

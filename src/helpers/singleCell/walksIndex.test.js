@@ -1,4 +1,4 @@
-import { AMP_RULE, amplifiedHidden, isAmplifiedRow, rowOpenable, WALKS_FILTER_DEFAULTS, parseWalkFilters, passesWalkFilters, rowNames, selectWalkRows, sortWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "./walksIndex";
+import { AMP_RULE, amplifiedHidden, isAmplifiedRow, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, parseWalkFilters, passesWalkFilters, rowNames, selectWalkRows, sortWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "./walksIndex";
 
 // synthetic rows only
 const rows = [
@@ -97,5 +97,16 @@ describe("amplified-only walks", () => {
     expect(parseWalkFilters(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).amplified).toBe("off");
     expect(withWalkFilters("", WALKS_FILTER_DEFAULTS)).toBe("");
     expect(parseWalkFilters("?wamp=bogus").amplified).toBe("auto");
+  });
+});
+
+describe("links stay in the current dataset when it holds the report", () => {
+  it("uses the dataset's report list over the index flag", () => {
+    const regen = { report: "PT1_v2", canonical_report: false, walk_set: "regen_261208", gos_id: "r1", linkable: false };
+    expect(rowInDataset(regen, ["PT1_v2", "PT2"])).toBe(true);
+    expect(rowInDataset(regen, new Set(["PT2"]))).toBe(false);
+    expect(rowInDataset(regen)).toBe(false);
+    expect(walkRowHref(regen, { dataset: "ds-clean", reports: ["PT1_v2"] })).toContain("dataset=ds-clean");
+    expect(walkRowHref(regen, { dataset: "ds-clean", fallbackDataset: "ds", reports: ["PT9"] })).toContain("dataset=ds&");
   });
 });

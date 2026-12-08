@@ -15,6 +15,7 @@ import { casePath, tryGet } from "../../redux/singleCell/loaders";
 import {
   cellsForPatient,
   cnRowFromGenome,
+  cohortScope,
   cohortSummaries,
   medianCnRow,
 } from "../../helpers/singleCell/cellFiles";
@@ -525,7 +526,13 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
     return <Empty description={t("components.single-cell.cohort.empty")} />;
   }
 
-  const totalCells = summaries.reduce((s, r) => s + r.nCells, 0);
+  // totals by patient: a dataset can list several reports (graph versions) of one tumor; cells of one report each
+  const scope = cohortScope(summaries);
+  const totalCells = scope.cells;
+  const scopeText = scope.reports > scope.patients
+    ? t("components.single-cell.cohort.headline-scope-reports", { patients: scope.patients, cells: totalCells.toLocaleString(), reports: scope.reports })
+    : t("components.single-cell.cohort.headline-scope", { patients: scope.patients, cells: totalCells.toLocaleString() });
+  const scopeTip = `Cells counted from one report per patient (canonical report, else the one named after the patient, else the largest): ${scope.perPatient.map((r) => `${r.patient} ${r.caseReportId} (${r.nCells.toLocaleString()})`).join(", ")}`;
   const rowHeight =
     rowMode === "patients" || rowMode === "clones"
       ? ROW_HEIGHT * rowScale * (rowMode === "clones" ? 0.75 : 1)
@@ -571,7 +578,8 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
         <Col span={24}>
           <div className="sc-cohort-bar">
             <Space size={12} wrap>
-              <Text type="secondary">{t("components.single-cell.cohort.headline-scope", { patients: summaries.length, cells: totalCells.toLocaleString() })}</Text>
+              <Tooltip title={scopeTip}><Text type="secondary" data-testid="cohort-scope">{scopeText}</Text></Tooltip>
+              {scope.reports > scope.patients && <Text type="warning" style={{ fontSize: 12 }}>{t("components.single-cell.cohort.headline-scope-versions")}</Text>}
               {cohortFiles.progress < 100 && <Progress percent={cohortFiles.progress} size="small" style={{ width: 160 }} />}
             </Space>
             <Space size={12} wrap>
@@ -694,7 +702,8 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
             <Col span={24}>
               <CohortHeadline
                 patients={patientRows}
-                nPatients={summaries.length}
+                nPatients={scope.patients}
+                nReports={scope.reports}
                 nCells={totalCells}
                 loading={cohortFiles.progress < 100}
                 tsg={tsg}
@@ -788,7 +797,7 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
         )}
         {view === "walks" && (
           <Col span={24}>
-            <CohortWalksPanel dataset={datasets.find((d) => `${d.id}` === `${summaries[0]?.record.datasetId}`) || currentDataset || null} />
+            <CohortWalksPanel dataset={datasets.find((d) => `${d.id}` === `${summaries[0]?.record.datasetId}`) || currentDataset || null} reports={summaries.map((r) => r.caseReportId)} />
           </Col>
         )}
         {view === "ecplast" && (

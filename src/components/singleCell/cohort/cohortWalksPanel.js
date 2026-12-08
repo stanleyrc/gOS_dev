@@ -4,7 +4,7 @@ import useCohortExport from "./useCohortExport";
 import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
 import CohortWalksStacked from "./cohortWalksStacked";
 import { STACK_MAX, capSelection, parseStackState, withStackState } from "../../../helpers/singleCell/walksStacked";
-import { AMP_RULE, amplifiedHidden, rowOpenable, WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
+import { AMP_RULE, amplifiedHidden, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
 
 const { Text } = Typography;
 
@@ -36,7 +36,7 @@ function CarrierBars({ hist }) {
  * curated / figure / not-checked status and walk set; filters live in the URL; a row opens the tumor's ecDNA tab
  * with that walk selected.
  */
-export default function CohortWalksPanel({ dataset }) {
+export default function CohortWalksPanel({ dataset, reports = null }) {
   const { status, data } = useCohortExport(dataset, "walks_index.json");
   const [f, setF] = useState(() => parseWalkFilters(typeof window === "undefined" ? "" : window.location.search));
   const update = (patch) => setF((prev) => ({ ...prev, ...patch }));
@@ -63,12 +63,17 @@ export default function CohortWalksPanel({ dataset }) {
     return stack.keys.map((k) => byKey.get(k)).filter(Boolean);
   }, [all, stack.keys]);
   const datasetId = dataset?.id;
-  const hrefOfRow = useCallback((r) => walkRowHref(r, { dataset: datasetId, fallbackDataset: "gbm-sc" }), [datasetId]);
+  // the dataset's own reports: rows of those open here, others in the full dataset (marked *)
+  const reportsKey = Array.isArray(reports) ? reports.join("|") : "";
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const reportSet = useMemo(() => (Array.isArray(reports) && reports.length ? new Set(reports.map((x) => `${x}`)) : null), [reportsKey]);
+  const inDs = useCallback((r) => rowInDataset(r, reportSet), [reportSet]);
+  const hrefOfRow = useCallback((r) => walkRowHref(r, { dataset: datasetId, fallbackDataset: "gbm-sc", reports: reportSet }), [datasetId, reportSet]);
   const scrollToStack = () => setTimeout(() => stackRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   if (status === "loading") return <Skeleton active />;
   if (!data) return <Empty description="Cohort walk index not available (_cohort/walks_index.json not exported; skilift gos_sc_walks_index.py)." />;
 
-  const hrefOf = (r) => walkRowHref(r, { dataset: dataset?.id, fallbackDataset: "gbm-sc" });
+  const hrefOf = hrefOfRow;
   const open = (r) => {
     const href = hrefOf(r);
     if (!href) return;
@@ -125,8 +130,8 @@ export default function CohortWalksPanel({ dataset }) {
       sorter: true,
       sortOrder: sortOrder("walk_set"),
       render: (v, r) => (
-        <Tooltip title={(!rowOpenable(r) && r.link_note) || (r.canonical_report ? `report ${r.report}` : `report ${r.report} (not the patient's default report)`)}>
-          <Text style={{ fontSize: 12 }}>{v}{r.walk_set === "current" && !r.canonical_report ? " *" : ""}</Text>
+        <Tooltip title={(!rowOpenable(r) && r.link_note) || (inDs(r) ? `report ${r.report}` : `report ${r.report}: not in this dataset (not the patient's default report); opens in the full dataset`)}>
+          <Text style={{ fontSize: 12 }}>{v}{rowOpenable(r) && !inDs(r) ? " *" : ""}</Text>
         </Tooltip>
       ),
     },
@@ -189,7 +194,7 @@ export default function CohortWalksPanel({ dataset }) {
           {ampHidden > 0 && <Text type="secondary">{` · ${ampHidden} hidden as not amplified (median < ${AMP_RULE.minMedian} and max < ${AMP_RULE.orMax} copies, or < ${AMP_RULE.minCarriers} carriers)`}</Text>}
           {Object.keys(counts.status).length > 0 && ` (${WALK_STATUSES.filter((s) => counts.status[s]).map((s) => `${counts.status[s]} ${STATUS_LABEL[s]}`).join(", ")})`}
         </Text>
-        {all.some((r) => r.walk_set === "current" && !r.canonical_report) && (
+        {all.some((r) => rowOpenable(r) && !inDs(r)) && (
           <Alert type="info" showIcon message="* walks from a report that is not the patient's default one; their link opens that report in the full dataset." style={{ padding: "2px 8px" }} />
         )}
         <Space wrap size={[8, 6]}>

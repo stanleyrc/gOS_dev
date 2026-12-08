@@ -15,7 +15,7 @@ const { Text } = Typography;
  * each linking to the view that shows the evidence. Per-patient findings
  * live in Key findings; this card only states the cross-patient pattern.
  */
-export default function CohortHeadline({ patients, nPatients, nCells, loading = false, hotspots = null, onView, onPatient, tsg = null }) {
+export default function CohortHeadline({ patients, nPatients, nReports = null, nCells, loading = false, hotspots = null, onView, onPatient, tsg = null }) {
   const { t } = useTranslation("common");
   const k = (key, opts) => t(`components.single-cell.cohort.${key}`, opts);
   const items = useMemo(() => cohortHeadline(patients, { hotspots }), [patients, hotspots]);
@@ -26,7 +26,7 @@ export default function CohortHeadline({ patients, nPatients, nCells, loading = 
       title={
         <Space size={10} align="baseline">
           <span style={{ fontSize: TYPE.title + 2, fontWeight: 600 }}>{k("headline-title")}</span>
-          <Text type="secondary" style={{ fontSize: TYPE.label, fontWeight: 400 }}>{k("headline-scope", { patients: nPatients, cells: nCells.toLocaleString() })}</Text>
+          <Text type="secondary" style={{ fontSize: TYPE.label, fontWeight: 400 }}>{nReports > nPatients ? k("headline-scope-reports", { patients: nPatients, cells: nCells.toLocaleString(), reports: nReports }) : k("headline-scope", { patients: nPatients, cells: nCells.toLocaleString() })}</Text>
           <Provenance id="cohortHeadline" />
         </Space>
       }
@@ -78,7 +78,7 @@ export default function CohortHeadline({ patients, nPatients, nCells, loading = 
             tsg.summary.map((g) => (
               <div key={g.gene} style={{ fontSize: TYPE.label, lineHeight: 1.7 }}>
                 <b>{g.gene}</b>
-                <span style={{ margin: "0 6px" }}>{`${g.patients.length}/${nPatients}`}</span>
+                <span style={{ margin: "0 6px" }}>{`${g.patients.length}/${nReports > nPatients ? `${nReports} reports` : nPatients}`}</span>
                 {g.patients.map((p, i) => (
                   <React.Fragment key={p.patient}>
                     {i > 0 && <span className="sc-headline-sep">·</span>}
