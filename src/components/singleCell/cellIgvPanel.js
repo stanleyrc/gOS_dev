@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
@@ -14,6 +14,10 @@ import { buildIgvTracks, DNA_READS_FILE, lociString, sortBrowserAltFirst } from 
 import Wrapper from "./index.style";
 import { Provenance } from "./hintLine";
 import useCellLabels from "./useCellLabels";
+import { extraBamTrack, readsProtoFlags } from "../../helpers/singleCell/reads/devFlag";
+
+// gOS read viewer prototype (dev flag readsproto=1): its own chunk, never loaded otherwise
+const GosReadsView = lazy(() => import("./reads/gosReadsView"));
 
 const { Text } = Typography;
 const WINDOW = 60; // bp either side of the clicked site
@@ -72,6 +76,8 @@ function CellIgvPanelInner({ view: viewProp = null, embedded = false, dataset: d
   const domainsRef = useRef(domains);
   domainsRef.current = domains;
   const [error, setError] = useState(null);
+  const proto = useMemo(() => readsProtoFlags(), []);
+  const protoExtra = proto.on ? extraBamTrack(proto.bam) : null;
 
   // one locus, or several (e.g. both fusion breakpoints) shown side by side
   const loci = view ? (view.loci?.length ? view.loci : [{ chromosome: view.chromosome, position: view.position }]) : [];
@@ -120,6 +126,7 @@ function CellIgvPanelInner({ view: viewProp = null, embedded = false, dataset: d
       dnaHeight: view.dnaHeight || (rnaTracks.length ? 200 : 260),
       labelFor: cellLabels.label,
     });
+    if (protoExtra) tracks.push({ ...protoExtra });
     const ids = tracks.map((tr) => tr.id);
     const run = async () => {
       try {
@@ -221,12 +228,39 @@ function CellIgvPanelInner({ view: viewProp = null, embedded = false, dataset: d
   }, []);
 
   if (!view) return null;
+  // dev flag: the same tracks drawn by the gOS prototype, beside igv.js
+  const protoPane = (igvPane) => {
+    if (!proto.on) return igvPane;
+    const protoTracks = buildIgvTracks({
+      dnaCellIds: cellIds,
+      rnaTracks,
+      pooled: view.pooled || null,
+      pathFor: (folder, file) => casePath(dataset, folder, file),
+      labelFor: cellLabels.label,
+    });
+    if (protoExtra) protoTracks.push(protoExtra);
+    return (
+      <div className="sc-reads-proto" style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 50%", width: "50%", minWidth: 0 }}>
+          <Text type="secondary" className="sc-hint">igv.js (current)</Text>
+          {/* side by side: drop the heatmap-inset margins so igv.js gets the whole half */}
+          {React.cloneElement(igvPane, { style: undefined })}
+        </div>
+        <div style={{ flex: "1 1 50%", width: "50%", minWidth: 0, marginTop: 8 }}>
+          <Text type="secondary" className="sc-hint">gOS reads (prototype)</Text>
+          <Suspense fallback={<Text type="secondary">loading…</Text>}>
+            <GosReadsView tracks={protoTracks} locus={locus} sortAt={view.position} reference={reference} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  };
   const others = selectedCellIds.filter((id) => !cellIds.includes(id));
   if (embedded) {
     return (
       <Wrapper>
         {error && <Alert type="warning" showIcon className="sc-alert" message={error} />}
-        <div ref={containerRef} className="sc-igv sc-light-island" />
+        {protoPane(<div ref={containerRef} className="sc-igv sc-light-island" />)}
       </Wrapper>
     );
   }
@@ -270,14 +304,16 @@ function CellIgvPanelInner({ view: viewProp = null, embedded = false, dataset: d
           {t("components.single-cell.igv.note")}
         </Text>
         {error && <Alert type="warning" showIcon className="sc-alert" message={error} />}
-        <div
-          ref={containerRef}
-          className="sc-igv sc-light-island"
-          style={{
-            marginLeft: Math.max(0, plotInsets.left + IGV_GUTTER.left),
-            marginRight: Math.max(0, plotInsets.right + IGV_GUTTER.right),
-          }}
-        />
+        {protoPane(
+          <div
+            ref={containerRef}
+            className="sc-igv sc-light-island"
+            style={{
+              marginLeft: Math.max(0, plotInsets.left + IGV_GUTTER.left),
+              marginRight: Math.max(0, plotInsets.right + IGV_GUTTER.right),
+            }}
+          />
+        )}
       </Card>
     </Wrapper>
   );

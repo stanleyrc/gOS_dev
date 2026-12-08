@@ -29,6 +29,7 @@ import ScEventModal from "../../components/singleCell/scEventModal";
 import Wrapper from "./index.style";
 import { SC_GUTTER } from "../../components/singleCell/density";
 import { readViewLink } from "../../helpers/singleCell/deepLink";
+import { readsProtoFlags } from "../../helpers/singleCell/reads/devFlag";
 
 const { Text } = Typography;
 
@@ -87,6 +88,14 @@ export default function SingleCellTab() {
     observer.observe(el);
     return () => observer.disconnect();
   });
+  // dev flag (readsproto=1&readsat=chr:pos&readscells=..): open the cell reads panel once the patient is loaded
+  const protoOpened = useRef(false);
+  useEffect(() => {
+    const f = readsProtoFlags();
+    if (protoOpened.current || !f.on || !f.at || !cells.length) return;
+    protoOpened.current = true;
+    dispatch(singleCellActions.openIgv({ cellIds: f.cells, chromosome: f.at.chromosome, position: f.at.position, label: "prototype" }));
+  }, [cells.length, dispatch]);
 
   if (loading) {
     return (
