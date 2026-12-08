@@ -3,6 +3,7 @@ import { tableFromIPC } from "apache-arrow";
 import { tryGet } from "../../../redux/singleCell/loaders";
 import { resolveUrl } from "../../../helpers/singleCell/trackBrowser/trackSpec";
 import { toggleOf } from "../../../helpers/singleCell/trackBrowser/trackToggles";
+import { loadTileCoverage } from "./covTilesLoader";
 
 const EXTRA_CACHE_MAX = 60; // units whose extra tracks (allelic / het SNPs / SNVs) stay in memory
 
@@ -28,7 +29,10 @@ const CONCURRENCY = 4;
  * graphs/coverage are Maps unitId -> data, status Map `${track}:${unit}` -> "loading" | "ok" | "missing" | "error";
  * version bumps whenever something arrives (redraw trigger).
  */
-export default function useUnitData({ dataPath, patient, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles, extraKeys = [], extraIds = [], probeIds = [], probeKeys = [] }) {
+export default function useUnitData({
+  dataPath, patient, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles, extraKeys = [], extraIds = [], probeIds = [], probeKeys = [],
+  covTiles = null, windows = [], widthPx = 1000, chromoBins = null,
+}) {
   const store = useRef({ graphs: new Map(), coverage: new Map(), extra: new Map(), status: new Map(), lru: [], xlru: [] });
   const [version, setVersion] = useState(0);
   const queue = useRef([]);
@@ -97,6 +101,7 @@ export default function useUnitData({ dataPath, patient, genome, unitIds, covera
     const s = store.current;
     coverageIds.forEach((id) => {
       const key = `cov:${id}`;
+      if (covTiles?.rowOf.has(id)) return; // served by the coverage tiles (below)
       if (s.coverage.has(id)) {
         s.lru = [id, ...s.lru.filter((x) => x !== id)];
         return;
@@ -130,7 +135,37 @@ export default function useUnitData({ dataPath, patient, genome, unitIds, covera
     });
     pump();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coverageIds.join("|"), coverageTrack?.url, dataPath]);
+  }, [coverageIds.join("|"), coverageTrack?.url, dataPath, covTiles]);
+
+  // coverage tiles (gos-cov-tiles/1): the rows in view, at the resolution where bins ~ pixels, for the shown windows
+  // only; the previous windows' data stay drawn (global x) until the new read lands
+  const tileReq = useRef(0);
+  const tiledIds = covTiles && coverageTrack ? coverageIds.filter((id) => covTiles.rowOf.has(id)) : [];
+  const windowsKey = (windows || []).map((w) => `${w.chrom}:${Math.round(w.start)}-${Math.round(w.end)}`).join("|");
+  const widthKey = Math.round((widthPx || 0) / 50);
+  useEffect(() => {
+    if (!tiledIds.length || !windows?.length || !chromoBins) return;
+    const s = store.current;
+    tileReq.current += 1;
+    const req = tileReq.current;
+    tiledIds.forEach((id) => {
+      if (!s.status.has(`cov:${id}`)) s.status.set(`cov:${id}`, "loading");
+    });
+    loadTileCoverage(covTiles, tiledIds, windows, widthPx, chromoBins)
+      .then(({ coverage }) => {
+        if (req !== tileReq.current) return; // a newer view was requested
+        coverage.forEach((cov, id) => {
+          s.coverage.set(id, cov);
+          s.status.set(`cov:${id}`, "ok");
+        });
+        bump();
+      })
+      .catch(() => {
+        tiledIds.forEach((id) => s.status.get(`cov:${id}`) === "loading" && s.status.set(`cov:${id}`, "error"));
+        bump();
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tiledIds.join("|"), windowsKey, widthKey, covTiles, Boolean(chromoBins)]);
 
   // extra tracks (allelic CN, het SNPs, SNVs; brief 37 toggles): the rows in view, fetched when their toggle is on
   useEffect(() => {

@@ -10,6 +10,7 @@ import {
 } from "../../helpers/dataAvailability";
 import { allelicToGenome, dataToGenome } from "../../helpers/utility";
 import { SC_FETCHED_TRACKS } from "./actions";
+import { scatterFromColumns } from "../../helpers/singleCell/coverageArrow";
 import { hetBlocksToGraph } from "../../helpers/singleCell/hetTracks";
 import { parseRnaSummary, readMatrixBuffers } from "../../helpers/singleCell/staticRna";
 import { dataRootOf, gunzipText, gzEntry } from "../../helpers/singleCell/gzIndex";
@@ -209,29 +210,7 @@ export async function loadCellHeatmapFiles(dataset, cellId, cancelToken) {
  */
 export function arrowScatter(buffer, slope, intercept, inCn = false) {
   const table = tableFromIPC(buffer);
-  const counts = Array.from(table.getChild("y").toArray());
-  const hasFit = inCn || (Number.isFinite(slope) && Number.isFinite(intercept));
-  const dataPointsX = Array.from(table.getChild("x").toArray());
-  // brief 82: preallocated, one pass, the same values as splitFloat64 per point without a [hi, lo] array per point
-  // (a 1 kb pseudobulk coverage has ~2.6 M points)
-  const n = dataPointsX.length;
-  const dataPointsXHigh = new Array(n);
-  const dataPointsXLow = new Array(n);
-  for (let i = 0; i < n; i += 1) {
-    const v = dataPointsX[i];
-    const hi = Math.fround(v);
-    dataPointsXHigh[i] = hi;
-    dataPointsXLow[i] = v - hi;
-  }
-  return {
-    dataPointsX,
-    dataPointsXHigh,
-    dataPointsXLow,
-    dataPointsY1: hasFit && !inCn ? counts.map((d) => d * slope + intercept) : counts,
-    dataPointsY2: counts,
-    dataPointsColor: Array.from(table.getChild("color").toArray()),
-    hasFit,
-  };
+  return scatterFromColumns(table.getChild("x").toArray(), table.getChild("y").toArray(), table.getChild("color")?.toArray() || null, slope, intercept, inCn);
 }
 
 const rnaSummaryCache = new Map();
@@ -293,6 +272,10 @@ function perfMeasure(name, start) {
 }
 
 const trackCache = new Map();
+// jk: the cache is bounded by coverage points too (~20 bytes each as typed arrays), not only by entries: 400 1 kb
+// pseudobulk coverages would be ~20 GB
+const TRACK_CACHE_MAX_POINTS = 20e6;
+let trackCachePoints = 0;
 /**
  * One track of one cell, converted for the plots, outside the saga (cohort
  * views where the patient is not the open case). track: total | coverage |
@@ -322,8 +305,14 @@ export async function loadCellTrack(dataset, cellId, track, chromoBins) {
       if (track === "hetblocks") return { status: "ok", data: dataToGenome(hetBlocksToGraph(res.data), chromoBins) };
       return { status: "ok", data: dataToGenome(allelicToGenome(res.data || { settings: {}, intervals: [], connections: [] }), chromoBins) };
     })().catch((error) => ({ status: "error", error }));
-    if (trackCache.size > 400) trackCache.clear();
+    if (trackCache.size > 400 || trackCachePoints > TRACK_CACHE_MAX_POINTS) {
+      trackCache.clear();
+      trackCachePoints = 0;
+    }
     trackCache.set(key, promise);
+    promise.then((r) => {
+      trackCachePoints += r?.data?.dataPointsX?.length || 0;
+    });
   }
   return trackCache.get(key);
 }

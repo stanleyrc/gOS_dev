@@ -25,6 +25,7 @@ import { hasMatchGroups, hicDataVersion, hicUnitList, orderUnits, sampleColors, 
 import { defaultHicLayout, hicLayoutFromSpec, hicLayoutToSpec, loadHicLayout, saveHicLayout } from "../../../helpers/singleCell/trackBrowser/pairedLayout";
 import PairedHicView from "./pairedHicView";
 import useUnitData from "./useUnitData";
+import { covTilesBase, loadCovTilesIndex } from "./covTilesLoader";
 import { COLORS, drawGenes, drawJunctions, drawRuler, drawTree, hitTest, setupCanvas } from "./draw";
 import { CanvasRow, ExtraRow, GraphPlotRow, NoteRow } from "./trackRow";
 import CellHeatmapPanel from "../cellHeatmapPanel";
@@ -503,9 +504,21 @@ export default function TrackBrowserPanel() {
   const extraIds = useMemo(() => (extraKeys.length ? visibleItems.filter((it) => it.row.kind === "cell").map((it) => it.row.id) : []), [extraKeys, visibleItems]);
   // the toggles' files are probed (HEAD) for the shown graphs of picker reports, and for up to 40 rows elsewhere
   const probeIds = useMemo(() => (!trackToggles ? [] : picker ? unitIds : unitIds.slice(0, 40)), [trackToggles, picker, unitIds]);
+  // coverage tiles (gos-cov-tiles/1) where the dataset has them (covTilesPath); else each row's coverage.arrow
+  const tilesBase = covTilesBase(dataset, patientId);
+  const [covTiles, setCovTiles] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    setCovTiles(null);
+    loadCovTilesIndex(tilesBase).then((t) => alive && setCovTiles(t));
+    return () => {
+      alive = false;
+    };
+  }, [tilesBase]);
   const data = useUnitData({
     dataPath, patient: patientId, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles,
     extraKeys, extraIds, probeIds, probeKeys: ["cov", "allelic", "hets", "snv"],
+    covTiles, windows, widthPx: Math.max(160, width - 300), chromoBins,
   });
   const statusOf = useCallback(
     (k, id) => (k === "graph" ? data.status.get(`graph:${id}`) : data.status.get(`has:${k}:${id}`) || (k === "cov" ? data.status.get(`cov:${id}`) : undefined)),
@@ -1057,7 +1070,7 @@ export default function TrackBrowserPanel() {
   const locus = { windows, setWindows: applyWindows, slots, scales, domains, chromoBins, onPlotDomains, geometry: { leftW, gapX, contentW, trackLeft } };
   return (
     <TrackLocusContext.Provider value={locus}>
-    <Card size="small" className="sc-track-browser" title={<Space wrap><span>Track browser</span><Tag color="blue">preview</Tag>{!narrow && <Text type="secondary">spec {spec.status === "ok" ? `${spec.data.version} · ${spec.data.id}` : "0.5 · interim gOS files"}</Text>}</Space>}>
+    <Card size="small" className="sc-track-browser" title={<Space wrap><span>Track browser</span><Tag color="blue">preview</Tag>{covTiles ? <Tooltip title="Coverage rows come from multi-resolution copy-number tiles (gos-cov-tiles/1): only the bins of the shown loci are read, at about one bin per pixel, instead of each cell's whole-genome file. ?covtiles=0 turns them off."><Tag>CN tiles</Tag></Tooltip> : null}{!narrow && <Text type="secondary">spec {spec.status === "ok" ? `${spec.data.version} · ${spec.data.id}` : "0.5 · interim gOS files"}</Text>}</Space>}>
       <Space wrap style={{ marginBottom: 6 }}>
         <Input.Search style={{ width: narrow ? Math.max(200, width - 10) : 470 }} size="small" value={locusText} onChange={(e) => setLocusText(e.target.value)} onSearch={(v) => setLocusText(v)} enterButton="Go" placeholder="chr12:57,000,000-70,000,000 | chr11:39.2m-39.7m" />
         <Select size="small" style={{ width: 180 }} placeholder="preset loci" value={null} options={presets.map((p) => ({ label: p.label, value: p.locus }))} onChange={(v) => setLocusText(v)} />
