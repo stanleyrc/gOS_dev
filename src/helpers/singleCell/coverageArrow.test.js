@@ -1,3 +1,4 @@
+/* global BigInt64Array, BigInt */
 import { scatterFromColumns } from "./coverageArrow";
 
 describe("scatterFromColumns (typed arrays)", () => {
@@ -15,7 +16,7 @@ describe("scatterFromColumns (typed arrays)", () => {
     expect(cn.dataPointsColor).toHaveLength(3);
   });
   test("Int64 positions become numbers instead of throwing", () => {
-    const d = scatterFromColumns(new BigInt64Array([1n, 2n, 3n]), new Float32Array([1, 1, 1]), null, NaN, NaN, false);
+    const d = scatterFromColumns(new BigInt64Array([BigInt(1), BigInt(2), BigInt(3)]), new Float32Array([1, 1, 1]), null, NaN, NaN, false);
     expect(Array.from(d.dataPointsX)).toEqual([1, 2, 3]);
     expect(d.hasFit).toBe(false);
   });

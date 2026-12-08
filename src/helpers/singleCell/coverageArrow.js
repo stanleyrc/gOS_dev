@@ -3,7 +3,9 @@
 // coverage (2.7 M bins: ~300 ms / ~120 MB per unit before, ~50 ms / ~45 MB with typed arrays); every consumer indexes.
 
 /** Int64 Arrow columns arrive as BigInt arrays: plain numbers instead (positions fit a double). */
-export const numericColumn = (v) => (v instanceof BigInt64Array || v instanceof BigUint64Array ? Float64Array.from(v, Number) : v);
+/* global BigInt64Array, BigUint64Array */
+const BIG = [typeof BigInt64Array !== "undefined" ? BigInt64Array : null, typeof BigUint64Array !== "undefined" ? BigUint64Array : null].filter(Boolean);
+export const numericColumn = (v) => (BIG.some((T) => v instanceof T) ? Float64Array.from(v, Number) : v);
 
 /**
  * { dataPointsX, dataPointsXHigh, dataPointsXLow, dataPointsY1, dataPointsY2, dataPointsColor, hasFit }.
