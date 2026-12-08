@@ -90,6 +90,8 @@ export const SC_DEFAULT_LAYOUT = {
 
 const actions = {
   FETCH_SINGLE_CELL_DATA_REQUEST: "FETCH_SINGLE_CELL_DATA_REQUEST",
+  SC_GROUP_SEL_UPDATED: "SC_GROUP_SEL_UPDATED",
+  SC_GROUP_ONLY_UPDATED: "SC_GROUP_ONLY_UPDATED",
   FETCH_SINGLE_CELL_DATA_PROGRESS: "FETCH_SINGLE_CELL_DATA_PROGRESS",
   FETCH_SINGLE_CELL_DATA_SUCCESS: "FETCH_SINGLE_CELL_DATA_SUCCESS",
   FETCH_SINGLE_CELL_DATA_FAILED: "FETCH_SINGLE_CELL_DATA_FAILED",
@@ -127,6 +129,9 @@ const actions = {
 
   // caseReportId: load another patient than the open case report (cohort figures)
   fetchSingleCellData: (caseReportId) => ({ type: actions.FETCH_SINGLE_CELL_DATA_REQUEST, caseReportId }),
+  // brief 95: the ticked cell groups (whole clades) and "Show selected only"
+  updateGroupSelection: (ids) => ({ type: actions.SC_GROUP_SEL_UPDATED, ids }),
+  updateGroupOnly: (only) => ({ type: actions.SC_GROUP_ONLY_UPDATED, only }),
   /** CN-mapped SNVs (cn_mapped_snvs.sites.json + .cells.bin) of the open patient, fetched the first time the toggle is on. */
   fetchCnMapped: () => ({ type: actions.SC_CN_MAPPED_REQUEST }),
   /** Driver opened in the Drivers tab: driverKey(event) from helpers/singleCell/driverContrast, or null. */

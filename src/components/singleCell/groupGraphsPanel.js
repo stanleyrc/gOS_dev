@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSelector } from "react-redux";
-import { Alert, Card, Checkbox, Col, Empty, Row, Segmented, Select, Space, Tooltip, Typography } from "antd";
+import { useDispatch, useSelector } from "react-redux";
+import { Alert, Button, Card, Checkbox, Col, Empty, Row, Segmented, Space, Tag, Tooltip, Typography } from "antd";
+import singleCellActions from "../../redux/singleCell/actions";
+import settingsActions from "../../redux/settings/actions";
+import useCovQc from "./useCovQc";
 import { TrackPlot } from "./cellTracksPanel";
 import ColorTag from "./colorTag";
 import ScErrorBoundary from "./errorBoundary";
@@ -16,8 +19,8 @@ import {
   focusCellOf,
   formatBytes,
   groupIdOfSummary,
+  GROUPING_PARAM,
   groupOfCell,
-  readGroupPick,
   readGroupView,
   writeGroupState,
 } from "../../helpers/singleCell/groupGraphs";
@@ -27,48 +30,57 @@ const PLOT_HEIGHT = 160;
 const LOADING = { status: "loading" }; // one object, so memoized ranges do not recompute every render
 // the cell tracks panel's nesting (card padding, row gutter, block border / padding), so the plots line up with the heatmap
 const TRACK_NESTING = { left: 35, right: 21 };
-const VIEW_LABELS = { cells: "Cells", graphs: "Graphs", both: "Both" };
+const VIEW_LABELS = { cells: "Cells", graphs: "Pseudobulks", both: "Both" };
+const searchNow = () => (typeof window !== "undefined" ? window.location.search : "");
+const replaceSearch = (next) => {
+  try {
+    if (next !== window.location.search) window.history.replaceState(window.history.state, "", `${window.location.pathname}${next}${window.location.hash}`);
+  } catch (e) {
+    // no history (tests)
+  }
+};
 
 /**
  * View (cells | graphs | both) and picked groups of a report with cell groups (brief 74), kept in the URL
- * (?view=, ?group=). A click on a group's summary row in the heatmap adds that group (and opens Both from Cells).
- * Brief 82: Both is the default; a click on a cell (Both / Graphs) focuses it: its group's pseudobulk graph + coverage
- * replace the picked groups (same group: nothing reloads), with the cell's own coverage below; a cell whose group has
- * no graph (or no group) shows the cell's own graph and coverage. Hovering a cell row prefetches its group's files.
+ * (?view=, ?group=, ?only=). Brief 82: Both is the default; a click on a cell (Both / Graphs) focuses it: its group's
+ * pseudobulk graph + coverage are shown (same group: nothing reloads), with the cell's own coverage below; a cell whose
+ * group has no graph (or no group) shows the cell's own graph and coverage. Hovering a cell row prefetches its group's files.
+ * Brief 95: the pick is the redux group selection (whole clades: chips, a click on a group's label / colored bar /
+ * summary row); "Show selected only" limits the heatmap to it; up to MAX_GROUPS of the picked graphs stack below.
  */
 export function useGroupGraphState() {
+  const dispatch = useDispatch();
   const groups = useSelector((s) => s.SingleCell.groups);
   const patient = useSelector((s) => s.SingleCell.patient);
   const selected = useSelector((s) => s.SingleCell.selectedCellIds);
   const hovered = useSelector((s) => s.SingleCell.hoveredCellId);
+  const pick = useSelector((s) => s.SingleCell.groupSel);
+  const only = useSelector((s) => s.SingleCell.groupOnly);
   const dataset = useSelector((s) => s.Settings.dataset);
   const chromoBins = useSelector((s) => s.Settings.chromoBins);
   const [focus, setFocus] = useState(null); // { cellId, groupId } of the last clicked cell (brief 82)
   const ids = useMemo(() => (groups || []).map((g) => g.id), [groups]);
-  const [view, setViewState] = useState(() => readGroupView(typeof window !== "undefined" ? window.location.search : ""));
-  const [pick, setPickState] = useState(() => readGroupPick(typeof window !== "undefined" ? window.location.search : ""));
-  // a link's ?group= applies once the groups are known (unknown ids dropped)
+  const [view, setViewState] = useState(() => readGroupView(searchNow()));
+  // brief 95: a report switch (Pseudobulks <-> Cells / Both of one card) re-reads the view from the link
+  const caseId = patient?.caseReportId;
   useEffect(() => {
-    if (ids.length) setPickState((p) => p.filter((id) => ids.includes(id)));
-  }, [ids]);
+    if (caseId) setViewState(readGroupView(searchNow()));
+    setFocus(null);
+  }, [caseId]);
   useEffect(() => {
     if (!ids.length) return;
-    try {
-      const next = writeGroupState(window.location.search, { view, pick });
-      if (next !== window.location.search) window.history.replaceState(window.history.state, "", `${window.location.pathname}${next}${window.location.hash}`);
-    } catch (e) {
-      // no history (tests)
-    }
-  }, [view, pick, ids.length]);
-  // graphs / both without a pick (and no focused cell): the first group with a graph
+    replaceSearch(writeGroupState(searchNow(), { view, pick, only }));
+  }, [view, pick, only, ids.length]);
+  const setPick = useCallback((p) => dispatch(singleCellActions.updateGroupSelection([...new Set(p)])), [dispatch]);
+  const setOnly = useCallback((on) => dispatch(singleCellActions.updateGroupOnly(on)), [dispatch]);
+  // graphs / both without a pick (and no focused cell): the first group with a graph is shown, not ticked (brief 95:
+  // ticks are the user's own, since they also drive "Show selected only")
   const firstWithGraph = useMemo(() => (groups || []).find((g) => g.graph)?.id || null, [groups]);
-  useEffect(() => {
-    if (view !== "cells" && firstWithGraph && !pick.length && !focus) setPickState([firstWithGraph]);
-  }, [view, firstWithGraph, pick.length, focus]);
   const setView = useCallback((v) => setViewState(VIEWS.includes(v) ? v : "cells"), []);
-  const setPick = useCallback((p) => setPickState([...new Set(p)].slice(-MAX_GROUPS)), []);
   // brief 82: cell clicks (the newest cell of the selection)
   const prevSel = useRef([]);
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
   useEffect(() => {
     const before = prevSel.current;
     prevSel.current = selected || [];
@@ -80,9 +92,12 @@ export function useGroupGraphState() {
     }
     const g = groupOfCell(groups, cellId);
     setFocus((f) => (f && f.cellId === cellId ? f : { cellId, groupId: g ? g.id : null }));
-    if (g && g.graph) setPickState((p) => (p.length === 1 && p[0] === g.id ? p : [g.id]));
-    else setPickState((p) => (p.length ? [] : p));
-  }, [selected, ids, groups]);
+    const p = pickRef.current;
+    // one group picked (or none): the cell's group replaces it; several ticked (brief 95): its group is added
+    if (g && g.graph) {
+      if (!p.includes(g.id)) setPick(p.length > 1 ? [...p, g.id] : [g.id]);
+    } else if (p.length === 1) setPick([]);
+  }, [selected, ids, groups, setPick]);
   // brief 82: hovering a cell row for a moment prefetches its group's graph + coverage (cached; a click then shows them at once)
   useEffect(() => {
     if (view === "cells" || hovered == null || !dataset) return undefined;
@@ -101,44 +116,153 @@ export function useGroupGraphState() {
     const added = now.filter((g) => !seen.current.has(g));
     seen.current = new Set(now);
     if (!added.length) return;
-    setPickState((p) => [...new Set([...p, ...added])].slice(-MAX_GROUPS));
+    setPick([...pickRef.current, ...added]);
     setViewState((v) => (v === "cells" ? "both" : v));
-  }, [selected, ids]);
-  return { active: ids.length > 0 && Boolean(patient), groups: groups || [], view, setView, pick, setPick, focus };
+  }, [selected, ids, setPick]);
+  return { active: ids.length > 0 && Boolean(patient), groups: groups || [], view, setView, pick, setPick, only, setOnly, focus, firstWithGraph };
 }
 
-/** The view switch and group picker (above the heatmap). */
-export function GroupViewBar({ state }) {
-  const cloneColors = useSelector((s) => s.SingleCell.cloneColors);
-  if (!state.active) return null;
-  const { groups, view, setView, pick, setPick } = state;
+/** Switch the open report of a two-report card (brief 95), keeping the link's view for the target. */
+function useOpenReport() {
+  const dispatch = useDispatch();
+  return useCallback(
+    (report, view = null) => {
+      const p = new URLSearchParams(searchNow());
+      if (view && view !== "both") p.set("view", view);
+      else p.delete("view");
+      const s = p.toString();
+      replaceSearch(s ? `?${s}` : "");
+      dispatch(settingsActions.updateCaseReport(report));
+    },
+    [dispatch]
+  );
+}
+
+/** "Hide QC-fail cells" with the count it hides (brief 95); disabled, with the reason, when the cells have no QC fields. */
+export function QcFailToggle() {
+  const { hide, setHide, available, failedIds } = useCovQc();
+  const cells = useSelector((s) => s.SingleCell.cells);
+  const real = useMemo(() => cells.filter((c) => !c.group_summary), [cells]);
+  const failed = useMemo(() => real.filter((c) => failedIds.has(c.cell_id) || failedIds.has(`${c.cell_id}`)).length, [real, failedIds]);
+  const tip = available
+    ? "Hide the cells that fail the coverage QC thresholds (MAPD, zero-bin and CN0 fractions, segments per Gb; edit them in the QC tab) from the heatmap and every other view. Pseudobulk graphs were built from a fixed cell set, so their cell counts stay as built."
+    : "Not available: this report's rows carry no per-cell coverage QC fields (qc_mapd, qc_zero_bin_frac, qc_cn0_frac, qc_seg_per_gb).";
   return (
-    <Space wrap size={[12, 4]} className="sc-group-view-bar" data-group-view-bar>
-      <Tooltip title="Cells: the per-cell CN heatmap. Graphs: the picked groups' pseudobulk genome graphs (and coverage). Both: the heatmap with the graphs below, on the same locus. Click a group's summary row (top of its block) to add it.">
-        <Text strong>Groups</Text>
-      </Tooltip>
-      <Segmented size="small" value={view} onChange={setView} options={VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v] }))} data-group-view />
-      <Select
-        size="small"
-        mode="multiple"
-        style={{ minWidth: 240 }}
-        placeholder={`pseudobulk graphs (up to ${MAX_GROUPS})`}
-        value={pick}
-        onChange={setPick}
-        maxTagCount={MAX_GROUPS}
-        options={groups.map((g) => ({
-          value: g.id,
-          disabled: !g.graph || (pick.length >= MAX_GROUPS && !pick.includes(g.id)),
-          label: (
-            <span>
-              <span style={{ display: "inline-block", width: 9, height: 9, marginRight: 5, background: cloneColors?.[g.label] || g.color || "#999" }} />
-              {`${g.label} · ${g.n_cells ?? g.cells.length} cells`}
-            </span>
-          ),
-        }))}
-        data-group-pick
-      />
-    </Space>
+    <Tooltip title={tip}>
+      <span data-qc-toggle={available ? (hide ? "on" : "off") : "disabled"} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+        <Checkbox checked={available && hide} disabled={!available} onChange={(e) => setHide(e.target.checked)}>
+          Hide QC-fail cells
+        </Checkbox>
+        {available && (
+          <Text type={hide ? undefined : "secondary"} data-qc-count={`${failed}/${real.length}`}>
+            {hide ? `hiding ${failed} of ${real.length}` : `${failed} of ${real.length} fail`}
+          </Text>
+        )}
+      </span>
+    </Tooltip>
+  );
+}
+
+/**
+ * The card's toggle row (brief 95), above the heatmap of every single-cell report: View (Cells | Pseudobulks | Both;
+ * Pseudobulks opens the card's graph picker report when it has one), Group by (when the report has several groupings),
+ * Hide QC-fail cells, and the group chips with "Show selected only" (whole clades).
+ */
+export function GroupViewBar({ state }) {
+  const dispatch = useDispatch();
+  const cloneColors = useSelector((s) => s.SingleCell.cloneColors);
+  const cardViews = useSelector((s) => s.SingleCell.cardViews);
+  const groupings = useSelector((s) => s.SingleCell.groupings);
+  const grouping = useSelector((s) => s.SingleCell.grouping);
+  const patient = useSelector((s) => s.SingleCell.patient);
+  const openReport = useOpenReport();
+  const caseId = patient?.caseReportId;
+  const onPicker = Boolean(cardViews && caseId === cardViews.pseudobulks);
+  const viewValue = onPicker ? "graphs" : state.active ? state.view : "cells";
+  const viewOptions = state.active || cardViews ? VIEWS.map((v) => ({ value: v, label: VIEW_LABELS[v] })) : null;
+  const onView = (v) => {
+    if (cardViews && v === "graphs") {
+      if (!onPicker) openReport(cardViews.pseudobulks);
+      return;
+    }
+    if (onPicker) {
+      openReport(cardViews.cells, v);
+      return;
+    }
+    if (!state.active && v !== "cells") return;
+    state.setView(v);
+  };
+  const onGrouping = (id) => {
+    const p = new URLSearchParams(searchNow());
+    p.set(GROUPING_PARAM, id);
+    p.delete("group");
+    p.delete("groups");
+    p.delete("only");
+    replaceSearch(`?${p.toString()}`);
+    if (caseId) dispatch(singleCellActions.fetchSingleCellData(caseId));
+  };
+  const activeGrouping = (groupings || []).find((g) => g.id === grouping);
+  const { groups = [], pick = [], only = false } = state;
+  const toggle = (id) => state.setPick(pick.includes(id) ? pick.filter((x) => x !== id) : [...pick, id]);
+  const viewTip = cardViews
+    ? "Cells: the per-cell CN heatmap. Pseudobulks: the graph picker of this sample's pseudobulk genome graphs (one row per pseudobulk). Both: the heatmap with the picked groups' pseudobulk graphs below, on the same locus."
+    : "Cells: the per-cell CN heatmap. Pseudobulks: the picked groups' pseudobulk graphs (and coverage) alone. Both: the heatmap with the graphs below, on the same locus.";
+  return (
+    <div className="sc-group-view-bar" data-group-view-bar data-card-views={cardViews ? `${cardViews.cells}|${cardViews.pseudobulks}` : ""}>
+      <Space wrap size={[16, 4]}>
+        {viewOptions && (
+          <Space size={6}>
+            <Tooltip title={viewTip}>
+              <Text strong>View</Text>
+            </Tooltip>
+            <Segmented size="small" value={viewValue} onChange={onView} options={viewOptions} data-group-view={viewValue} />
+          </Space>
+        )}
+        {!onPicker && (groupings || []).length > 1 && (
+          <Space size={6}>
+            <Text strong>Group by</Text>
+            <Segmented
+              size="small"
+              value={grouping}
+              onChange={onGrouping}
+              options={groupings.map((g) => ({ value: g.id, label: g.label }))}
+              data-grouping={grouping}
+            />
+            {activeGrouping && (activeGrouping.note || !activeGrouping.nGraphs) && (
+              <Text type="secondary" data-grouping-note>{activeGrouping.note || "no pseudobulk graphs: groups the heatmap rows only"}</Text>
+            )}
+          </Space>
+        )}
+        {!onPicker && <QcFailToggle />}
+      </Space>
+      {state.active && !onPicker && (
+        <div style={{ marginTop: 4, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4 }} data-group-chips>
+          <Tooltip title="Tick whole groups (clades). A click on a group's label, colored bar or summary row in the heatmap picks it too (Ctrl / Cmd / Shift-click adds). Both shows the ticked groups' pseudobulk graphs stacked; 'Show selected only' limits the heatmap to them.">
+            <Text strong style={{ marginRight: 4 }}>Groups</Text>
+          </Tooltip>
+          {groups.map((g) => (
+            <Tag.CheckableTag
+              key={g.id}
+              checked={pick.includes(g.id)}
+              onChange={() => toggle(g.id)}
+              data-group-chip={g.id}
+              style={{ border: "1px solid #d9d9d9", marginInlineEnd: 0 }}
+            >
+              <span style={{ display: "inline-block", width: 9, height: 9, marginRight: 4, background: cloneColors?.[g.label] || g.color || "#999" }} />
+              {`${g.label}${/\(\d+ cells\)/.test(g.label) ? "" : ` · ${g.n_cells ?? g.cells.length} cells`}${g.graph ? "" : " · no graph"}`}
+            </Tag.CheckableTag>
+          ))}
+          <Button size="small" type={only ? "primary" : "default"} disabled={!pick.length && !only} onClick={() => state.setOnly(!only)} data-group-only={only ? "1" : "0"}>
+            {only ? "Show all" : `Show selected only${pick.length ? ` (${pick.length})` : ""}`}
+          </Button>
+          {pick.length > 0 && (
+            <Button size="small" type="link" onClick={() => state.setPick([])} data-group-clear>
+              clear
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -306,7 +430,10 @@ export default function GroupGraphsPanel({ state }) {
   }, [plotInsets.left, plotInsets.right, state.view]);
   if (!state.active || state.view === "cells") return null;
   const byId = new Map(state.groups.map((g) => [g.id, g]));
-  const shown = state.pick.map((id) => byId.get(id)).filter((g) => g && g.graph);
+  const fallback = !state.pick.length && !state.focus && state.firstWithGraph ? [state.firstWithGraph] : [];
+  const withGraph = (state.pick.length ? state.pick : fallback).map((id) => byId.get(id)).filter((g) => g && g.graph);
+  const shown = withGraph.slice(0, MAX_GROUPS); // brief 95: the ticked groups' graphs stacked (at most MAX_GROUPS)
+  const noGraph = state.pick.map((id) => byId.get(id)).filter((g) => g && !g.graph);
   // brief 82: the clicked cell: its coverage under its group's block, or its own block when its group has no graph
   const focus = state.focus;
   const focusGroup = focus?.groupId ? byId.get(focus.groupId) : null;
@@ -318,14 +445,29 @@ export default function GroupGraphsPanel({ state }) {
   };
   return (
     <Wrapper>
-      <Card size="small" title={<span data-group-graphs-title>Pseudobulk genome graphs of the picked groups</span>} data-group-graphs>
+      <Card size="small" title={<span data-group-graphs-title>Pseudobulk genome graphs of the ticked groups</span>} data-group-graphs>
         <Row gutter={[16, 16]}>
           {!shown.length && !focus && (
             <Col span={24}>
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={anyGraph ? "Click a cell to show its group's pseudobulk graph and coverage, or pick a group (up to 3) above" : "Click a cell to show its own graph and coverage (this report's groups have no pseudobulk graphs)"}
+                description={anyGraph ? "Click a cell, or a group's label / colored bar, to show its pseudobulk graph and coverage; or tick groups above" : "Click a cell to show its own graph and coverage (this report's groups have no pseudobulk graphs)"}
               />
+            </Col>
+          )}
+          {fallback.length > 0 && (
+            <Col span={24}>
+              <Text type="secondary" data-group-graphs-default>first group shown by default; tick groups above, or click a group's label / colored bar or a cell, to choose</Text>
+            </Col>
+          )}
+          {(withGraph.length > shown.length || noGraph.length > 0) && (
+            <Col span={24}>
+              <Text type="secondary" data-group-graphs-note>
+                {[
+                  withGraph.length > shown.length ? `showing the first ${shown.length} of ${withGraph.length} ticked groups' graphs (untick some to see the others)` : null,
+                  noGraph.length ? `${noGraph.length} ticked group${noGraph.length > 1 ? "s have" : " has"} no pseudobulk graph (${noGraph.slice(0, 4).map((g) => g.label).join(", ")}${noGraph.length > 4 ? ", ..." : ""})` : null,
+                ].filter(Boolean).join("; ")}
+              </Text>
             </Col>
           )}
           {shown.map((g) => (
@@ -336,7 +478,7 @@ export default function GroupGraphsPanel({ state }) {
           )}
           {state.view === "graphs" && (
             <Col span={24}>
-              <Alert type="info" showIcon message="Graphs view: the heatmap is hidden; zoom with the navigation above (shared with the heatmap in Cells / Both)." />
+              <Alert type="info" showIcon message="Pseudobulks view: the heatmap is hidden; zoom with the navigation above (shared with the heatmap in Cells / Both)." />
             </Col>
           )}
         </Row>

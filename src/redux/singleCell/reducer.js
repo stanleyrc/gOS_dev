@@ -1,4 +1,5 @@
 import { DEFAULT_SNV_METRIC } from "../../helpers/singleCell/viewDefaults";
+import { readGroupOnly, readGroupPick } from "../../helpers/singleCell/groupGraphs";
 import actions, {
   SC_DEFAULT_LAYOUT,
   SC_DEFAULT_TRACKS,
@@ -128,6 +129,11 @@ const initState = {
   // Raw per-cell files already loaded for the heatmaps, reused by the tracks.
   cellFiles: {}, // { [cellId]: { genome, mutations } }
   groups: null, // brief 74: cell groups with pseudobulk graphs (cells_bundle.json groups, without segments)
+  groupSel: [], // brief 95: ticked group ids (?group=), whole clades
+  groupOnly: false, // brief 95: heatmap limited to the ticked groups (?only=1)
+  groupings: [], // brief 95: alternative groupings of the report ([{ id, label, note, nGroups, nGraphs }])
+  grouping: null, // brief 95: active grouping id (?gby=)
+  cardViews: null, // brief 95: { cells, pseudobulks } reports shown as one card
   selectedCellIds: [],
   visibleTracks: linkedTracks() || SC_DEFAULT_TRACKS,
   hetMode: linkedHetMode(), // ?hets=blocks
@@ -166,6 +172,14 @@ const trackStatus = {
   [actions.SC_PER_CELL_TRACK_MISSING]: "missing",
   [actions.SC_PER_CELL_TRACK_FAILED]: "error",
 };
+
+// brief 95: the link's ticked groups / "show selected only" (known groups only)
+const searchNow = () => (typeof window !== "undefined" ? window.location.search : "");
+function groupSelOf(groups) {
+  if (!groups || !groups.length) return [];
+  return readGroupPick(searchNow(), groups.map((g) => g.id));
+}
+const groupOnlyOf = (groups) => groupSelOf(groups).length > 0 && readGroupOnly(searchNow());
 
 export default function appReducer(state = initState, action) {
   switch (action.type) {
@@ -241,6 +255,11 @@ export default function appReducer(state = initState, action) {
         precompute: action.precompute || {},
         cellFiles: action.cellFiles,
         groups: action.groups || null,
+        groupSel: groupSelOf(action.groups),
+        groupOnly: groupOnlyOf(action.groups),
+        groupings: action.groupings || [],
+        grouping: action.grouping || null,
+        cardViews: action.cardViews || null,
         selectedCellIds: linkedCells.length ? linkedCells : action.selectedCellIds,
         heatmapType: linked && link.heatmap && (link.heatmap === "drivers" || action[link.heatmap]?.status === "ok") ? link.heatmap : defaultHeatmap,
         driverDrawer: linked && link.driverOpen ? link.driverOpen : null,
@@ -251,6 +270,13 @@ export default function appReducer(state = initState, action) {
       return { ...initState, ...preferences(state), missing: true };
     case actions.FETCH_SINGLE_CELL_DATA_FAILED:
       return { ...initState, ...preferences(state), error: action.error };
+    case actions.SC_GROUP_SEL_UPDATED: {
+      const known = new Set((state.groups || []).map((g) => g.id));
+      const ids = [...new Set((action.ids || []).map(String))].filter((id) => known.has(id));
+      return sameIds(ids, state.groupSel) ? state : { ...state, groupSel: ids, groupOnly: ids.length ? state.groupOnly : false };
+    }
+    case actions.SC_GROUP_ONLY_UPDATED:
+      return { ...state, groupOnly: Boolean(action.only) && state.groupSel.length > 0 };
     case actions.SC_SELECTION_UPDATED: {
       const known = new Set(state.order);
       const next = [...new Set(action.cellIds || [])].filter((id) => known.has(id));

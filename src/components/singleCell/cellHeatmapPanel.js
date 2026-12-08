@@ -62,7 +62,6 @@ import singleCellActions from "../../redux/singleCell/actions";
 import settingsActions from "../../redux/settings/actions";
 import scaActions from "../../redux/scAnalysis/actions";
 import useTreeView from "./useTreeView";
-import HideLowQcControl from "./hideLowQcControl";
 import { useQcCells } from "./useCovQc";
 import { withQcColumn } from "../../helpers/singleCell/cellQc";
 import {
@@ -720,20 +719,24 @@ export default function CellHeatmapPanel() {
     return runs;
   }, [selectedRows]);
   // brief 82: the rows of the clicked cell's group (cells_bundle groups), outlined as one block per contiguous run
+  // brief 95: + every ticked group (whole-clade selection), each outlined
+  const groupSel = sc.groupSel;
   const focusGroupRuns = useMemo(() => {
-    if (!hasGroups || !selectedCellIds.length) return [];
-    const focusId = focusCellOf([], selectedCellIds);
+    if (!hasGroups) return [];
+    const focusId = selectedCellIds.length ? focusCellOf([], selectedCellIds) : null;
     const gid = focusId != null ? cellById.get(focusId)?.sc_group : null;
-    if (gid == null) return [];
+    const want = new Set(groupSel || []);
+    if (gid != null) want.add(gid);
+    if (!want.size) return [];
     const runs = [];
     order.forEach((id, r) => {
-      if (cellById.get(id)?.sc_group !== gid) return;
+      if (!want.has(cellById.get(id)?.sc_group)) return;
       const last = runs[runs.length - 1];
       if (last && r === last[1] + 1) last[1] = r;
       else runs.push([r, r]);
     });
     return runs;
-  }, [hasGroups, selectedCellIds, cellById, order]);
+  }, [hasGroups, selectedCellIds, cellById, order, groupSel]);
   // brief 82: the row runs of the cell groups ("group:rows,..."), exposed on the heatmap row for checks (contiguous blocks)
   const groupRunsAttr = useMemo(() => {
     if (!hasGroups) return undefined;
@@ -1312,6 +1315,19 @@ export default function CellHeatmapPanel() {
     anchorRow.current = row;
   };
 
+  // brief 95: a click on a group's label / colored bar / summary label picks the whole group (Ctrl / Cmd / Shift adds or removes)
+  const handleGroupClick = ({ row }, event) => {
+    const gid = cellById.get(order[row])?.sc_group;
+    if (gid == null) {
+      handleRowClick({ row }, event);
+      return;
+    }
+    const cur = sc.groupSel || [];
+    const multi = event && (isMulti(event) || event.shiftKey);
+    const next = multi ? (cur.includes(gid) ? cur.filter((g) => g !== gid) : [...cur, gid]) : [gid];
+    dispatch(singleCellActions.updateGroupSelection(next));
+  };
+
   const handleTreeSelect = ([a, b], event) => {
     if (a === b) {
       handleRowClick({ row: a }, event);
@@ -1666,7 +1682,7 @@ export default function CellHeatmapPanel() {
               options={[{ value: "dominant", label: "Dominant (clone fit)" }, { value: "stacked", label: "Stacked (clone fit)" }, ...(cellSignatureSource ? [{ value: "cell", label: "Per-cell fit" }] : [])]} />
           </Space>}
           <PinGenesControl />
-          <HideLowQcControl />
+          {/* brief 95: "Hide QC-fail cells" moved to the card's toggle row (GroupViewBar) */}
           {cloneNames.length > 1 && (
             <Space size={4}>
               <Text type="secondary">{t("components.single-cell.toolbar.hide")}</Text>
@@ -2294,7 +2310,13 @@ export default function CellHeatmapPanel() {
             <div className="sc-group-summary-strip" data-group-summary-strip style={{ display: "flex", alignItems: "flex-start", marginBottom: 6 }}>
               <div style={{ width: genomeLeft, flex: "none", paddingRight: 6, textAlign: "right", fontSize: 11, lineHeight: `${SUMMARY_ROW_H}px` }}>
                 {summaryStrip.rows.map((r) => (
-                  <div key={r.id} title={r.title} style={{ height: SUMMARY_ROW_H, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <div
+                    key={r.id}
+                    title={`${r.title} (click: pick the whole group; Ctrl / Shift-click: add)`}
+                    data-group-summary-label={r.id}
+                    onClick={(event) => handleGroupClick({ row: r.row }, event)}
+                    style={{ height: SUMMARY_ROW_H, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", cursor: "pointer" }}
+                  >
                     <span style={{ display: "inline-block", width: 8, height: 8, marginRight: 4, background: cloneColors?.[r.clone] || "#999" }} />
                     {r.label}
                   </div>
@@ -2413,7 +2435,7 @@ export default function CellHeatmapPanel() {
                 colorOf={(g) => cloneColors?.[g]}
                 onHover={({ row }, event) => hoverCell(row, null, event)}
                 onLeave={clearHover}
-                onClick={handleRowClick}
+                onClick={hasGroups ? handleGroupClick : handleRowClick}
               />
             )}
             <HeatmapCanvas
@@ -2423,7 +2445,7 @@ export default function CellHeatmapPanel() {
               cols={annotationCols}
               colorAt={annotationColor}
               pixelRatio={pixelRatio}
-              onClick={handleRowClick}
+              onClick={hasGroups ? handleGroupClick : handleRowClick}
               onHover={({ row }, event) => hoverCell(row, null, event)}
               onLeave={clearHover}
             />

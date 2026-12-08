@@ -10,7 +10,7 @@ import { cloneNamesOf, effectiveHiddenClones } from "../../helpers/singleCell/cl
  * (tree re-pruned) and long branches shortened, following the layout preferences.
  */
 export default function useTreeView() {
-  const { order: fullOrder, cells, tree, layout, patient } = useSelector((state) => state.SingleCell);
+  const { order: fullOrder, cells, tree, layout, patient, groupSel, groupOnly } = useSelector((state) => state.SingleCell);
   const cellById = useMemo(() => new Map(cells.map((c) => [c.cell_id, c])), [cells]);
   const excluded = useMemo(
     () => excludedCellIds(cells, layout.qcExcludeRules, layout.excludedCells, { on: layout.hideLowQc, thresholds: layout.covQcThresholds }),
@@ -23,13 +23,15 @@ export default function useTreeView() {
     () => (iso && iso.patient === patient?.caseReportId && Array.isArray(iso.cells) && iso.cells.length ? new Set(iso.cells.map(String)) : null),
     [iso, patient]
   );
-  const hiddenKey = `${(layout.hiddenClones || []).join("|")}@${(layout.selectedClones || []).join("|")}#${[...excluded].join("|")}!${isolate ? [...isolate].join("|") : ""}`;
+  // brief 95: "Show selected only": the ticked groups' rows (members and summary rows carry sc_group)
+  const onlyGroups = useMemo(() => (groupOnly && groupSel?.length ? new Set(groupSel) : null), [groupOnly, groupSel]);
+  const hiddenKey = `${onlyGroups ? [...onlyGroups].join("|") : ""}~${(layout.hiddenClones || []).join("|")}@${(layout.selectedClones || []).join("|")}#${[...excluded].join("|")}!${isolate ? [...isolate].join("|") : ""}`;
   return useMemo(() => {
     const hidden = effectiveHiddenClones(cloneNamesOf(cells), layout.hiddenClones, layout.selectedClones);
     let rows = fullOrder;
     let treeLayout = tree.status === "ok" ? tree.data?.layout || null : null;
-    if (hidden.size || excluded.size || isolate) {
-      rows = fullOrder.filter((id) => !hidden.has(cellById.get(id)?.clone_id) && !excluded.has(`${id}`) && (!isolate || isolate.has(`${id}`)));
+    if (hidden.size || excluded.size || isolate || onlyGroups) {
+      rows = fullOrder.filter((id) => !hidden.has(cellById.get(id)?.clone_id) && !excluded.has(`${id}`) && (!isolate || isolate.has(`${id}`)) && (!onlyGroups || onlyGroups.has(cellById.get(id)?.sc_group)));
       if (tree.status === "ok" && tree.data?.source) {
         const built = treeForCells(tree.data.source, rows);
         treeLayout = built.layout;
