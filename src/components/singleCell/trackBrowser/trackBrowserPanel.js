@@ -27,6 +27,8 @@ import PairedHicView from "./pairedHicView";
 import useUnitData from "./useUnitData";
 import { covTilesBase, loadCovTilesIndex } from "./covTilesLoader";
 import HeatRowsPanel from "./heatRowsPanel";
+import TileCladeRows from "./tileCladeRows";
+import AtacTrackRows from "./atacTrackRows";
 import { COLORS, drawGenes, drawJunctions, drawRuler, drawTree, hitTest, setupCanvas } from "./draw";
 import { CanvasRow, ExtraRow, GraphPlotRow, NoteRow } from "./trackRow";
 import CellHeatmapPanel from "../cellHeatmapPanel";
@@ -230,6 +232,9 @@ export default function TrackBrowserPanel() {
   // CN heat map of all cells + server-side clade rows from the coverage tiles (?tbheat=1)
   const [heat, setHeat] = useState(() => urlParam("tbheat") === "1");
   useEffect(() => setUrlParam("tbheat", heat ? "1" : null), [heat]);
+  // server-side clade rows (coverage tiles) as CN line rows above the per-row view (?tbclades=0 hides them)
+  const [tileClades, setTileClades] = useState(() => urlParam("tbclades") !== "0");
+  useEffect(() => setUrlParam("tbclades", tileClades ? null : "0"), [tileClades]);
   const [expanded, setExpanded] = useState({});
   // graph rows: the standard gOS genome-graph component ("ggraph", default) or the compact canvas drawing (alternative)
   const [graphStyle, setGraphStyle] = useState(() => (urlParam("tbstyle") === "canvas" ? "canvas" : "ggraph"));
@@ -636,7 +641,7 @@ export default function TrackBrowserPanel() {
 
   // ----- reads (split igv.js view): both breakends of a junction or SNV positions; by cell, clone or all
   const [readsGroupBy, setReadsGroupBy] = useState(() => (["unit", "group", "all"].includes(urlParam("tbgroup")) ? urlParam("tbgroup") : "unit"));
-  const [snvText, setSnvText] = useState("");
+  const [snvText, setSnvText] = useState(() => urlParam("tbsnv") || "");
   const pooledFor = useCallback(
     (points) => {
       const sets = sliceRegions?.sets || {};
@@ -727,6 +732,14 @@ export default function TrackBrowserPanel() {
       groupBy,
     });
   };
+  // ?tbsnv=chr:pos[|chr:pos]: a link opens the reads there (igv.js, and the gOS reads layer with readsproto=1)
+  const snvLinkDone = useRef(false);
+  useEffect(() => {
+    if (snvLinkDone.current || !urlParam("tbsnv") || !cellOrder.length || sliceRegions === undefined) return;
+    snvLinkDone.current = true;
+    openSnvReads(readsGroupBy, urlParam("tbsnv"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cellOrder.length, sliceRegions]);
   const linkDone = useRef(false);
   const graphsLoaded = unitIds.length > 0 && unitIds.every((id) => data.status.get(`graph:${id}`) && data.status.get(`graph:${id}`) !== "loading");
   useEffect(() => {
@@ -1147,6 +1160,11 @@ export default function TrackBrowserPanel() {
             <Space size={4}><Switch size="small" checked={heat} onChange={setHeat} /><Text>CN heat map</Text></Space>
           </Tooltip>
         ) : null}
+        {covTiles && !heat && covTiles.idx.units.some((u) => u.kind === "group") ? (
+          <Tooltip title="Clade rows: mean CN of each clade's member cells, computed server-side and read from the coverage tiles">
+            <Space size={4}><Switch size="small" checked={tileClades} onChange={setTileClades} /><Text>clade CN rows</Text></Space>
+          </Tooltip>
+        ) : null}
         {mode === "pseudobulk" && <Space size={4}><Text>clade junctions ≥</Text><InputNumber size="small" min={0} max={100} value={minSupport} onChange={(v) => setMinSupport(v ?? 0)} style={{ width: 62 }} /><Text>% of cells</Text></Space>}
         {mode === "pseudobulk" && <Button size="small" onClick={() => setExpanded(Object.values(expanded).some(Boolean) ? {} : Object.fromEntries(Object.keys(allUnits.groups).map((g) => [g, true])))}>{Object.values(expanded).some(Boolean) ? "collapse all" : "expand all"}</Button>}
         {!trackToggles && <Space size={4}><Switch size="small" checked={showGraph} onChange={setShowGraph} /><Text>graph</Text></Space>}
@@ -1254,8 +1272,11 @@ export default function TrackBrowserPanel() {
             yNote={multiSample ? `Graph y: ${ySample ? "per sample" : "shared across units"}.` : ""} versionNote={hicDataVersion(unitsJson, hicList)}
           />
         )}
+        {!heatOn && covTiles && tileClades && (
+          <TileCladeRows covTiles={covTiles} locus={locus} windows={windows} chromoBins={chromoBins} width={width} leftW={leftW} contentW={contentW} gapX={gapX} groupColor={groupColor} />
+        )}
         {heatOn && (
-          <HeatRowsPanel covTiles={covTiles} cellUnits={orderedUnits} groupColor={groupColor} windows={windows} slots={slots} leftW={leftW} gapX={gapX} width={width} chromoBins={chromoBins} maxH={viewH} />
+          <HeatRowsPanel covTiles={covTiles} cellUnits={orderedUnits} groupColor={groupColor} windows={windows} slots={slots} leftW={leftW} gapX={gapX} width={width} chromoBins={chromoBins} maxH={viewH} treeLayout={treeLayout.layout} treeW={treeW} />
         )}
         <div ref={scrollRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)} style={{ display: heatOn ? "none" : undefined, height: hicUnits.length > 0 && hicLayout.hicMode === "paired" ? 0 : bodyH, overflowY: "auto", overflowX: "hidden", position: "relative", borderTop: hicUnits.length > 0 && hicLayout.hicMode === "paired" ? "none" : "1px solid #ddd" }}>
           <div style={{ height: total, position: "relative" }}>
@@ -1263,6 +1284,7 @@ export default function TrackBrowserPanel() {
             <div style={{ position: "absolute", left: 0, top: 0, width, height: total }}>{visibleItems.map((it) => renderRow(it))}</div>
           </div>
         </div>
+        <AtacTrackRows dataset={dataset} report={patientId} slots={slots} width={width} leftW={leftW} gapX={gapX} />
         {(hicUnits.length > 0 || hicFromSpec) && hic.visible && hicLayout.hicMode !== "paired" && (
           <HicSection units={hicUnits} state={hic} setState={setHic} dataPath={dataPath} patient={patientId} genome={genome} graphs={data.graphs} dataVersion={data.version} narrow={narrow} groupOf={multiSample ? groupOf : null} order={hicOrder} dataLabel={dataset?.sourceLabel || null} versionNote={hicUnits.length ? hicDataVersion(unitsJson, hicList) : null} />
         )}

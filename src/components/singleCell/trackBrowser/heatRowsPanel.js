@@ -5,6 +5,7 @@ import { cnColorer, packRGBA } from "../../../helpers/singleCell/matrix";
 import { pxToBp, toGlobal } from "../../../helpers/singleCell/trackBrowser/locus";
 import { cnAt, heatLayout, paintCovRow, rowAtY } from "../../../helpers/singleCell/trackBrowser/heatRows";
 import { loadTileCoverage } from "./covTilesLoader";
+import { drawTree } from "./draw";
 
 const { Text } = Typography;
 const hexRgb = (h) => {
@@ -18,7 +19,7 @@ const hexRgb = (h) => {
  * with one ImageData pass, on the track browser's own x mapping (slots, leftW + gapX), so it lines up exactly with
  * the ruler, genes and junction tracks above it.
  */
-export default function HeatRowsPanel({ covTiles, cellUnits, groupColor, windows, slots, leftW, gapX, width, chromoBins, cellH = 2, cladeH = 12, maxH = 680 }) {
+export default function HeatRowsPanel({ covTiles, cellUnits, groupColor, windows, slots, leftW, gapX, width, chromoBins, treeLayout = null, treeW = 0, cellH = 2, cladeH = 12, maxH = 680 }) {
   const palette = useSelector((s) => s.SingleCell.palette);
   const colorOf = useMemo(() => cnColorer(palette, "total"), [palette]);
   const canvasRef = useRef(null);
@@ -74,6 +75,13 @@ export default function HeatRowsPanel({ covTiles, cellUnits, groupColor, windows
       const label = `${`${g.label}`.replace(/^named:/, "")} (${g.n_cells})`;
       ctx.fillText(label.length > 26 ? `${label.slice(0, 25)}…` : label, 4, r.y0 + r.h / 2);
     });
+    // the tree beside the cell rows (leaves at their row centres), as in the per-row view
+    if (treeLayout && treeW > 0) {
+      const centers = new Map(rows.filter((r) => r.kind === "cell").map((r) => [r.id, r.y0 + r.h / 2]));
+      ctx.save();
+      drawTree(ctx, treeLayout, (id) => centers.get(id) ?? -1000, treeW, 0, height, (id) => groupColor(unitInfo.get(id)?.group));
+      ctx.restore();
+    }
     const ms = Math.round(performance.now() - t0);
     setPaintMs(ms);
     try {
@@ -81,7 +89,7 @@ export default function HeatRowsPanel({ covTiles, cellUnits, groupColor, windows
     } catch (e) {
       // no window
     }
-  }, [cov, rows, unitInfo, slots, width, height, leftW, gapX, chromoBins, colorOf, groupColor]);
+  }, [cov, rows, unitInfo, slots, width, height, leftW, gapX, chromoBins, colorOf, groupColor, treeLayout, treeW]);
 
   const onMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
