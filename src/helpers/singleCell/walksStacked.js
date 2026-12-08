@@ -3,7 +3,7 @@
 // co-carriage of walk pairs and a log color scale. d3-free so jest can test it.
 
 export const STACK_MAX = 40; // lanes drawn at once ("show all filtered" keeps the first STACK_MAX)
-export const STACK_DEFAULTS = { color: "tumor", order: "tree", sortBy: "" };
+export const STACK_DEFAULTS = { color: "tumor", order: "tree", sortBy: "", scale: "all", numbers: false };
 
 // tumor colors (Tableau 10, as paperExplorer) and walk colors (Tableau 10 then Dark2)
 export const TUMOR_PALETTE = ["#4E79A7", "#F28E2B", "#59A14F", "#E15759", "#76B7B2", "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"];
@@ -15,7 +15,7 @@ const chrOf = (c) => `${c ?? ""}`.replace(/^chr/i, "");
 /** Cell-id key without separators / case (walk cell ids may be spelled differently from the report's). */
 export const idKey = (x) => `${x}`.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** Selection and stacked-view options from a query string (?wsel=k1,k2&wscol=walk&wsord=clade&wssort=<key>). */
+/** Selection and stacked-view options from a query string (?wsel=k1,k2&wscol=walk&wsord=clade&wssort=<key>&wsscale=tumor&wsnum=1). */
 export function parseStackState(search = "") {
   const p = new URLSearchParams(search);
   return {
@@ -23,6 +23,8 @@ export function parseStackState(search = "") {
     color: p.get("wscol") === "walk" ? "walk" : "tumor",
     order: p.get("wsord") === "clade" ? "clade" : "tree",
     sortBy: p.get("wssort") || "",
+    scale: p.get("wsscale") === "tumor" ? "tumor" : "all",
+    numbers: p.get("wsnum") === "1",
   };
 }
 
@@ -34,6 +36,8 @@ export function withStackState(search = "", s = {}) {
   set("wscol", s.color === "walk" ? "walk" : "");
   set("wsord", s.order === "clade" ? "clade" : "");
   set("wssort", s.sortBy || "");
+  set("wsscale", s.scale === "tumor" ? "tumor" : "");
+  set("wsnum", s.numbers ? "1" : "");
   const q = p.toString();
   return q ? `?${q}` : "";
 }
@@ -293,6 +297,46 @@ const STOPS = [
 
 /** Fraction (0..1) of copies on a log1p scale up to `max`. */
 export const logFrac = (v, max) => (v > 0 && max > 0 ? Math.min(1, Math.log1p(v) / Math.log1p(max)) : 0);
+
+const NICE = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+
+/**
+ * Legend ticks of the log copies scale: 0, then 1-2-5 steps below max, then max itself (a step closer than 15% of the
+ * scale width to max is dropped so labels do not collide). [{ v, f }] with f = position 0..1 on the scale.
+ */
+export function cnTicks(max) {
+  if (!(max > 0)) return [{ v: 0, f: 0 }];
+  const out = [{ v: 0, f: 0 }];
+  NICE.forEach((v) => {
+    if (v < max && 1 - logFrac(v, max) >= 0.15) out.push({ v, f: logFrac(v, max) });
+  });
+  out.push({ v: max, f: 1 });
+  return out;
+}
+
+/**
+ * Carrier summary of one walk over a report's measured cells: { measured, carriers, median, max } with median / max of
+ * copies in carriers (copies >= minCn); null median / max when no carrier. copies: Map(idKey -> copies);
+ * measured: Set(idKey) | null (null = every listed cell).
+ */
+export function carrierStats(copies, cells = [], measured = null, minCn = 1) {
+  const vals = [];
+  let n = 0;
+  cells.forEach((id) => {
+    const k = idKey(id);
+    if (measured && !measured.has(k)) return;
+    n += 1;
+    const v = copies?.get(k) || 0;
+    if (v >= minCn) vals.push(v);
+  });
+  vals.sort((a, b) => a - b);
+  const m = vals.length;
+  const median = m ? (m % 2 ? vals[(m - 1) / 2] : (vals[m / 2 - 1] + vals[m / 2]) / 2) : null;
+  return { measured: n, carriers: m, median, max: m ? vals[m - 1] : null };
+}
+
+/** Text color readable on the copies fill of `v` (white on the dark end). */
+export const copiesTextColor = (v, max) => (logFrac(v, max) > 0.62 ? "#ffffff" : "#1f1f1f");
 
 /** Fill for `v` copies (log scale up to max); null for 0 / missing (drawn as background). */
 export function copiesColor(v, max) {

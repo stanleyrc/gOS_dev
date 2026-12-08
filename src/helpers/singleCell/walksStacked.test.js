@@ -1,4 +1,4 @@
-import { STACK_MAX, axisPos, capSelection, cladeRuns, coCarriage, concatRegions, copiesColor, copiesIndex, fmtMb, genesInRegions, genomicAt, idKey, isClosing, laneLayout, logFrac, nodesFromCoordinates, orderCells, panWindow, parseStackState, regionTicks, stackColors, stackWalk, walkFileOf, withStackState, zoomWindow } from "./walksStacked";
+import { STACK_MAX, carrierStats, cnTicks, copiesTextColor, axisPos, capSelection, cladeRuns, coCarriage, concatRegions, copiesColor, copiesIndex, fmtMb, genesInRegions, genomicAt, idKey, isClosing, laneLayout, logFrac, nodesFromCoordinates, orderCells, panWindow, parseStackState, regionTicks, stackColors, stackWalk, walkFileOf, withStackState, zoomWindow } from "./walksStacked";
 
 // synthetic walks only
 const row = (key, tumor, extra = {}) => ({ key, tumor, display_name: key, ...extra });
@@ -6,15 +6,15 @@ const W = (key, tumor, nodes, extra = {}) => ({ key, row: row(key, tumor), nodes
 
 describe("walksStacked URL state", () => {
   it("round-trips selection and options, keeping other parameters", () => {
-    const s = { keys: ["PT1|R1|current|10", "PT2|R2|current|3"], color: "walk", order: "clade", sortBy: "PT1|R1|current|10" };
+    const s = { keys: ["PT1|R1|current|10", "PT2|R2|current|3"], color: "walk", order: "clade", sortBy: "PT1|R1|current|10", scale: "tumor", numbers: true };
     const q = withStackState("?scview=walks&wtumor=PT1", s);
     expect(q).toContain("scview=walks");
     expect(q).toContain("wtumor=PT1");
     expect(parseStackState(q)).toEqual(s);
   });
   it("drops defaults", () => {
-    expect(withStackState("?a=1", { keys: [], color: "tumor", order: "tree", sortBy: "" })).toBe("?a=1");
-    expect(parseStackState("")).toEqual({ keys: [], color: "tumor", order: "tree", sortBy: "" });
+    expect(withStackState("?a=1", { keys: [], color: "tumor", order: "tree", sortBy: "", scale: "all", numbers: false })).toBe("?a=1");
+    expect(parseStackState("")).toEqual({ keys: [], color: "tumor", order: "tree", sortBy: "", scale: "all", numbers: false });
   });
   it("caps show-all-filtered", () => {
     const rows = Array.from({ length: STACK_MAX + 5 }, (_, i) => ({ key: `k${i}` }));
@@ -136,5 +136,26 @@ describe("walksStacked cells", () => {
     expect(copiesColor(100, 100)).toBe("rgb(103,0,13)");
     expect(logFrac(10, 100)).toBeGreaterThan(0.5);
     expect(copiesColor(1, 100)).not.toBe(copiesColor(50, 100));
+  });
+});
+
+describe("walksStacked copy-number scale", () => {
+  it("ticks at real copy numbers up to max", () => {
+    expect(cnTicks(443).map((t) => t.v)).toEqual([0, 1, 2, 5, 10, 20, 50, 100, 443]);
+    expect(cnTicks(8).map((t) => t.v)).toEqual([0, 1, 2, 5, 8]);
+    expect(cnTicks(0)).toEqual([{ v: 0, f: 0 }]);
+    const t = cnTicks(443);
+    expect(t[t.length - 1].f).toBe(1);
+    t.slice(1).forEach((x, i) => expect(x.f).toBeGreaterThan(t[i].f));
+  });
+  it("summarizes carriers (median and max in carriers, measured cells only)", () => {
+    const cp = copiesIndex({ c1: 2, c2: 10, c3: 4, c4: 100 });
+    expect(carrierStats(cp, ["c1", "c2", "c3", "c4", "c5"])).toEqual({ measured: 5, carriers: 4, median: 7, max: 100 });
+    expect(carrierStats(cp, ["c1", "c2", "c3", "c4", "c5"], new Set(["c1", "c2", "c3"].map(idKey)))).toEqual({ measured: 3, carriers: 3, median: 4, max: 10 });
+    expect(carrierStats(cp, ["c5"])).toEqual({ measured: 1, carriers: 0, median: null, max: null });
+  });
+  it("picks readable text on the fill", () => {
+    expect(copiesTextColor(100, 100)).toBe("#ffffff");
+    expect(copiesTextColor(1, 100)).toBe("#1f1f1f");
   });
 });

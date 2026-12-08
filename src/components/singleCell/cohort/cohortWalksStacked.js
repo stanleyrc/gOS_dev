@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Empty, Segmented, Select, Space, Spin, Table, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Empty, Segmented, Select, Space, Spin, Switch, Table, Tooltip, Typography } from "antd";
 import { casePath, tryGet } from "../../../redux/singleCell/loaders";
 import { leafNames, parseNewick } from "../../../helpers/singleCell/newick";
 import { GBM_GENES } from "../../../helpers/singleCell/geneInfo";
@@ -9,7 +9,7 @@ import { INK } from "../../../helpers/singleCell/plotTheme";
 import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
 import useContainerWidth from "../useContainerWidth";
 import useGeneSpans from "./useGeneSpans";
-import { axisPos, cladeRuns, coCarriage, concatRegions, copiesColor, copiesIndex, fmtMb, genesInRegions, genomicAt, idKey, laneLayout, orderCells, panWindow, regionTicks, stackColors, stackWalk, walkFileOf, zoomWindow } from "../../../helpers/singleCell/walksStacked";
+import { axisPos, carrierStats, cladeRuns, cnTicks, copiesTextColor, coCarriage, concatRegions, copiesColor, copiesIndex, fmtMb, genesInRegions, genomicAt, idKey, laneLayout, orderCells, panWindow, regionTicks, stackColors, stackWalk, walkFileOf, zoomWindow } from "../../../helpers/singleCell/walksStacked";
 
 const { Text } = Typography;
 
@@ -19,7 +19,12 @@ const BAR = 12;
 const ARROW = 6;
 const TOP = 34; // region labels + axis
 const GENE_H = 30;
-const CELL_ROW = 15;
+const CELL_ROW = 16;
+const HEAT_LABEL_W = 380; // walk name + carrier summary beside each heat-map row
+const NUM_CELL_W = 22; // cell width when copy numbers are printed in the squares
+const ZERO_FILL = "#ffffff"; // measured, 0 copies
+const NOT_MEASURED = "#a8a8a8"; // walk not measured in the cell
+const GAP_FILL = "#e3e3e3"; // row background, visible between squares
 const CLADE_BAR = 10;
 
 // one fetch per file per page load
@@ -166,7 +171,7 @@ const StackedLanes = memo(function StackedLanes({ walks, colorOf, spans, width, 
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [plotW, total]);
+  }, [plotW, total, setWin]);
 
   const onDown = (e) => {
     const r = svgRef.current.getBoundingClientRect();
@@ -332,7 +337,7 @@ const StackedLanes = memo(function StackedLanes({ walks, colorOf, spans, width, 
 });
 
 /** Cells x walks copies heat map of one report (canvas), with the clade bar above. */
-const CellBlock = memo(function CellBlock({ report, tumor, walks, meta, order, sortBy, setSortBy, colorOf, width, setTip, hrefOfRow }) {
+const CellBlock = memo(function CellBlock({ report, tumor, walks, meta, order, sortBy, setSortBy, colorOf, width, setTip, hrefOfRow, scaleMax, numbers }) {
   const canvasRef = useRef(null);
   const withCells = useMemo(() => walks.filter((w) => w.cells), [walks]);
   const copies = useMemo(() => new Map(withCells.map((w) => [w.key, copiesIndex(w.cells)])), [withCells]);
@@ -363,9 +368,14 @@ const CellBlock = memo(function CellBlock({ report, tumor, walks, meta, order, s
     });
     return m;
   }, [runs]);
-  const max = useMemo(() => Math.max(1, ...withCells.map((w) => Math.max(0, ...Object.values(w.cells).map(Number).filter(Number.isFinite)))), [withCells]);
-  const plotW = Math.max(100, width - LABEL_W - 12);
-  const cw = ordered.length ? plotW / ordered.length : 1;
+  const blockMax = useMemo(() => Math.max(1, ...withCells.map((w) => Math.max(0, ...Object.values(w.cells).map(Number).filter(Number.isFinite)))), [withCells]);
+  const max = scaleMax || blockMax;
+  const measuredSets = useMemo(() => new Map(withCells.map((w) => [w.key, Array.isArray(w.measured) ? new Set(w.measured.map(idKey)) : null])), [withCells]);
+  const stats = useMemo(() => new Map(withCells.map((w) => [w.key, carrierStats(copies.get(w.key), cellIds, measuredSets.get(w.key))])), [withCells, copies, cellIds, measuredSets]);
+  const viewW = Math.max(100, width - HEAT_LABEL_W - 12);
+  const fitW = ordered.length ? viewW / ordered.length : 1;
+  const cw = numbers ? Math.max(fitW, NUM_CELL_W) : fitW;
+  const plotW = Math.max(viewW, cw * ordered.length);
   const H = CLADE_BAR + 3 + withCells.length * CELL_ROW;
 
   useEffect(() => {
@@ -386,24 +396,33 @@ const CellBlock = memo(function CellBlock({ report, tumor, walks, meta, order, s
     }
     withCells.forEach((w, wi) => {
       const cp = copies.get(w.key);
-      const meas = Array.isArray(w.measured) ? new Set(w.measured.map(idKey)) : null;
+      const meas = measuredSets.get(w.key);
       const y = CLADE_BAR + 3 + wi * CELL_ROW;
-      ctx.fillStyle = INK.panelAlt;
-      ctx.fillRect(0, y, plotW, CELL_ROW - 2);
+      const h = CELL_ROW - 2;
+      ctx.fillStyle = GAP_FILL;
+      ctx.fillRect(0, y, cw * ordered.length, h);
+      const gap = cw > 3 ? 0.6 : 0;
+      ctx.font = "500 9.5px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       ordered.forEach((c, ci) => {
         const k = idKey(c.id);
+        const x = ci * cw;
         if (meas && !meas.has(k)) {
-          ctx.fillStyle = INK.empty;
-          ctx.fillRect(ci * cw, y, Math.max(0.5, cw), CELL_ROW - 2);
+          ctx.fillStyle = NOT_MEASURED;
+          ctx.fillRect(x, y, Math.max(0.6, cw - gap), h);
           return;
         }
-        const col = copiesColor(cp.get(k) || 0, max);
-        if (!col) return;
-        ctx.fillStyle = col;
-        ctx.fillRect(ci * cw, y, Math.max(0.6, cw - (cw > 3 ? 0.5 : 0)), CELL_ROW - 2);
+        const v = cp.get(k) || 0;
+        ctx.fillStyle = copiesColor(v, max) || ZERO_FILL;
+        ctx.fillRect(x, y, Math.max(0.6, cw - gap), h);
+        if (numbers && cw >= NUM_CELL_W - 0.01) {
+          ctx.fillStyle = v > 0 ? copiesTextColor(v, max) : "#9a9a9a";
+          ctx.fillText(v >= 100 || Number.isInteger(v) ? `${Math.round(v)}` : v.toFixed(1), x + cw / 2, y + h / 2 + 0.5);
+        }
       });
     });
-  }, [ordered, runs, cladeColor, cladeOf, withCells, copies, plotW, H, cw, max]);
+  }, [ordered, runs, cladeColor, cladeOf, withCells, copies, measuredSets, plotW, H, cw, max, numbers]);
 
   const hit = (e) => {
     const r = canvasRef.current.getBoundingClientRect();
@@ -418,8 +437,21 @@ const CellBlock = memo(function CellBlock({ report, tumor, walks, meta, order, s
     if (!cell) return setTip(null);
     const clade = cell.clade == null ? "clade not available (no clades_final.json)" : `flat clade B: ${cell.clade}`;
     if (!walk) return setTip({ x: e.clientX, y: e.clientY, lines: [cell.id, clade] });
-    const meas = Array.isArray(walk.measured) && !walk.measured.map(idKey).includes(idKey(cell.id));
-    return setTip({ x: e.clientX, y: e.clientY, lines: [cell.id, clade, `${walk.row.display_name}: ${meas ? "not measured in this cell" : `${fmtN(copies.get(walk.key).get(idKey(cell.id)) || 0, 1)} copies`}`, hrefOfRow(walk.row) ? `click: open ${tumor} ecDNA tab with this walk` : "no gOS walk to open"] });
+    const ms = measuredSets.get(walk.key);
+    const notMeasured = ms && !ms.has(idKey(cell.id));
+    const v = copies.get(walk.key).get(idKey(cell.id)) || 0;
+    const st = stats.get(walk.key);
+    return setTip({
+      x: e.clientX,
+      y: e.clientY,
+      lines: [
+        `${walk.row.display_name}: ${notMeasured ? "not measured in this cell" : v > 0 ? `${fmtN(v, 1)} copies` : "0 copies (measured, not carried)"}`,
+        `cell ${cell.id}`,
+        clade,
+        `walk in ${tumor}: ${st.carriers} of ${st.measured} measured cells carry it; median ${fmtN(st.median, 1)}, max ${fmtN(st.max, 1)} copies in carriers`,
+        hrefOfRow(walk.row) ? `click: open ${tumor} ecDNA tab with this walk` : "no gOS walk to open",
+      ],
+    });
   };
   const onClick = (e) => {
     const { walk } = hit(e);
@@ -439,31 +471,72 @@ const CellBlock = memo(function CellBlock({ report, tumor, walks, meta, order, s
           {!cladeOf && " · clades not available (no clades_final.json in this report)"}
         </Text>
       </Space>
+      {!scaleMax && <CnLegend max={max} label={`${tumor} scale`} />}
       <div style={{ display: "flex" }}>
-        <div style={{ width: LABEL_W, flex: "none", paddingTop: CLADE_BAR + 3 }}>
-          {withCells.map((w) => (
-            <div key={w.key} style={{ height: CELL_ROW, lineHeight: `${CELL_ROW}px`, fontSize: 11.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", paddingRight: 6 }}>
-              <span style={{ display: "inline-block", width: 7, height: 7, background: colorOf(w), marginRight: 4 }} />
-              <Tooltip title={sortKey === w.key ? "click: back to tree / clade order" : "click: sort cells by copies of this walk"}>
-                <a onClick={() => setSortBy(sortKey === w.key ? "" : w.key)} style={{ fontWeight: sortKey === w.key ? 700 : 400 }}>{w.row.display_name}</a>
-              </Tooltip>
-            </div>
-          ))}
+        <div style={{ width: HEAT_LABEL_W, flex: "none", paddingTop: CLADE_BAR + 3 }}>
+          {withCells.map((w) => {
+            const st = stats.get(w.key);
+            return (
+              <div key={w.key} style={{ height: CELL_ROW, lineHeight: `${CELL_ROW}px`, fontSize: 11.5, whiteSpace: "nowrap", display: "flex", paddingRight: 8 }}>
+                <span style={{ flex: "1 1 auto", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <span style={{ display: "inline-block", width: 7, height: 7, background: colorOf(w), marginRight: 4 }} />
+                  <Tooltip title={`${w.row.display_name} · ${sortKey === w.key ? "click: back to tree / clade order" : "click: sort cells by copies of this walk"}`}>
+                    <a onClick={() => setSortBy(sortKey === w.key ? "" : w.key)} style={{ fontWeight: sortKey === w.key ? 700 : 400 }}>{w.row.display_name}</a>
+                  </Tooltip>
+                </span>
+                <Tooltip title={`carriers (≥ 1 copy) of ${st.measured} measured cells; median and max copies in carriers`}>
+                  <span style={{ flex: "none", marginLeft: 6, color: INK.textSecondary, fontVariantNumeric: "tabular-nums", fontSize: 11 }}>
+                    {st.carriers}/{st.measured} cells · med {fmtN(st.median, 1)} · max {fmtN(st.max, 1)}
+                  </span>
+                </Tooltip>
+              </div>
+            );
+          })}
         </div>
-        <canvas ref={canvasRef} style={{ width: plotW, height: H, cursor: "pointer" }} onMouseMove={onMove} onMouseLeave={() => setTip(null)} onClick={onClick} />
+        <div style={{ overflowX: plotW > viewW + 1 ? "auto" : "visible", width: viewW, flex: "none" }}>
+          <canvas ref={canvasRef} style={{ width: plotW, height: H, cursor: "pointer", display: "block" }} onMouseMove={onMove} onMouseLeave={() => setTip(null)} onClick={onClick} />
+        </div>
       </div>
+      {numbers && fitW < NUM_CELL_W && <div style={{ marginLeft: HEAT_LABEL_W }}><Text type="secondary" style={{ fontSize: 11 }}>{ordered.length} cells at {NUM_CELL_W} px each to fit the numbers: scroll sideways.</Text></div>}
       {cladeOf && (
-        <Space size={[10, 2]} wrap style={{ marginLeft: LABEL_W, fontSize: 11 }}>
+        <Space size={[10, 2]} wrap style={{ marginLeft: HEAT_LABEL_W, fontSize: 11 }}>
           {Object.entries(cladeColor).map(([c, col]) => (
             <span key={c}><span style={{ display: "inline-block", width: 9, height: 9, background: col, marginRight: 3 }} />{c}</span>
           ))}
         </Space>
       )}
-      {noCells.length > 0 && <div style={{ marginLeft: LABEL_W }}><Text type="secondary" style={{ fontSize: 11.5 }}>No per-cell copies for {noCells.map((w) => w.row.display_name).join(", ")} (no walks.json walk).</Text></div>}
+      {noCells.length > 0 && <div style={{ marginLeft: HEAT_LABEL_W }}><Text type="secondary" style={{ fontSize: 11.5 }}>No per-cell copies for {noCells.map((w) => w.row.display_name).join(", ")} (no walks.json walk).</Text></div>}
       <CoCarriage walks={withCells} copies={copies} cellIds={cellIds} />
     </div>
   );
 });
+
+/** Copies color legend with real copy-number ticks (log scale), plus the 0-copies and not-measured swatches. */
+function CnLegend({ max, label }) {
+  const W = 340;
+  const x0 = 6;
+  const ticks = cnTicks(max);
+  const N = 60;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", margin: "2px 0 6px", marginLeft: HEAT_LABEL_W }}>
+      <svg width={W + 2 * x0 + 14} height={30} aria-label="copies color scale">
+        {Array.from({ length: N }, (_, i) => {
+          const f = (i + 0.5) / N;
+          return <rect key={i} x={x0 + (i * W) / N} y={2} width={W / N + 0.4} height={11} fill={copiesColor(Math.expm1(f * Math.log1p(max)), max)} />;
+        })}
+        {ticks.map((t) => (
+          <g key={t.v}>
+            <line x1={x0 + t.f * W} x2={x0 + t.f * W} y1={13} y2={17} stroke={INK.axis} />
+            <text x={x0 + t.f * W} y={27} fontSize={10} textAnchor="middle" fill={INK.textSecondary} fontWeight={t.f === 1 ? 700 : 400}>{fmtN(t.v, 1)}</text>
+          </g>
+        ))}
+      </svg>
+      <Text type="secondary" style={{ fontSize: 11 }}>copies (log scale; {label}; max {fmtN(max, 1)})</Text>
+      <span style={{ fontSize: 11 }}><span style={{ display: "inline-block", width: 12, height: 11, background: ZERO_FILL, border: `1px solid ${INK.border}`, verticalAlign: "middle", marginRight: 4 }} />0 copies (measured)</span>
+      <span style={{ fontSize: 11 }}><span style={{ display: "inline-block", width: 12, height: 11, background: NOT_MEASURED, verticalAlign: "middle", marginRight: 4 }} />not measured</span>
+    </div>
+  );
+}
 
 function CoCarriage({ walks, copies, cellIds }) {
   const pairs = useMemo(() => {
@@ -474,7 +547,7 @@ function CoCarriage({ walks, copies, cellIds }) {
   if (!pairs.length) return null;
   const pct = (v) => (v == null ? "–" : `${Math.round(100 * v)}%`);
   return (
-    <div style={{ marginLeft: LABEL_W, marginTop: 4, maxWidth: 760 }}>
+    <div style={{ marginLeft: HEAT_LABEL_W, marginTop: 4, maxWidth: 760 }}>
       <Table
         size="small"
         rowKey={(p) => `${p.a}~${p.b}`}
@@ -526,6 +599,9 @@ export default function CohortWalksStacked({ dataset, rows, allTumors, state, se
     return [...m.values()].sort((a, b) => a.tumor.localeCompare(b.tumor) || a.report.localeCompare(b.report));
   }, [walks]);
   const missing = walks.filter((w) => w.source === "coordinates" && w.row.linkable);
+  // one absolute scale across every tumor and walk shown (default), or each tumor block up to its own max
+  const globalMax = useMemo(() => Math.max(1, ...walks.filter((w) => w.cells).map((w) => Math.max(0, ...Object.values(w.cells).map(Number).filter(Number.isFinite)))), [walks]);
+  const scaleMax = state.scale === "tumor" ? null : globalMax;
   if (!rows.length) return null;
   return (
     <Card size="small" title={`Selected walks on one genome axis (${rows.length})`} extra={<a onClick={() => setState({ keys: [] })}>clear selection</a>}>
@@ -537,6 +613,8 @@ export default function CohortWalksStacked({ dataset, rows, allTumors, state, se
             <Text>Sort cells by copies of</Text>
             <Select size="small" allowClear placeholder="none" style={{ minWidth: 200 }} value={state.sortBy || undefined} onChange={(v) => setState({ sortBy: v || "" })} options={walks.filter((w) => w.cells).map((w) => ({ value: w.key, label: `${w.row.display_name} (${w.row.tumor})` }))} />
           </Space>
+          <Space size={4}><Text>Copies scale</Text><Segmented size="small" value={state.scale} onChange={(v) => setState({ scale: v })} options={[{ value: "all", label: "shared (all tumors)" }, { value: "tumor", label: "per tumor" }]} /></Space>
+          <Space size={4}><Switch size="small" checked={state.numbers} onChange={(v) => setState({ numbers: v })} /><Text>copies in squares</Text></Space>
           {data.status === "loading" && <Spin size="small" />}
         </Space>
         {missing.length > 0 && data.status === "ok" && <Alert type="warning" showIcon style={{ marginBottom: 6, padding: "2px 8px" }} message={`Not found in the report's walk file, drawn from the index coordinates: ${missing.map((w) => `${w.row.display_name} (${w.row.tumor})`).join(", ")}`} />}
@@ -544,13 +622,10 @@ export default function CohortWalksStacked({ dataset, rows, allTumors, state, se
         <div style={{ marginTop: 14 }}>
           <Space size={10} wrap style={{ marginBottom: 6 }}>
             <Text strong>Cells carrying the selected walks</Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>copies per cell (log scale, per tumor block up to its max); grey = walk not measured in the cell; click a cell to open the tumor's ecDNA tab with that walk (the link selects the walk, not the cell)</Text>
-            <svg width={150} height={12} aria-label="copies scale">
-              {Array.from({ length: 30 }, (_, i) => <rect key={i} x={i * 4} y={0} width={4} height={12} fill={copiesColor(Math.expm1((i + 1) / 30 * Math.log1p(100)), 100) || INK.panelAlt} />)}
-              <text x={124} y={10} fontSize={10} fill={INK.muted}>max</text>
-            </svg>
+            <Text type="secondary" style={{ fontSize: 12 }}>copies of each walk per cell (hover a square for the exact number); beside each walk: carriers / measured cells, median and max copies in carriers; click a square to open the tumor's ecDNA tab with that walk (the link selects the walk, not the cell)</Text>
           </Space>
-          {data.status === "loading" ? <Spin /> : blocks.length ? blocks.map((b) => <CellBlock key={b.report} {...b} meta={data.byReport[b.report]} order={state.order} sortBy={state.sortBy} setSortBy={setSortBy} colorOf={colorOf} width={width} setTip={setTip} hrefOfRow={hrefOfRow} />) : <Empty description="No per-cell copies for the selected walks (figure walks without a gOS walk)." />}
+          {scaleMax ? <CnLegend max={scaleMax} label="shared scale (all tumors and walks shown)" /> : null}
+          {data.status === "loading" ? <Spin /> : blocks.length ? blocks.map((b) => <CellBlock key={b.report} {...b} meta={data.byReport[b.report]} scaleMax={scaleMax} numbers={state.numbers} order={state.order} sortBy={state.sortBy} setSortBy={setSortBy} colorOf={colorOf} width={width} setTip={setTip} hrefOfRow={hrefOfRow} />) : <Empty description="No per-cell copies for the selected walks (figure walks without a gOS walk)." />}
         </div>
       </div>
       <TipBox tip={tip} />
