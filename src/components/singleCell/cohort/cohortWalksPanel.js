@@ -4,7 +4,7 @@ import useCohortExport from "./useCohortExport";
 import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
 import CohortWalksStacked from "./cohortWalksStacked";
 import { STACK_MAX, capSelection, parseStackState, withStackState } from "../../../helpers/singleCell/walksStacked";
-import { PASS_LABEL, PASS_RULE, amplifiedHidden, walkPassFilter, walkRecurrentFilter, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
+import { PASS_LABEL, PASS_RULE, amplifiedHidden, walkPassFilter, walkRecurrentFilter, recurrentHidden, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
 
 const { Text } = Typography;
 
@@ -56,6 +56,7 @@ export default function CohortWalksPanel({ dataset, reports = null }) {
   const shown = useMemo(() => selectWalkRows(all, f), [all, f]);
   const counts = useMemo(() => walkRowCounts(shown), [shown]);
   const ampHidden = useMemo(() => amplifiedHidden(all, f), [all, f]);
+  const recHidden = useMemo(() => recurrentHidden(all, f), [all, f]);
   const tumors = useMemo(() => [...new Set(all.map((r) => r.tumor))].sort(), [all]);
   const walkSets = useMemo(() => [...new Set(all.map((r) => r.walk_set))].sort(), [all]);
   const selectedRows = useMemo(() => {
@@ -228,6 +229,7 @@ export default function CohortWalksPanel({ dataset, reports = null }) {
         </Space>
         <Text>
           <Text strong>{counts.n}</Text> of {all.length} walks shown
+          {recHidden > 0 && <Text type="secondary">{` · ${recHidden} hidden as not recurrent (1 carrier cell, or a variant of a walk with more carriers)`}</Text>}
           {ampHidden > 0 && <Text type="secondary">{` · ${ampHidden} hidden as FAIL (max < ${PASS_RULE.minMax} copies in every cell, < ${PASS_RULE.minTotal} copies in total, or span < ${PASS_RULE.minSpanKb} kb)`}</Text>}
           {Object.keys(counts.status).length > 0 && ` (${WALK_STATUSES.filter((s) => counts.status[s]).map((s) => `${counts.status[s]} ${STATUS_LABEL[s]}`).join(", ")})`}
         </Text>

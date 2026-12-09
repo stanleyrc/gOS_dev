@@ -1,4 +1,4 @@
-import { PASS_RULE, PASS_LABEL, amplifiedHidden, isPassRow, walkPassFilter, walkRecurrentFilter, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, parseWalkFilters, passesWalkFilters, rowNames, selectWalkRows, sortWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "./walksIndex";
+import { PASS_RULE, PASS_LABEL, amplifiedHidden, isPassRow, walkPassFilter, walkRecurrentFilter, recurrentHidden, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, parseWalkFilters, passesWalkFilters, rowNames, selectWalkRows, sortWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "./walksIndex";
 
 // synthetic rows only
 const rows = [
@@ -98,19 +98,22 @@ describe("PASS walks (max >= 10 in a cell, total >= 20, span >= 100 kb)", () => 
     expect(selectWalkRows(regen, { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).toHaveLength(5);
     expect(amplifiedHidden(regen, { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).toBe(0);
   });
-  it("recurrent only (off by default) keeps rows whose recurrent filter is PASS", () => {
+  it("recurrent only (on by default) hides rows failing the recurrent filter; rows without it are kept", () => {
     const rr = [
       { key: "a", walk_set: "regen_x", filter_recurrent: "PASS", total_copies: 50, max_copies: 20, footprint_kb: 300 },
       { key: "b", walk_set: "regen_x", filter_recurrent: "FAIL", filter_recurrent_reason: "single cell", total_copies: 50, max_copies: 20, footprint_kb: 300 },
       { key: "c", walk_set: "current" },
     ];
-    expect(WALKS_FILTER_DEFAULTS.recurrentOnly).toBe(false);
-    expect(selectWalkRows(rr, WALKS_FILTER_DEFAULTS)).toHaveLength(3);
-    expect(selectWalkRows(rr, { ...WALKS_FILTER_DEFAULTS, recurrentOnly: true }).map((r) => r.key)).toEqual(["a"]);
+    expect(WALKS_FILTER_DEFAULTS.recurrentOnly).toBe(true);
+    expect(selectWalkRows(rr, WALKS_FILTER_DEFAULTS).map((r) => r.key)).toEqual(["a", "c"]);
+    expect(selectWalkRows(rr, { ...WALKS_FILTER_DEFAULTS, recurrentOnly: false })).toHaveLength(3);
+    expect(recurrentHidden(rr, WALKS_FILTER_DEFAULTS)).toBe(1);
     expect(walkRecurrentFilter(rr[1])).toEqual({ status: "FAIL", reason: "single cell" });
     expect(walkRecurrentFilter(rr[2])).toBeNull();
-    expect(parseWalkFilters(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, recurrentOnly: true })).recurrentOnly).toBe(true);
-    expect(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, recurrentOnly: true })).toBe("?wrec=1");
+    expect(parseWalkFilters("").recurrentOnly).toBe(true);
+    expect(parseWalkFilters("?wrec=0").recurrentOnly).toBe(false);
+    expect(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, recurrentOnly: false })).toBe("?wrec=0");
+    expect(withWalkFilters("", WALKS_FILTER_DEFAULTS)).toBe("");
   });
   it("keeps the toggle in the URL", () => {
     expect(parseWalkFilters(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).amplified).toBe("off");

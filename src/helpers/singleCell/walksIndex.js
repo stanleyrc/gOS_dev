@@ -16,7 +16,7 @@ export const WALKS_FILTER_DEFAULTS = {
   sort: "n_cells",
   desc: true,
   amplified: "auto", // PASS-only rule: "auto" = regenerated-set rows only, "on" = every row, "off" = none (?wamp=)
-  recurrentOnly: false, // only walks passing the recurrent filter (?wrec=1)
+  recurrentOnly: true, // hide walks failing the recurrent filter where it is computed (regenerated sets); ?wrec=0 turns it off
 };
 
 // PASS walk (user rule, 12-09): max copies in any cell >= 10 AND total copies over cells >= 20 AND footprint >= 100 kb.
@@ -106,13 +106,19 @@ export function passesWalkFilters(row, f = WALKS_FILTER_DEFAULTS) {
     if (q && ![...rowNames(row), row.gos_id, row.peel_name].some((x) => lower(x).includes(q))) return false;
   }
   if (amplifiedApplies(row, f) && !isPassRow(row)) return false;
-  if (f.recurrentOnly && walkRecurrentFilter(row)?.status !== "PASS") return false;
+  if (f.recurrentOnly && walkRecurrentFilter(row) && walkRecurrentFilter(row).status !== "PASS") return false;
   return true;
 }
 
 /** Rows passing every filter except PASS-only but failing that one (the count it hides). */
 export function amplifiedHidden(rows = [], f = WALKS_FILTER_DEFAULTS) {
   const off = { ...f, amplified: "off" };
+  return rows.filter((r) => passesWalkFilters(r, off) && !passesWalkFilters(r, f)).length;
+}
+
+/** Rows passing every filter except recurrent-only but failing that one (the count it hides). */
+export function recurrentHidden(rows = [], f = WALKS_FILTER_DEFAULTS) {
+  const off = { ...f, recurrentOnly: false };
   return rows.filter((r) => passesWalkFilters(r, off) && !passesWalkFilters(r, f)).length;
 }
 
@@ -173,7 +179,7 @@ export function parseWalkFilters(search = "") {
   if (p.get("wsort")) f.sort = p.get("wsort");
   f.desc = p.get("wasc") !== "1";
   f.amplified = ["on", "off"].includes(p.get("wamp")) ? p.get("wamp") : "auto";
-  f.recurrentOnly = p.get("wrec") === "1";
+  f.recurrentOnly = p.get("wrec") !== "0";
   return f;
 }
 
@@ -191,7 +197,7 @@ export function withWalkFilters(search = "", f = WALKS_FILTER_DEFAULTS) {
   set("wsort", f.sort && f.sort !== WALKS_FILTER_DEFAULTS.sort ? f.sort : "");
   set("wasc", f.desc === false ? "1" : "");
   set("wamp", f.amplified === "on" || f.amplified === "off" ? f.amplified : "");
-  set("wrec", f.recurrentOnly ? "1" : "");
+  set("wrec", f.recurrentOnly ? "" : "0");
   const s = p.toString();
   return s ? `?${s}` : "";
 }
