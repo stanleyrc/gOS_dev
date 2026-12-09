@@ -1,4 +1,4 @@
-import { AMP_RULE, amplifiedHidden, isAmplifiedRow, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, parseWalkFilters, passesWalkFilters, rowNames, selectWalkRows, sortWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "./walksIndex";
+import { PASS_RULE, PASS_LABEL, amplifiedHidden, isPassRow, walkPassFilter, walkRecurrentFilter, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, parseWalkFilters, passesWalkFilters, rowNames, selectWalkRows, sortWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "./walksIndex";
 
 // synthetic rows only
 const rows = [
@@ -6,7 +6,7 @@ const rows = [
   { key: "b", tumor: "PT1", report: "PT1_v2", canonical_report: true, walk_set: "current", gos_id: "11", display_name: "X 2", aliases: [], status: "unchecked", circular: false, n_cells: 3, total_copies: 6, median_copies: 2, genes: [], driver_genes: [], linkable: true },
   { key: "c", tumor: "PT2", report: "PT2_old", canonical_report: false, walk_set: "current", gos_id: "sp1_c1_k1", display_name: "PT2 sp1 comp1", aliases: ["sp1 Y"], status: "figure", circular: true, n_cells: 20, total_copies: null, median_copies: null, genes: ["GENEC"], driver_genes: [], linkable: true },
   { key: "d", tumor: "PT2", report: null, walk_set: "figure", gos_id: null, display_name: "Scar", aliases: [], status: "figure", circular: false, n_cells: null, genes: [], driver_genes: [], linkable: false },
-  { key: "e", tumor: "PT1", report: "PT1_v2", canonical_report: true, walk_set: "regen_261208", gos_id: "r1", display_name: "X 1", aliases: [], status: "unchecked", circular: true, n_cells: 40, total_copies: 500, median_copies: 10, genes: ["GENEA"], driver_genes: ["GENEA"], linkable: false },
+  { key: "e", tumor: "PT1", report: "PT1_v2", canonical_report: true, walk_set: "regen_261208", gos_id: "r1", display_name: "X 1", aliases: [], status: "unchecked", circular: true, n_cells: 40, total_copies: 500, median_copies: 10, max_copies: 30, footprint_kb: 500, genes: ["GENEA"], driver_genes: ["GENEA"], linkable: false },
 ];
 
 describe("walksIndex filters", () => {
@@ -74,24 +74,43 @@ describe("walkRowHref", () => {
   });
 });
 
-describe("amplified-only walks", () => {
+describe("PASS walks (max >= 10 in a cell, total >= 20, span >= 100 kb)", () => {
   const regen = [
-    { key: "r1", tumor: "PT1", walk_set: "regen_261208", n_cells: 279, median_copies: 1, max_copies: 6 }, // noise: wide, 1 copy
-    { key: "r2", tumor: "PT1", walk_set: "regen_261208", n_cells: 12, median_copies: 2, max_copies: 30 }, // kept by max
-    { key: "r3", tumor: "PT1", walk_set: "regen_261208_c11final", n_cells: 2, median_copies: 50, max_copies: 80 }, // too few carriers
-    { key: "r4", tumor: "PT1", walk_set: "regen_261208", n_cells: 40, median_copies: 5, max_copies: 9 },
-    { key: "c1", tumor: "PT1", walk_set: "current", n_cells: 3, median_copies: 1, max_copies: 1 },
+    { key: "r1", tumor: "PT1", walk_set: "regen_261208", n_cells: 279, total_copies: 300, max_copies: 6, footprint_kb: 900 }, // wide, low copy
+    { key: "r2", tumor: "PT1", walk_set: "regen_261208", n_cells: 1, total_copies: 25, max_copies: 25, footprint_kb: 5500 }, // 1 carrier: no carrier rule
+    { key: "r3", tumor: "PT1", walk_set: "regen_261208_c11final", n_cells: 2, total_copies: 160, max_copies: 80, footprint_kb: 60 }, // too short
+    { key: "r4", tumor: "PT1", walk_set: "regen_261208", n_cells: 4, total_copies: 4, max_copies: 1, walk_total_copies: 40, walk_max_copies: 12, span_mb: 0.2 }, // walk-level copies win; span from span_mb
+    { key: "c1", tumor: "PT1", walk_set: "current", n_cells: 3, total_copies: 3, max_copies: 1 },
   ];
-  it("applies the rule", () => {
-    expect(AMP_RULE).toEqual({ minMedian: 5, orMax: 10, minCarriers: 3 });
-    expect(regen.map((r) => isAmplifiedRow(r))).toEqual([false, true, false, true, false]);
+  it("applies the rule and lists every failed criterion", () => {
+    expect(PASS_RULE).toEqual({ minMax: 10, minTotal: 20, minSpanKb: 100 });
+    expect(PASS_LABEL).toBe("PASS walks only (max ≥ 10 copies in a cell, ≥ 20 copies in total, span ≥ 100 kb)");
+    expect(regen.map((r) => isPassRow(r))).toEqual([false, true, false, true, false]);
+    expect(walkPassFilter(regen[0])).toEqual({ status: "FAIL", reason: "max < 10" });
+    expect(walkPassFilter(regen[2]).reason).toBe("span < 100 kb");
+    expect(walkPassFilter(regen[4]).reason).toBe("max < 10; total < 20; span < 100 kb");
+    expect(walkPassFilter({}).status).toBe("FAIL");
   });
-  it("auto hides only regenerated-set noise; on / off override; counts what it hides", () => {
+  it("auto hides only failing regenerated-set rows; on / off override; counts what it hides", () => {
     expect(selectWalkRows(regen, WALKS_FILTER_DEFAULTS).map((r) => r.key).sort()).toEqual(["c1", "r2", "r4"]);
     expect(amplifiedHidden(regen, WALKS_FILTER_DEFAULTS)).toBe(2);
     expect(selectWalkRows(regen, { ...WALKS_FILTER_DEFAULTS, amplified: "on" }).map((r) => r.key).sort()).toEqual(["r2", "r4"]);
     expect(selectWalkRows(regen, { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).toHaveLength(5);
     expect(amplifiedHidden(regen, { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).toBe(0);
+  });
+  it("recurrent only (off by default) keeps rows whose recurrent filter is PASS", () => {
+    const rr = [
+      { key: "a", walk_set: "regen_x", filter_recurrent: "PASS", total_copies: 50, max_copies: 20, footprint_kb: 300 },
+      { key: "b", walk_set: "regen_x", filter_recurrent: "FAIL", filter_recurrent_reason: "single cell", total_copies: 50, max_copies: 20, footprint_kb: 300 },
+      { key: "c", walk_set: "current" },
+    ];
+    expect(WALKS_FILTER_DEFAULTS.recurrentOnly).toBe(false);
+    expect(selectWalkRows(rr, WALKS_FILTER_DEFAULTS)).toHaveLength(3);
+    expect(selectWalkRows(rr, { ...WALKS_FILTER_DEFAULTS, recurrentOnly: true }).map((r) => r.key)).toEqual(["a"]);
+    expect(walkRecurrentFilter(rr[1])).toEqual({ status: "FAIL", reason: "single cell" });
+    expect(walkRecurrentFilter(rr[2])).toBeNull();
+    expect(parseWalkFilters(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, recurrentOnly: true })).recurrentOnly).toBe(true);
+    expect(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, recurrentOnly: true })).toBe("?wrec=1");
   });
   it("keeps the toggle in the URL", () => {
     expect(parseWalkFilters(withWalkFilters("", { ...WALKS_FILTER_DEFAULTS, amplified: "off" })).amplified).toBe("off");

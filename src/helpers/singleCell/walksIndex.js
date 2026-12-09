@@ -15,19 +15,46 @@ export const WALKS_FILTER_DEFAULTS = {
   walkSets: [], // empty = every walk set
   sort: "n_cells",
   desc: true,
-  amplified: "auto", // "auto" = amplified-only for regenerated-set rows, "on" = every row, "off" = none
+  amplified: "auto", // PASS-only rule: "auto" = regenerated-set rows only, "on" = every row, "off" = none (?wamp=)
+  recurrentOnly: false, // only walks passing the recurrent filter (?wrec=1)
 };
 
-// "amplified" walk: median copies in carriers >= 5 (or max >= 10) and >= 3 carriers
-export const AMP_RULE = { minMedian: 5, orMax: 10, minCarriers: 3 };
+// PASS walk (user rule, 12-09): max copies in any cell >= 10 AND total copies over cells >= 20 AND footprint >= 100 kb.
+// No carrier-count requirement. Copies use the walk-level fields over all fitted cells when the index has them
+// (walk_max_copies / walk_total_copies), the row's own copy stats otherwise; span = footprint_kb (else span_mb).
+export const PASS_RULE = { minMax: 10, minTotal: 20, minSpanKb: 100 };
+export const PASS_LABEL = `PASS walks only (max ≥ ${PASS_RULE.minMax} copies in a cell, ≥ ${PASS_RULE.minTotal} copies in total, span ≥ ${PASS_RULE.minSpanKb} kb)`;
 const REGEN_RE = /^regen_/;
 
-/** Whether a row is an amplified walk (AMP_RULE). */
-export function isAmplifiedRow(row, rule = AMP_RULE) {
-  const med = Number(row?.median_copies);
-  const max = Number(row?.max_copies);
-  const n = Number(row?.n_cells);
-  return n >= rule.minCarriers && ((Number.isFinite(med) && med >= rule.minMedian) || (Number.isFinite(max) && max >= rule.orMax));
+const numOr = (...xs) => {
+  for (const x of xs) {
+    if (x !== null && x !== undefined && x !== "" && Number.isFinite(Number(x))) return Number(x);
+  }
+  return null;
+};
+
+/** PASS / FAIL of a row under PASS_RULE, with every failed criterion ("max < 10; total < 20; span < 100 kb"). */
+export function walkPassFilter(row, rule = PASS_RULE) {
+  const max = numOr(row?.walk_max_copies, row?.max_copies) ?? 0;
+  const total = numOr(row?.walk_total_copies, row?.total_copies) ?? 0;
+  const mb = numOr(row?.span_mb);
+  const spanKb = numOr(row?.footprint_kb, mb === null ? null : mb * 1000) ?? 0;
+  const why = [];
+  if (max < rule.minMax) why.push(`max < ${rule.minMax}`);
+  if (total < rule.minTotal) why.push(`total < ${rule.minTotal}`);
+  if (spanKb < rule.minSpanKb) why.push(`span < ${rule.minSpanKb} kb`);
+  return { status: why.length ? "FAIL" : "PASS", reason: why.join("; ") };
+}
+
+/** Whether a row is a PASS walk. */
+export function isPassRow(row, rule = PASS_RULE) {
+  return walkPassFilter(row, rule).status === "PASS";
+}
+
+/** Recurrent filter from the index (single cell / variant of a walk with more carriers); null when not computed. */
+export function walkRecurrentFilter(row) {
+  if (!row?.filter_recurrent) return null;
+  return { status: row.filter_recurrent, reason: row.filter_recurrent_reason || "" };
 }
 
 /** Whether the amplified-only rule applies to a row under the filters (auto: rows of a regenerated set only). */
@@ -78,11 +105,12 @@ export function passesWalkFilters(row, f = WALKS_FILTER_DEFAULTS) {
     const q = lower(f.name).trim();
     if (q && ![...rowNames(row), row.gos_id, row.peel_name].some((x) => lower(x).includes(q))) return false;
   }
-  if (amplifiedApplies(row, f) && !isAmplifiedRow(row)) return false;
+  if (amplifiedApplies(row, f) && !isPassRow(row)) return false;
+  if (f.recurrentOnly && walkRecurrentFilter(row)?.status !== "PASS") return false;
   return true;
 }
 
-/** Rows passing every filter except amplified-only but failing that one (the count it hides). */
+/** Rows passing every filter except PASS-only but failing that one (the count it hides). */
 export function amplifiedHidden(rows = [], f = WALKS_FILTER_DEFAULTS) {
   const off = { ...f, amplified: "off" };
   return rows.filter((r) => passesWalkFilters(r, off) && !passesWalkFilters(r, f)).length;
@@ -145,6 +173,7 @@ export function parseWalkFilters(search = "") {
   if (p.get("wsort")) f.sort = p.get("wsort");
   f.desc = p.get("wasc") !== "1";
   f.amplified = ["on", "off"].includes(p.get("wamp")) ? p.get("wamp") : "auto";
+  f.recurrentOnly = p.get("wrec") === "1";
   return f;
 }
 
@@ -162,6 +191,7 @@ export function withWalkFilters(search = "", f = WALKS_FILTER_DEFAULTS) {
   set("wsort", f.sort && f.sort !== WALKS_FILTER_DEFAULTS.sort ? f.sort : "");
   set("wasc", f.desc === false ? "1" : "");
   set("wamp", f.amplified === "on" || f.amplified === "off" ? f.amplified : "");
+  set("wrec", f.recurrentOnly ? "1" : "");
   const s = p.toString();
   return s ? `?${s}` : "";
 }

@@ -4,7 +4,7 @@ import useCohortExport from "./useCohortExport";
 import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
 import CohortWalksStacked from "./cohortWalksStacked";
 import { STACK_MAX, capSelection, parseStackState, withStackState } from "../../../helpers/singleCell/walksStacked";
-import { AMP_RULE, amplifiedHidden, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
+import { PASS_LABEL, PASS_RULE, amplifiedHidden, walkPassFilter, walkRecurrentFilter, rowInDataset, rowOpenable, WALKS_FILTER_DEFAULTS, WALK_STATUSES, parseWalkFilters, selectWalkRows, walkRowCounts, walkRowHref, withWalkFilters } from "../../../helpers/singleCell/walksIndex";
 
 const { Text } = Typography;
 
@@ -135,6 +135,40 @@ export default function CohortWalksPanel({ dataset, reports = null }) {
         </Tooltip>
       ),
     },
+    {
+      key: "filter",
+      title: "Filter",
+      width: 120,
+      render: (_, r) => {
+        const pf = walkPassFilter(r);
+        return (
+          <Space direction="vertical" size={2}>
+            <Tooltip title={pf.status === "PASS" ? PASS_LABEL.replace(" only", "") : `FAIL: ${pf.reason}`}>
+              <Tag color={pf.status === "PASS" ? "green" : "default"} style={{ margin: 0 }}>{pf.status}</Tag>
+            </Tooltip>
+            {pf.status === "FAIL" && <Text type="secondary" style={{ fontSize: 11 }}>{pf.reason}</Text>}
+            {r.repeated_loop && <Tooltip title="> 100 segments: the same short loop repeated many times"><Tag color="orange" style={{ margin: 0, fontSize: 11 }}>repeated short loop (likely artifact)</Tag></Tooltip>}
+          </Space>
+        );
+      },
+    },
+    {
+      key: "filter_recurrent",
+      title: "Recurrent",
+      width: 130,
+      render: (_, r) => {
+        const rf = walkRecurrentFilter(r);
+        if (!rf) return <Text type="secondary" style={{ fontSize: 11 }}>not computed</Text>;
+        return (
+          <Space direction="vertical" size={2}>
+            <Tooltip title="FAIL: only 1 carrier cell, or a cell-specific variant (junction and bp Jaccard both ≥ 0.8) of a walk with more carriers">
+              <Tag color={rf.status === "PASS" ? "green" : "default"} style={{ margin: 0 }}>{rf.status}</Tag>
+            </Tooltip>
+            {rf.reason && <Text type="secondary" style={{ fontSize: 11 }}>{rf.reason}</Text>}
+          </Space>
+        );
+      },
+    },
     { key: "circular", title: "Circular", dataIndex: "circular", width: 70, render: (v) => (v ? "yes" : "no") },
     num("n_cells", "Cells", 0, 70),
     num("n_tumor_cells", "Tumor cells", 0, 80),
@@ -176,11 +210,14 @@ export default function CohortWalksPanel({ dataset, reports = null }) {
           <Select mode="multiple" allowClear placeholder="Any status" style={{ minWidth: 200 }} value={f.statuses} onChange={(v) => update({ statuses: v })} options={WALK_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
           <Select mode="multiple" allowClear placeholder="All walk sets" style={{ minWidth: 160 }} value={f.walkSets} onChange={(v) => update({ walkSets: v })} options={walkSets.map((s) => ({ value: s, label: s }))} />
           <Space size={4}><Switch size="small" checked={f.circularOnly} onChange={(v) => update({ circularOnly: v })} /><Text>circular only</Text></Space>
-          <Tooltip title={`Amplified walk: median copies in carriers ≥ ${AMP_RULE.minMedian} (or max ≥ ${AMP_RULE.orMax}) and ≥ ${AMP_RULE.minCarriers} carrier cells. 'regenerated sets' applies it to the walks_regen_* rows only (default), 'all sets' to every row.`}>
+          <Tooltip title={`PASS walk: max ≥ ${PASS_RULE.minMax} copies in a cell, ≥ ${PASS_RULE.minTotal} copies in total over cells and span ≥ ${PASS_RULE.minSpanKb} kb; no carrier-count requirement. 'regenerated sets' applies it to the walks_regen_* rows only (default), 'all sets' to every row.`}>
             <Space size={4}>
-              <Text>amplified walks only</Text>
+              <Text>{PASS_LABEL}</Text>
               <Segmented size="small" value={f.amplified} onChange={(v) => update({ amplified: v })} options={[{ value: "auto", label: "regenerated sets" }, { value: "on", label: "all sets" }, { value: "off", label: "off" }]} />
             </Space>
+          </Tooltip>
+          <Tooltip title="Only walks passing the recurrent filter: more than 1 carrier cell, and not a cell-specific variant of a walk with more carriers">
+            <Space size={4}><Switch size="small" checked={f.recurrentOnly} onChange={(v) => update({ recurrentOnly: v })} /><Text>recurrent only</Text></Space>
           </Tooltip>
           <Space size={4}><Text>min cells</Text><InputNumber size="small" min={0} value={f.minCells} onChange={(v) => update({ minCells: v || 0 })} style={{ width: 70 }} /></Space>
           <Space size={4}><Text>min total copies</Text><InputNumber size="small" min={0} value={f.minTotal} onChange={(v) => update({ minTotal: v || 0 })} style={{ width: 80 }} /></Space>
@@ -191,7 +228,7 @@ export default function CohortWalksPanel({ dataset, reports = null }) {
         </Space>
         <Text>
           <Text strong>{counts.n}</Text> of {all.length} walks shown
-          {ampHidden > 0 && <Text type="secondary">{` · ${ampHidden} hidden as not amplified (median < ${AMP_RULE.minMedian} and max < ${AMP_RULE.orMax} copies, or < ${AMP_RULE.minCarriers} carriers)`}</Text>}
+          {ampHidden > 0 && <Text type="secondary">{` · ${ampHidden} hidden as FAIL (max < ${PASS_RULE.minMax} copies in every cell, < ${PASS_RULE.minTotal} copies in total, or span < ${PASS_RULE.minSpanKb} kb)`}</Text>}
           {Object.keys(counts.status).length > 0 && ` (${WALK_STATUSES.filter((s) => counts.status[s]).map((s) => `${counts.status[s]} ${STATUS_LABEL[s]}`).join(", ")})`}
         </Text>
         {all.some((r) => rowOpenable(r) && !inDs(r)) && (
