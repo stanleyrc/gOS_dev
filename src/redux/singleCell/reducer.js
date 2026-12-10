@@ -150,6 +150,7 @@ const initState = {
   driverFocus: null, // driverKey of the driver the driver drawer shows
   driverDrawer: null, // driverKey of the open driver drawer (Drivers heatmap layer), null = closed
   perCell: {}, // { [cellId]: { [track]: { status, data, error } } }
+  covQcBase: null, // the open report's default coverage-QC thresholds (datasets.json / datafiles `qc_thresholds`; brief 113a)
 };
 
 // View preferences that survive switching patients.
@@ -228,6 +229,7 @@ function successState(state, action) {
     altTrees: action.altTrees || emptySource,
     cladesFinal: action.cladesFinal || emptySource,
     ampliconCatalog: action.ampliconCatalog || emptySource,
+    covQcBase: action.covQcBase || null,
     // a dataset's Single-Cell defaults (datasets.json scDefaults, e.g. the talk demo: Mutations beside off) apply until the user toggles
     ...(action.scDefaults && typeof action.scDefaults.sidePanel === "boolean" && !state.sidePanelTouched ? { sidePanel: action.scDefaults.sidePanel } : {}),
     // scDefaults.layout: layout keys the dataset sets when the viewer has not (e.g. the talk demo: mutation filter F1 >= 0.5)

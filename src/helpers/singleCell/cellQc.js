@@ -30,6 +30,27 @@ export function resolveThresholds(thr) {
   return out;
 }
 
+/**
+ * Per-dataset default thresholds (brief 113a, DATAC-D32: dATAC uses MAPD 0.35): `qc_thresholds` of the datasets.json
+ * entry, overridden key by key by `qc_thresholds` of the report's datafiles record; known keys only; null when none.
+ * The viewer's edits and ?qcthr= still win over these, and datasets without the field keep DEFAULT_COV_QC.
+ */
+export function datasetThresholds(dataset, record) {
+  const out = {};
+  [dataset?.qc_thresholds, record?.qc_thresholds].forEach((t) => {
+    if (!t || typeof t !== "object") return;
+    Object.entries(t).forEach(([k, v]) => {
+      if (k in DEFAULT_COV_QC && num(v) != null) out[k] = +v;
+    });
+  });
+  return Object.keys(out).length ? out : null;
+}
+
+/** Thresholds in force (unresolved): the viewer's edited / linked ones over the dataset's defaults; null = DEFAULT_COV_QC. */
+export function effectiveThresholds(base, edited) {
+  return base || edited ? { ...(base || {}), ...(edited || {}) } : null;
+}
+
 /** True when the cell carries coverage-QC metrics. */
 export function hasCovQc(cell) {
   return COV_QC_METRICS.some((m) => num(cell?.[m.field]) != null);
@@ -102,13 +123,14 @@ export function thresholdsFromSearch(search = "") {
   return Object.keys(out).length ? out : null;
 }
 
-/** Search string with the hide flag and the thresholds that differ from the defaults. */
-export function withCovQcSearch(search = "", on = false, thresholds = null) {
+/** Search string with the hide flag and the thresholds that differ from the defaults (the dataset's, when `base` is given). */
+export function withCovQcSearch(search = "", on = false, thresholds = null, base = null) {
   const params = new URLSearchParams(search);
   // brief 95: hiding is the default for reports with QC fields, so "off" is written as hidelowqc=0
   params.set(QC_PARAM, on ? "1" : "0");
-  const thr = resolveThresholds(thresholds);
-  const diff = COV_QC_METRICS.filter((m) => thr[m.key] !== DEFAULT_COV_QC[m.key]).map((m) => `${m.key}:${thr[m.key]}`);
+  const thr = resolveThresholds(effectiveThresholds(base, thresholds));
+  const ref = resolveThresholds(base);
+  const diff = COV_QC_METRICS.filter((m) => thr[m.key] !== ref[m.key]).map((m) => `${m.key}:${thr[m.key]}`);
   if (on && diff.length) params.set(QC_THRESHOLD_PARAM, diff.join(","));
   else params.delete(QC_THRESHOLD_PARAM);
   const s = params.toString();

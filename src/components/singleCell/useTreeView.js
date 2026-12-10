@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useSelector } from "react-redux";
 import { clipLongBranches, longBranchCap, treeForCells } from "../../helpers/singleCell/newick";
 import { excludedCellIds } from "../../helpers/singleCell/precompute";
+import { useCovQcThresholds } from "./useCovQc";
 import { cloneNamesOf, effectiveHiddenClones } from "../../helpers/singleCell/cloneSelect";
 
 /**
@@ -12,9 +13,10 @@ import { cloneNamesOf, effectiveHiddenClones } from "../../helpers/singleCell/cl
 export default function useTreeView() {
   const { order: fullOrder, cells, tree, layout, patient, groupSel, groupOnly } = useSelector((state) => state.SingleCell);
   const cellById = useMemo(() => new Map(cells.map((c) => [c.cell_id, c])), [cells]);
+  const covQcThresholds = useCovQcThresholds();
   const excluded = useMemo(
-    () => excludedCellIds(cells, layout.qcExcludeRules, layout.excludedCells, { on: layout.hideLowQc, thresholds: layout.covQcThresholds }),
-    [cells, layout.qcExcludeRules, layout.excludedCells, layout.hideLowQc, layout.covQcThresholds]
+    () => excludedCellIds(cells, layout.qcExcludeRules, layout.excludedCells, { on: layout.hideLowQc, thresholds: covQcThresholds }),
+    [cells, layout.qcExcludeRules, layout.excludedCells, layout.hideLowQc, covQcThresholds]
   );
   // "Show only selected" (final clades row): the listed cells only
   // ({ patient, cells }; saved layouts carry it, so it applies only to the patient it was made on)

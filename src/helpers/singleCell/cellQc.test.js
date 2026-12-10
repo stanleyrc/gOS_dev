@@ -4,6 +4,8 @@ import {
   covQcCounts,
   covQcFailedIds,
   covQcStatus,
+  datasetThresholds,
+  effectiveThresholds,
   hideLowQcFromSearch,
   resolveThresholds,
   thresholdsFromSearch,
@@ -74,5 +76,27 @@ describe("coverage QC", () => {
     expect(out[0].other).toBeUndefined();
     expect(out[1].qc_mapd).toBe(0.9);
     expect(out[2]).toEqual({ cell_id: "z" });
+  });
+});
+
+describe("per-dataset coverage QC thresholds (brief 113a)", () => {
+  const mid = { cell_id: "m", qc_mapd: 0.3, qc_zero_bin_frac: 0.002, qc_cn0_frac: 0, qc_seg_per_gb: 40 };
+  it("reads qc_thresholds from the dataset, the report record winning, known keys only", () => {
+    expect(datasetThresholds({ qc_thresholds: { mapd: 0.35, bogus: 1 } }, {})).toEqual({ mapd: 0.35 });
+    expect(datasetThresholds({ qc_thresholds: { mapd: 0.35 } }, { qc_thresholds: { mapd: 0.3, zero: "0.1" } })).toEqual({ mapd: 0.3, zero: 0.1 });
+    expect(datasetThresholds({}, {})).toBeNull();
+    expect(datasetThresholds(null, undefined)).toBeNull();
+  });
+  it("edits and links win over the dataset defaults; no defaults keeps DEFAULT_COV_QC", () => {
+    expect(effectiveThresholds(null, null)).toBeNull();
+    expect(resolveThresholds(effectiveThresholds({ mapd: 0.35 }, null)).mapd).toBe(0.35);
+    expect(resolveThresholds(effectiveThresholds({ mapd: 0.35 }, { mapd: 0.2 })).mapd).toBe(0.2);
+    expect(covQcStatus(mid, effectiveThresholds({ mapd: 0.35 }, null)).pass).toBe(true);
+    expect(covQcStatus(mid, effectiveThresholds(null, null)).pass).toBe(false);
+  });
+  it("links carry only thresholds that differ from the dataset's defaults", () => {
+    expect(withCovQcSearch("", true, null, { mapd: 0.35 })).toBe("?hidelowqc=1");
+    expect(withCovQcSearch("", true, { mapd: 0.2 }, { mapd: 0.35 })).toBe("?hidelowqc=1&qcthr=mapd%3A0.2");
+    expect(withCovQcSearch("", true, null, null)).toBe("?hidelowqc=1");
   });
 });

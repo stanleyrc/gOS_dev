@@ -4,7 +4,7 @@ import { Button, Card, InputNumber, Space, Switch, Table, Tag, Typography } from
 import singleCellActions from "../../redux/singleCell/actions";
 import { useSelector } from "react-redux";
 import useCovQc from "./useCovQc";
-import { COV_QC_METRICS, DEFAULT_COV_QC, covQcStatus } from "../../helpers/singleCell/cellQc";
+import { COV_QC_METRICS, covQcStatus } from "../../helpers/singleCell/cellQc";
 
 const { Text } = Typography;
 
@@ -15,7 +15,7 @@ const { Text } = Typography;
 export default function CovQcCard() {
   const dispatch = useDispatch();
   const cells = useSelector((s) => s.SingleCell.cells);
-  const { hide, setHide, thresholds, setThresholds, available, failed, counts, total } = useCovQc();
+  const { hide, setHide, thresholds, defaults, setThresholds, available, failed, counts, total } = useCovQc();
   const rows = useMemo(
     () =>
       cells
@@ -32,7 +32,7 @@ export default function CovQcCard() {
       </Card>
     );
   }
-  const edited = COV_QC_METRICS.some((m) => thresholds[m.key] !== DEFAULT_COV_QC[m.key]);
+  const edited = COV_QC_METRICS.some((m) => thresholds[m.key] !== defaults[m.key]); // vs the dataset defaults (brief 113a)
   const set = (key, v) => v != null && setThresholds({ ...thresholds, [key]: v });
   return (
     <Card

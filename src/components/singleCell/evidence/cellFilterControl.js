@@ -4,6 +4,7 @@ import { Button, Card, Select, Space, Tag, Tooltip, Typography } from "antd";
 import { FilterOutlined } from "@ant-design/icons";
 import singleCellActions from "../../../redux/singleCell/actions";
 import { QC_EXCLUDE_RULES, excludedCellIds } from "../../../helpers/singleCell/precompute";
+import { useCovQcThresholds } from "../useCovQc";
 
 const { Text } = Typography;
 const NONE = [];
@@ -19,9 +20,10 @@ export default function CellFilterControl() {
   const rules = layout.qcExcludeRules || NONE;
   const manual = layout.excludedCells || NONE;
   const ids = new Set(cells.map((c) => `${c.cell_id}`));
+  const covQcThresholds = useCovQcThresholds();
   const excluded = useMemo(
-    () => excludedCellIds(cells, rules, manual, { on: layout.hideLowQc, thresholds: layout.covQcThresholds }),
-    [cells, rules, manual, layout.hideLowQc, layout.covQcThresholds]
+    () => excludedCellIds(cells, rules, manual, { on: layout.hideLowQc, thresholds: covQcThresholds }),
+    [cells, rules, manual, layout.hideLowQc, covQcThresholds]
   );
   const nHere = [...excluded].filter((id) => ids.has(id)).length;
   const manualHere = manual.filter((id) => ids.has(`${id}`));

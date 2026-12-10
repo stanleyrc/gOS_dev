@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { loadRnaMatrix } from "../../../redux/singleCell/loaders";
 import { excludedCellIds } from "../../../helpers/singleCell/precompute";
+import { useCovQcThresholds } from "../useCovQc";
 
 /** RNA cell kept when "tumor cells only": linked to a non-normal clone, or (RNA-only) typed Malignant. */
 export function isTumorRnaCell(cell, cloneOf) {
@@ -75,7 +76,7 @@ export default function useRnaData() {
   const qcRules = useSelector((state) => state.SingleCell.layout.qcExcludeRules);
   const manualExcluded = useSelector((state) => state.SingleCell.layout.excludedCells);
   const hideLowQc = useSelector((state) => state.SingleCell.layout.hideLowQc);
-  const covQcThresholds = useSelector((state) => state.SingleCell.layout.covQcThresholds);
+  const covQcThresholds = useCovQcThresholds(); // dataset defaults + edits (brief 113a)
   const qcExcluded = useMemo(
     () => excludedCellIds(cells, qcRules, manualExcluded, { on: hideLowQc, thresholds: covQcThresholds }),
     [cells, qcRules, manualExcluded, hideLowQc, covQcThresholds]

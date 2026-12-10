@@ -45,6 +45,7 @@ import {
 import { allelicToGenome, dataToGenome } from "../../helpers/utility";
 import { BASE_TREE, activeTreeVariant, readTreeVariantParam, variantFile, writeTreeVariantParam } from "../../helpers/singleCell/treeVariants";
 import { isCladesFinal, withCladeFinalFields, withPaperTree } from "../../helpers/singleCell/cladesFinal";
+import { datasetThresholds } from "../../helpers/singleCell/cellQc"; // brief 113a
 
 const getState = (state) => state;
 // Above this many cells, skip on-the-fly tree inference (O(n^2) distances).
@@ -364,6 +365,7 @@ function* fetchSingleCellData(action = {}) {
       altTrees: altIndex ? { ...(altTreesFile.status === "ok" ? altTreesFile : ok(altIndex)), data: altIndex } : missing(),
       cladesFinal,
       scDefaults: dataset.scDefaults || null,
+      covQcBase: datasetThresholds(dataset, own), // brief 113a: per-dataset coverage-QC defaults (dATAC MAPD 0.35)
       ampliconCatalog: ampCatalogFile.status === "ok" ? ampCatalogFile : missing(),
       treeVariant,
       cellFiles,
