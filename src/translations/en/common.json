@@ -1260,6 +1260,7 @@
         "coverage": "Coverage",
         "total": "Total CN",
         "allelic": "Allelic CN",
+        "allelic_hetblock": "Allelic CN (het-block JaBbA)",
         "hetsnps": "Het SNPs",
         "hetblocks": "Het blocks",
         "hetsnps-y": "BAF (alt / depth)",

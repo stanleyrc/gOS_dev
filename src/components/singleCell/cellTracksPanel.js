@@ -130,7 +130,7 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
     const hb = track === "allelic_hetblock";
     return (
       <GenomePanel
-        {...{ loading: false, genome: data, error: null, filename: hb ? "allelic_hetblock.json" : "allelic.json", title: `${label}${hb ? " · het-block JaBbA" : ""} · ${cellLabels.label(cellId)}`, yAxisTitle: t("components.tracks-modal.allelic-plot-y-axis-title"), chromoBins, visible: true, index: 0, height, commonRangeY }}
+        {...{ loading: false, genome: data, error: null, filename: hb ? "allelic_hetblock.json" : "allelic.json", title: `${label} · ${cellLabels.label(cellId)}`, yAxisTitle: t("components.tracks-modal.allelic-plot-y-axis-title"), chromoBins, visible: true, index: 0, height, commonRangeY }}
       />
     );
   }
