@@ -1,9 +1,9 @@
-import { UNIT_TRACK_FILES as F, domainsSpan, sliceCoverage, unitHetModes, unitTrackUnavailable } from "./unitTrackFiles";
+import { UNIT_TRACK_FILES as F, allelicTrack, domainsSpan, sliceCoverage, unitAllelicModes, unitHetModes, unitTrackUnavailable } from "./unitTrackFiles";
 
 describe("unitTrackUnavailable", () => {
   const group = { graph: "g1", coverage: "g1/coverage.arrow" };
   it("disables allelic / het SNPs / SNVs with reasons when the files are missing", () => {
-    const u = unitTrackUnavailable({ [F.allelic]: false, [F.hetsnps]: false, [F.hetblocks]: false, [F.mutations]: false }, group);
+    const u = unitTrackUnavailable({ [F.allelic]: false, [F.allelicHetblock]: false, [F.hetsnps]: false, [F.hetblocks]: false, [F.mutations]: false }, group);
     expect(u.total).toBeUndefined();
     expect(u.coverage).toBeUndefined();
     expect(u.allelic).toMatch(/allelic\.json/);
@@ -45,5 +45,24 @@ describe("domainsSpan / sliceCoverage", () => {
     expect(d.dataPointsXHigh.length).toBe(3);
     const wide = sliceCoverage({ x, y, color }, [[100, 200]], 0.5);
     expect(wide.dataPointsX).toEqual([50, 100, 150, 200]);
+  });
+});
+
+describe("allelic CN versions (brief 114)", () => {
+  const group = { graph: "pb1", coverage: true };
+  it("offers beta-binomial and het-block JaBbA when both files exist, beta-binomial first", () => {
+    expect(unitAllelicModes({ [F.allelic]: true, [F.allelicHetblock]: true })).toEqual(["bb", "hetblock"]);
+    expect(unitAllelicModes({ [F.allelic]: false, [F.allelicHetblock]: true })).toEqual(["hetblock"]);
+    expect(unitAllelicModes({ [F.allelic]: true, [F.allelicHetblock]: false })).toEqual(["bb"]);
+    expect(unitAllelicModes({})).toEqual(["bb"]);
+  });
+  it("maps a mode to the file-backed track key", () => {
+    expect(allelicTrack("bb")).toBe("allelic");
+    expect(allelicTrack("hetblock")).toBe("allelic_hetblock");
+  });
+  it("keeps Allelic CN available when only the het-block file exists", () => {
+    expect(unitTrackUnavailable({ [F.allelic]: false, [F.allelicHetblock]: true }, group).allelic).toBeUndefined();
+    expect(unitTrackUnavailable({ [F.allelic]: false, [F.allelicHetblock]: false }, group).allelic).toMatch(/allelic_hetblock\.json/);
+    expect(unitTrackUnavailable({ [F.allelic]: false }, group).allelic).toMatch(/checking/);
   });
 });

@@ -5,18 +5,18 @@ import { rowExtras, rowOffsets } from "./layout";
 
 describe("track toggles (brief 37)", () => {
   it("lists the Cell-tracks toggles in order", () => {
-    expect(TRACK_KEYS).toEqual(["graph", "cov", "allelic", "hets", "snv", "jx"]);
-    expect(EXTRA_KEYS).toEqual(["allelic", "hets", "snv"]);
+    expect(TRACK_KEYS).toEqual(["graph", "cov", "allelic", "allelichb", "hets", "snv", "jx"]);
+    expect(EXTRA_KEYS).toEqual(["allelic", "allelichb", "hets", "snv"]);
   });
   it("defaults: graph + junctions on, coverage as the report says", () => {
-    expect(defaultTracks()).toEqual({ graph: true, cov: true, allelic: false, hets: false, snv: false, jx: true });
+    expect(defaultTracks()).toEqual({ graph: true, cov: true, allelic: false, allelichb: false, hets: false, snv: false, jx: true });
     expect(defaultTracks({ coverage: false }).cov).toBe(false);
   });
   it("reads and writes ?tbtracks=", () => {
     const d = defaultTracks({ coverage: false });
     expect(readTracks("?x=1", d)).toEqual(d);
-    expect(readTracks("?tbtracks=graph,cov,hets", d)).toEqual({ graph: true, cov: true, allelic: false, hets: true, snv: false, jx: false });
-    expect(readTracks("?tbtracks=none", d)).toEqual({ graph: false, cov: false, allelic: false, hets: false, snv: false, jx: false });
+    expect(readTracks("?tbtracks=graph,cov,hets", d)).toEqual({ graph: true, cov: true, allelic: false, allelichb: false, hets: true, snv: false, jx: false });
+    expect(readTracks("?tbtracks=none", d)).toEqual({ graph: false, cov: false, allelic: false, allelichb: false, hets: false, snv: false, jx: false });
     expect(writeTracks(d, d)).toBeNull();
     expect(writeTracks({ ...d, cov: true }, d)).toBe("graph,cov,jx");
     expect(writeTracks({ graph: false, cov: false, allelic: false, hets: false, snv: false, jx: false }, d)).toBe("none");

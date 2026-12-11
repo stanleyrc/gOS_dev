@@ -14,7 +14,7 @@ import TrackOptionsBar from "./trackOptionsBar";
 import PinnedGenesOverlay from "./pinnedGenesOverlay";
 import { storedTrack } from "../../helpers/singleCell/hetTracks";
 import { cellTrackRanges } from "../../helpers/singleCell/trackScale";
-import { UNIT_TRACK_FILES, ZOOM_1KB_BP, domainsSpan, probeFile, sliceCoverage, unitHetModes, unitTrackUnavailable } from "../../helpers/singleCell/unitTrackFiles";
+import { UNIT_TRACK_FILES, ZOOM_1KB_BP, allelicTrack, domainsSpan, probeFile, sliceCoverage, unitAllelicModes, unitHetModes, unitTrackUnavailable } from "../../helpers/singleCell/unitTrackFiles";
 import { GroupAtacTracks, useGroupAtacIndex } from "./groupAtacTracks";
 import { atacEntryFor } from "../../helpers/singleCell/groupAtac";
 import { dataToGenome } from "../../helpers/utility";
@@ -383,7 +383,7 @@ function UnitTrack({ dataset, unit, label, track, chromoBins, range = null, wind
   );
 }
 
-const PB_TRACK_FILES = [UNIT_TRACK_FILES.allelic, UNIT_TRACK_FILES.hetsnps, UNIT_TRACK_FILES.hetblocks, UNIT_TRACK_FILES.mutations];
+const PB_TRACK_FILES = [UNIT_TRACK_FILES.allelic, UNIT_TRACK_FILES.allelicHetblock, UNIT_TRACK_FILES.hetsnps, UNIT_TRACK_FILES.hetblocks, UNIT_TRACK_FILES.mutations];
 const ZOOM_FILES = [UNIT_TRACK_FILES.coverage1kb];
 const CELL_TRACKS_MAX = 2; // member cells drawn under one pseudobulk (each coverage plot is a WebGL canvas)
 
@@ -399,6 +399,10 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
   const unavailable = useMemo(() => unitTrackUnavailable(files, group), [files, group]);
   const hetModes = useMemo(() => unitHetModes(files), [files]);
   const hetMode = hetModes.includes(hetModeLocal) ? hetModeLocal : hetModes[0];
+  // brief 114: allelic CN version (beta-binomial allelic.json / het-block JaBbA allelic_hetblock.json), per panel
+  const [allelicModeLocal, setAllelicMode] = useState("bb");
+  const allelicModes = useMemo(() => unitAllelicModes(files), [files]);
+  const allelicMode = allelicModes.includes(allelicModeLocal) ? allelicModeLocal : allelicModes[0];
   const on = (track) => tracks.includes(track) && !unavailable[track];
   const showCov = on("coverage");
   // coverage: the 100 kb display copy; the 1 kb file when the shown windows are <= 20 Mb together and the folder has it
@@ -472,6 +476,9 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
             hetMode={hetMode}
             onHetMode={setHetMode}
             hetModes={hetModes}
+            allelicMode={allelicMode}
+            onAllelicMode={setAllelicMode}
+            allelicModes={allelicModes}
             pinMaxWidth={200}
             trailing={covNote && showCov ? <Text type="secondary" data-pb-cov-res={use1kb ? "1kb" : "100kb"}>{covNote}</Text> : null}
           />
@@ -483,7 +490,7 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
           {showCov && (
             <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="coverage" chromoBins={chromoBins} range={covOk ? range : null} windowRange={wr && covOk ? wr.coverage : null} data={cov || LOADING} />
           )}
-          {on("allelic") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="allelic" chromoBins={chromoBins} range={allelicRange} />}
+          {on("allelic") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track={allelicTrack(allelicMode)} chromoBins={chromoBins} range={allelicRange} />}
           {on("hetsnps") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track={storedTrack("hetsnps", hetMode)} chromoBins={chromoBins} range={allelicRange} />}
           {on("mutations") && <UnitTrack dataset={dataset} unit={group.graph} label={group.label} track="mutations" chromoBins={chromoBins} />}
           {cellTracks && memberSel.length > shownCells.length && (

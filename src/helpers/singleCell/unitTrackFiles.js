@@ -6,6 +6,8 @@ export const UNIT_TRACK_FILES = {
   coverage: "coverage.arrow",
   coverage1kb: "coverage_1kb.arrow",
   allelic: "allelic.json",
+  // brief 114: a second allelic CN version (het-block allelic JaBbA: gGnome balance(phased = TRUE)), same schema as allelic.json
+  allelicHetblock: "allelic_hetblock.json",
   hetsnps: "hetsnps.arrow",
   hetblocks: "hetblocks.json",
   mutations: "mutations.json",
@@ -29,7 +31,12 @@ export function unitTrackUnavailable(files = {}, group = {}) {
   if (!group.graph) out.total = "no pseudobulk graph";
   if (!group.coverage && files[UNIT_TRACK_FILES.coverage] !== true) out.coverage = "no coverage.arrow for this pseudobulk";
   const missing = (file, reason) => (files[file] === false ? reason : files[file] === undefined ? "checking files…" : null);
-  const allelic = missing(UNIT_TRACK_FILES.allelic, "no allelic CN (allelic.json) for this pseudobulk yet");
+  const allelic =
+    files[UNIT_TRACK_FILES.allelic] === true || files[UNIT_TRACK_FILES.allelicHetblock] === true
+      ? null
+      : files[UNIT_TRACK_FILES.allelic] === false && files[UNIT_TRACK_FILES.allelicHetblock] === false
+      ? "no allelic CN (allelic.json or allelic_hetblock.json) for this pseudobulk yet"
+      : "checking files…";
   if (allelic) out.allelic = allelic;
   const hets = files[UNIT_TRACK_FILES.hetsnps] === true || files[UNIT_TRACK_FILES.hetblocks] === true ? null : missing(UNIT_TRACK_FILES.hetsnps, "no het SNP pileup (hetsnps.arrow) for this pseudobulk yet");
   if (hets) out.hetsnps = hets;
@@ -37,6 +44,22 @@ export function unitTrackUnavailable(files = {}, group = {}) {
   if (snvs) out.mutations = snvs;
   return out;
 }
+
+/**
+ * The allelic CN versions a unit can show (brief 114): "bb" = allelic.json (beta-binomial minor fraction x node CN),
+ * "hetblock" = allelic_hetblock.json (het-block allelic JaBbA). Beta-binomial first when both exist.
+ */
+export const ALLELIC_MODES = ["bb", "hetblock"];
+export const ALLELIC_MODE_LABELS = { bb: "beta-binomial", hetblock: "allelic (het-block JaBbA)" };
+export function unitAllelicModes(files = {}) {
+  const modes = [];
+  if (files[UNIT_TRACK_FILES.allelic]) modes.push("bb");
+  if (files[UNIT_TRACK_FILES.allelicHetblock]) modes.push("hetblock");
+  return modes.length ? modes : ["bb"];
+}
+
+/** The loader track key of an allelic mode ("allelic" reads allelic.json, "allelic_hetblock" reads allelic_hetblock.json). */
+export const allelicTrack = (mode) => (mode === "hetblock" ? "allelic_hetblock" : "allelic");
 
 /** The het-SNP modes a unit can show: SNP points need hetsnps.arrow, blocks need hetblocks.json. */
 export function unitHetModes(files = {}) {

@@ -11,6 +11,8 @@ export const SC_DEFAULT_TRACKS = ["total"];
 export const SC_FETCHED_TRACKS = {
   coverage: "coverage.arrow",
   allelic: "allelic.json",
+  // brief 114: het-block allelic JaBbA version of allelic.json (pseudobulk panels' allelic version selector; not a toggle of its own)
+  allelic_hetblock: "allelic_hetblock.json",
   hetsnps: "hetsnps.arrow",
   // het SNPs aggregated per allelic-CN segment; shown instead of hetsnps in block mode (not a toggle of its own)
   hetblocks: "hetblocks.json",

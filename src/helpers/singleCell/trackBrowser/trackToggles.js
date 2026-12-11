@@ -12,6 +12,8 @@ export const TRACK_TOGGLES = [
   { key: "graph", label: "Total CN (graph)", file: "complex.json" },
   { key: "cov", label: "Coverage", file: "coverage.arrow" },
   { key: "allelic", label: "Allelic CN", file: "allelic.json", extra: true, format: "json" },
+  // brief 114: het-block allelic JaBbA version (same schema as allelic.json)
+  { key: "allelichb", label: "Allelic CN (het-block JaBbA)", file: "allelic_hetblock.json", extra: true, format: "json" },
   { key: "hets", label: "Het SNPs", file: "hetsnps.arrow", extra: true, format: "arrow" },
   { key: "snv", label: "SNVs", file: "mutations.json", extra: true, format: "json" },
   { key: "jx", label: "Junctions", file: "complex.json" },
@@ -22,7 +24,7 @@ export const toggleOf = (key) => TRACK_TOGGLES.find((t) => t.key === key) || nul
 
 /** Default toggle state: graph + junctions on, coverage as the report says (picker `coverage`), the rest off. */
 export function defaultTracks({ coverage = true } = {}) {
-  return { graph: true, cov: Boolean(coverage), allelic: false, hets: false, snv: false, jx: true };
+  return { graph: true, cov: Boolean(coverage), allelic: false, allelichb: false, hets: false, snv: false, jx: true };
 }
 
 /** Toggle state from a URL search string (?tbtracks=graph,cov,...), else the defaults. "none" = every track off. */
@@ -83,7 +85,7 @@ export const toggleDisabled = (a) => Boolean(a && a.of > 0 && a.have === 0 && a.
  */
 export function extraHeights(tracks, base, overrides = {}) {
   return EXTRA_KEYS.filter((k) => tracks?.[k]).map((k) => {
-    const h = overrides[k] ?? (k === "allelic" ? base : Math.max(18, Math.round(base * 0.8)));
+    const h = overrides[k] ?? (k === "allelic" || k === "allelichb" ? base : Math.max(18, Math.round(base * 0.8)));
     return { key: k, h: Math.max(12, Math.min(200, Math.round(h))) };
   });
 }

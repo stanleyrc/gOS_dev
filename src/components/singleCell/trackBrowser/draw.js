@@ -456,7 +456,7 @@ export function hitTest(hits, x, y, tol = 4) {
   return best;
 }
 
-const EXTRA_TITLES = { allelic: "allelic CN", hets: "het SNPs", snv: "SNVs" };
+const EXTRA_TITLES = { allelic: "allelic CN", allelichb: "allelic CN (het-block JaBbA)", hets: "het SNPs", snv: "SNVs" };
 
 /**
  * An extra sub-row of a unit (brief 37 track toggles): allelic CN (allelic.json intervals at CN, colored by their
@@ -486,7 +486,7 @@ export function drawExtraRow(ctx, o) {
     return;
   }
   const px = (k, pos) => left + slots[k].x0 + bpToPx(slots[k], pos);
-  if (kind === "allelic") {
+  if (kind === "allelic" || kind === "allelichb") {
     rowFrame(ctx, slots, left, y, hh, scales);
     rowClip(ctx, slots, left, y, hh, () => {
       ctx.lineWidth = hh >= 40 ? 2.5 : 2;
@@ -506,7 +506,7 @@ export function drawExtraRow(ctx, o) {
       });
     });
     windowAxes(ctx, slots, left, y, hh, scales);
-    text(ctx, "allelic", left + slots[0].x0 + slots[0].width - 4, y + 7, { size: 9, color: "#999", align: "right" });
+    text(ctx, kind === "allelichb" ? "allelic (het-block)" : "allelic", left + slots[0].x0 + slots[0].width - 4, y + 7, { size: 9, color: "#999", align: "right" });
     return;
   }
   if (kind === "hets") {

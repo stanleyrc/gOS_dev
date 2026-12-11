@@ -5,6 +5,7 @@ import { Checkbox, InputNumber, Segmented, Select, Space, Switch, Tooltip, Typog
 import PinGenesControl from "./pinGenesControl";
 import singleCellActions, { SC_TRACKS } from "../../redux/singleCell/actions";
 import { HET_MODES } from "../../helpers/singleCell/hetTracks";
+import { ALLELIC_MODE_LABELS } from "../../helpers/singleCell/unitTrackFiles";
 import { Y_MODES, Y_MODE_LABELS } from "../../helpers/singleCell/trackScale";
 
 const { Text } = Typography;
@@ -32,6 +33,9 @@ export default function TrackOptionsBar({
   hetMode = "snps",
   onHetMode = null,
   hetModes = HET_MODES,
+  allelicMode = "bb",
+  onAllelicMode = null,
+  allelicModes = ["bb"],
   leading = null,
   trailing = null,
   pinMaxWidth = 260,
@@ -82,6 +86,18 @@ export default function TrackOptionsBar({
           {yAx.mode === "window" && <Text type="secondary" data-yaxis-note>y per window</Text>}
           {yAx.mode === "track" && <Text type="secondary" data-yaxis-note>y per track</Text>}
           {aboveTotal > 0 && <Text type="warning" data-yaxis-above>{`${aboveTotal} bins above ${yAx.custom} (drawn clamped / off the top)`}</Text>}
+        </Space>
+      )}
+      {onAllelicMode && visibleTracks.includes("allelic") && !unavailable.allelic && allelicModes.length > 1 && (
+        <Space size={4} data-allelic-mode-control>
+          <Text type="secondary">allelic CN</Text>
+          <Segmented
+            size="small"
+            className="sc-allelic-mode"
+            value={allelicMode}
+            onChange={onAllelicMode}
+            options={allelicModes.map((mode) => ({ value: mode, label: <span data-allelic-mode={mode}>{ALLELIC_MODE_LABELS[mode] || mode}</span> }))}
+          />
         </Space>
       )}
       {onHetMode && visibleTracks.includes("hetsnps") && !unavailable.hetsnps && hetModes.length > 1 && (

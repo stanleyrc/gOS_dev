@@ -464,8 +464,8 @@ export default function TrackBrowserPanel() {
   const groupColor = useCallback((g) => allUnits.groups[g]?.color || "#999", [allUnits]);
 
   const tracksOn = useMemo(
-    () => ({ graph: showGraph, coverage: showCov, allelic: tracksState.allelic, hets: tracksState.hets, snv: tracksState.snv }),
-    [showGraph, showCov, tracksState.allelic, tracksState.hets, tracksState.snv]
+    () => ({ graph: showGraph, coverage: showCov, allelic: tracksState.allelic, allelichb: tracksState.allelichb, hets: tracksState.hets, snv: tracksState.snv }),
+    [showGraph, showCov, tracksState.allelic, tracksState.allelichb, tracksState.hets, tracksState.snv]
   );
   const trackDefaults = useMemo(() => defaultTracks({ coverage: picker ? picker.coverage : true }), [picker]);
   useEffect(() => setUrlParam(TRACKS_PARAM, writeTracks(tracksState, trackDefaults)), [tracksState, trackDefaults]);
@@ -487,13 +487,13 @@ export default function TrackBrowserPanel() {
     return ids;
   }, [visibleItems, showCov, pinned, hicLayout.hicMode, hic.units]);
 
-  const extraKeys = useMemo(() => ["allelic", "hets", "snv"].filter((k) => tracksState[k]), [tracksState]);
+  const extraKeys = useMemo(() => ["allelic", "allelichb", "hets", "snv"].filter((k) => tracksState[k]), [tracksState]);
   const extraIds = useMemo(() => (extraKeys.length ? visibleItems.filter((it) => it.row.kind === "cell").map((it) => it.row.id) : []), [extraKeys, visibleItems]);
   // the toggles' files are probed (HEAD) for the shown graphs of picker reports, and for up to 40 rows elsewhere
   const probeIds = useMemo(() => (picker ? unitIds : unitIds.slice(0, 40)), [picker, unitIds]);
   const data = useUnitData({
     dataPath, patient: patientId, genome, unitIds, coverageIds, graphTrack, coverageTrack, cellFiles,
-    extraKeys, extraIds, probeIds, probeKeys: ["cov", "allelic", "hets", "snv"],
+    extraKeys, extraIds, probeIds, probeKeys: ["cov", "allelic", "allelichb", "hets", "snv"],
   });
   const statusOf = useCallback(
     (k, id) => (k === "graph" ? data.status.get(`graph:${id}`) : data.status.get(`has:${k}:${id}`) || (k === "cov" ? data.status.get(`cov:${id}`) : undefined)),
@@ -844,7 +844,7 @@ export default function TrackBrowserPanel() {
           )}
           {it.height < 44 && <a style={{ fontSize: 11, position: "absolute", right: 2, top: 1 }} onClick={togglePin} title={isPinned ? "unpin" : "pin tall"}>{isPinned ? "×" : "⇕"}</a>}
           {!isClade && it.height >= 60 && !narrow && gH > 0 && cH > 0 && <div style={{ color: COLORS.muted, position: "absolute", top: gH + 2 }}>coverage</div>}
-          {!isClade && !narrow && (it.extras || []).map((e, k) => (e.h >= 18 && it.height >= 60 ? <div key={e.key} style={{ color: COLORS.muted, position: "absolute", top: gH + cH + (it.extras || []).slice(0, k).reduce((x, y) => x + y.h, 0) + 2 }}>{{ allelic: "allelic CN", hets: "het SNPs", snv: "SNVs" }[e.key]}</div> : null))}
+          {!isClade && !narrow && (it.extras || []).map((e, k) => (e.h >= 18 && it.height >= 60 ? <div key={e.key} style={{ color: COLORS.muted, position: "absolute", top: gH + cH + (it.extras || []).slice(0, k).reduce((x, y) => x + y.h, 0) + 2 }}>{{ allelic: "allelic CN", allelichb: "allelic CN (het-block)", hets: "het SNPs", snv: "SNVs" }[e.key]}</div> : null))}
         </div>
         <TrackLocusContext.Provider value={sampleScales ? { ...locus, scales: scalesFor(isClade ? members[0] : row.id) } : locus}>
         <div data-tb-clip style={{ position: "absolute", left: leftW, top: 0, width: contentW }}>
