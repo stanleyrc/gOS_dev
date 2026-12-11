@@ -125,10 +125,12 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
       />
     );
   }
-  if (track === "allelic") {
+  // brief 114: allelic_hetblock (het-block allelic JaBbA, allelic_hetblock.json) is drawn exactly like allelic.json
+  if (track === "allelic" || track === "allelic_hetblock") {
+    const hb = track === "allelic_hetblock";
     return (
       <GenomePanel
-        {...{ loading: false, genome: data, error: null, filename: "allelic.json", title: `${label} · ${cellLabels.label(cellId)}`, yAxisTitle: t("components.tracks-modal.allelic-plot-y-axis-title"), chromoBins, visible: true, index: 0, height, commonRangeY }}
+        {...{ loading: false, genome: data, error: null, filename: hb ? "allelic_hetblock.json" : "allelic.json", title: `${label}${hb ? " · het-block JaBbA" : ""} · ${cellLabels.label(cellId)}`, yAxisTitle: t("components.tracks-modal.allelic-plot-y-axis-title"), chromoBins, visible: true, index: 0, height, commonRangeY }}
       />
     );
   }
