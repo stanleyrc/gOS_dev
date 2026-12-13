@@ -10,6 +10,7 @@ import {
   hasBrowseScope,
   isAllDatasetsBrowseScope,
 } from "../../helpers/browseScope";
+import { reportHistoryMode } from "../../helpers/singleCell/homeTabReturn";
 
 const areValidDomains = (domains, genomeLength) =>
   Array.isArray(domains) &&
@@ -156,11 +157,16 @@ export default function appReducer(state = initState, action) {
           url0.searchParams.delete("dataset");
         }
       }
-      window.history.replaceState(
-        unescape(url0.toString()),
-        "Case Report",
-        unescape(url0.toString())
-      );
+      // opening a report from the list adds a history entry, so the browser back button returns to the list
+      if (reportHistoryMode(window.location.href, report) === "push") {
+        window.history.pushState(unescape(url0.toString()), "Case Report", unescape(url0.toString()));
+      } else {
+        window.history.replaceState(
+          unescape(url0.toString()),
+          "Case Report",
+          unescape(url0.toString())
+        );
+      }
       return { ...state, report: action.report };
     case actions.UPDATE_BROWSE_SCOPE:
       const browseReport = action.report || null;

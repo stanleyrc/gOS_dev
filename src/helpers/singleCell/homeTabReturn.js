@@ -34,3 +34,27 @@ export function takeReturnTab() {
 
 /** Test helper: the pending tab without consuming it. */
 export const peekReturnTab = () => pending;
+
+/**
+ * How opening / closing a report updates the browser history: "push" when a report opens on a URL without one (so the
+ * back button returns to the list), else "replace" (switching reports, closing, deep links that already name it).
+ */
+export function reportHistoryMode(currentHref, report) {
+  let current = null;
+  try {
+    current = new URL(currentHref).searchParams.get("report");
+  } catch (e) {
+    current = null;
+  }
+  return report && !current ? "push" : "replace";
+}
+
+/** Whether a popstate left the report (its URL names no report) while one is open. */
+export const poppedOutOfReport = (href, openReport) => {
+  if (!openReport) return false;
+  try {
+    return !new URL(href).searchParams.get("report");
+  } catch (e) {
+    return false;
+  }
+};

@@ -9,7 +9,7 @@ import VignetteActionRunner from "../../components/singleCell/vignette/vignetteA
 import SiteUrlSync from "../../components/singleCell/siteUrlSync";
 import CellContextBanner from "../../components/singleCell/cellContextBanner";
 import { singleCellStillLoading } from "../../helpers/singleCell/deepLink";
-import { confirmReportOpened, markBackToResults } from "../../helpers/singleCell/homeTabReturn";
+import { confirmReportOpened, markBackToResults, poppedOutOfReport } from "../../helpers/singleCell/homeTabReturn";
 import settingsActions from "../../redux/settings/actions";
 import singleCellActions from "../../redux/singleCell/actions";
 import { LEGACY_DRIVERS_TAB_KEY, LEGACY_STORY_TAB_KEY } from "../../helpers/detailTabAvailability";
@@ -49,11 +49,17 @@ export class DetailView extends Component {
   componentDidMount() {
     // the home list this report replaced is the one "Search Results" / the back button return to
     confirmReportOpened();
+    // browser back to the list URL (no report=): close the report so the list shows again
+    this.onPopState = () => {
+      if (poppedOutOfReport(window.location.href, this.props.report)) this.props.updateCaseReport(null);
+    };
+    window.addEventListener("popstate", this.onPopState);
     this.redirectDisabledTab();
     this.observeHeader();
   }
 
   componentWillUnmount() {
+    if (this.onPopState) window.removeEventListener("popstate", this.onPopState);
     if (this.headerObserver) this.headerObserver.disconnect();
   }
 
@@ -213,6 +219,7 @@ const mapDispatchToProps = (dispatch) => ({
 });
 const mapStateToProps = (state) => ({
   canReturnToResults: (state.CaseReports.reports || []).length > 0,
+  report: state.Settings.report,
   loading: state.CaseReport.loading,
   pair: state.CaseReport.metadata?.pair,
   tab: state.Settings.tab,

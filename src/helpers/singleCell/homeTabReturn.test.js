@@ -28,3 +28,18 @@ describe("homeTabReturn", () => {
     expect(peekReturnTab()).toBeNull();
   });
 });
+
+describe("report history", () => {
+  const { reportHistoryMode, poppedOutOfReport } = require("./homeTabReturn");
+  it("pushes only when a report opens from the list", () => {
+    expect(reportHistoryMode("https://x/?dataset=d&scview=overview", "R1")).toBe("push");
+    expect(reportHistoryMode("https://x/?dataset=d&report=R1", "R2")).toBe("replace");
+    expect(reportHistoryMode("https://x/?dataset=d&report=R1", "R1")).toBe("replace");
+    expect(reportHistoryMode("https://x/?dataset=d&report=R1", null)).toBe("replace");
+  });
+  it("back to a URL without a report closes the open report", () => {
+    expect(poppedOutOfReport("https://x/?dataset=d", "R1")).toBe(true);
+    expect(poppedOutOfReport("https://x/?dataset=d&report=R1", "R1")).toBe(false);
+    expect(poppedOutOfReport("https://x/?dataset=d", null)).toBe(false);
+  });
+});
