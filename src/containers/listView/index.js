@@ -82,6 +82,7 @@ import {
 import DataTypeBadges from "../../components/dataTypeBadges";
 import { datasetFeature, landsOnCohort } from "../../helpers/datasetFeatures";
 import { dedupeDefault } from "../../helpers/singleCell/cohortOnePerPatient";
+import { shouldShowResultsTab } from "../../helpers/singleCell/searchResultsTab";
 import ReportVersionsChip from "../../components/reportVersionsChip";
 
 const SingleCellCohortPanel = React.lazy(() => import("../../components/singleCell/singleCellCohortPanel"));
@@ -423,6 +424,16 @@ export class ListView extends Component {
       this.setState({ activeTab: "singleCellCohort" });
     }
     if (prevProps.searchFilters !== this.props.searchFilters) {
+      // an explicit search (header report search, filter form, saved search) shows its results on the Patients tab;
+      // a dataset (re)load replaces the datafiles too and is not a search
+      if (
+        shouldShowResultsTab(prevProps.searchFilters, this.props.searchFilters, {
+          activeTab: this.state.activeTab,
+          reloading: prevProps.datafiles !== this.props.datafiles,
+        })
+      ) {
+        this.setState({ activeTab: "cases" });
+      }
       this.formRef.current.setFieldsValue(this.props.searchFilters);
       // data-type facet + "One per patient" persist in the URL (dtype=, dedupe=) and this browser
       writeHomeFilterPrefs(this.props.searchFilters || {});
