@@ -12,6 +12,7 @@ import useCohortExport from "../cohort/useCohortExport";
 import { headlineFindings } from "../../../helpers/singleCell/covariateDe";
 import CladeF1Chip from "../cohort/cladeF1Chip";
 import { findingF1 } from "../../../helpers/singleCell/cladeF1View";
+import { cohortKeyOrder, cohortSummaryFor } from "../../../helpers/singleCell/cohortOnePerPatient";
 
 const { Text, Link } = Typography;
 const CATEGORY_LABEL = { truncal: "truncal", subclonal: "subclonal", rna: "RNA", phenotype: "phenotype" };
@@ -114,8 +115,9 @@ export default function CohortVignettes({ dataset, summaries = [], files = {}, c
   const { run, drawer, closeDrawer } = useEvidenceRunner(null);
   if (status === "loading") return <Skeleton active />;
   if (!vignettes) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No vignettes.json for this dataset" />;
-  const byId = new Map(summaries.map((s) => [`${s.caseReportId}`, s]));
-  const rows = cohortVignetteRows(vignettes, summaries.map((s) => `${s.caseReportId}`));
+  const order = cohortKeyOrder(summaries, Object.keys(vignettes.patients || {}));
+  const byId = new Map(order.map((id) => [id, cohortSummaryFor(summaries, id)]));
+  const rows = cohortVignetteRows(vignettes, order);
   return (
     <VignetteWrapper>
       <CovariateHeadlines dataset={dataset} onOpen={onOpenCovariateDe} />
@@ -123,7 +125,7 @@ export default function CohortVignettes({ dataset, summaries = [], files = {}, c
         {`Ranked findings per patient from vignettes.json (${vignettes.generated || "undated"}). Chips: plots and reads open here; heatmap, tree, ecDNA and driver evidence opens the patient on that view.`}
       </Text>
       {rows.map(({ id, vignette }) => (
-        <CohortRow key={id} id={id} vignette={vignette} summary={byId.get(id)} cloneColors={cloneColors} onOpen={onOpen} runInPlace={run} patientFiles={files[id] || null} />
+        <CohortRow key={id} id={id} vignette={vignette} summary={byId.get(id)} cloneColors={cloneColors} onOpen={onOpen} runInPlace={run} patientFiles={files[id] || files[byId.get(id)?.caseReportId] || null} />
       ))}
       <EvidenceDrawer drawer={drawer} onClose={closeDrawer} />
     </VignetteWrapper>

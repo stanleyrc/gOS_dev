@@ -21,6 +21,7 @@ import useCohortExport from "./useCohortExport";
 import EvoTreeSvg from "./evoTreeSvg";
 import EvoFindings from "./evoFindings";
 import NeutralTag from "../neutralTag";
+import { cohortKeyOrder, cohortSummaryFor } from "../../../helpers/singleCell/cohortOnePerPatient";
 
 const { Text, Paragraph } = Typography;
 
@@ -176,9 +177,7 @@ export default function CohortAlignedTreesPanel({ dataset, summaries = [], onOpe
 
   const patients = useMemo(() => {
     if (!aligned) return [];
-    const order = summaries.map((s) => s.caseReportId).filter((P) => aligned.patients?.[P]);
-    const rest = Object.keys(aligned.patients || {}).filter((P) => !order.includes(P)).sort();
-    return [...order, ...rest].filter((P) => scope === "all" || !aligned.patients[P].old_tree);
+    return cohortKeyOrder(summaries, Object.keys(aligned.patients || {})).filter((P) => scope === "all" || !aligned.patients[P].old_tree);
   }, [aligned, summaries, scope]);
   const labels = useMemo(() => {
     const m = new Map();
@@ -197,7 +196,7 @@ export default function CohortAlignedTreesPanel({ dataset, summaries = [], onOpe
   if (!aligned) return <Empty description="Aligned trees are not computed yet (_cohort/aligned_trees.json; srctools gos_sc_cohort_evolution.py)." />;
 
   const openP = (P) => {
-    const s = summaries.find((x) => x.caseReportId === P);
+    const s = cohortSummaryFor(summaries, P);
     if (s && onOpen) onOpen(s);
   };
   const focusSet = focus ? focus.ids : null;

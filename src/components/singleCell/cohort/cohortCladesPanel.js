@@ -12,6 +12,7 @@ import usePlotTheme from "../usePlotTheme";
 import useCohortExport from "./useCohortExport";
 import useMultiSort from "./multiSort";
 import { cladeTmbIndex, fmtTmb } from "../../../helpers/singleCell/tmb";
+import { cohortSummaryFor } from "../../../helpers/singleCell/cohortOnePerPatient";
 
 const { Text } = Typography;
 const H = 300;
@@ -88,7 +89,7 @@ export default function CohortCladesPanel({ dataset, summaries }) {
   const points = useMemo(() => cladeScatterPoints(rows), [rows]);
 
   const open = (row) => {
-    const summary = summaries.find((s) => `${s.caseReportId}` === `${row.patient}`);
+    const summary = cohortSummaryFor(summaries, row.patient);
     if (!summary) return;
     const all = layout.savedGroups || {};
     dispatch(singleCellActions.updateLayout({ savedGroups: { ...all, [row.patient]: withCladeGroup(all[row.patient], row) } }));

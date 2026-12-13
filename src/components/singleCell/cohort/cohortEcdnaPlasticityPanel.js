@@ -11,6 +11,7 @@ import useContainerWidth from "../useContainerWidth";
 import usePlotTheme from "../usePlotTheme";
 import useCohortExport from "./useCohortExport";
 import { patientColor } from "./charts";
+import { cohortSummaryFor } from "../../../helpers/singleCell/cohortOnePerPatient";
 
 const { Text } = Typography;
 const H = 340;
@@ -99,7 +100,7 @@ export default function CohortEcdnaPlasticityPanel({ dataset, summaries = [] }) 
   if (status === "loading") return <Skeleton active />;
   if (!data) return <Empty description="ecDNA plasticity is not computed yet (_cohort/ecdna_plasticity.json; srctools gos_sc_ecdna_plasticity.py)." />;
   const open = (r) => {
-    const s = summaries.find((x) => `${x.caseReportId}` === `${r.patient}`);
+    const s = cohortSummaryFor(summaries, r.patient);
     setFocus(r.key);
     if (s) openEcdnaGene(dispatch, s, r.gene, source);
   };

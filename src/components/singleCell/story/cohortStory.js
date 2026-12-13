@@ -5,6 +5,7 @@ import { TYPE } from "../../../helpers/singleCell/plotTheme";
 import useStory from "./useStory";
 import StoryChapter from "./storyChapter";
 import { SC_GUTTER } from "../density";
+import { cohortSummaryFor } from "../../../helpers/singleCell/cohortOnePerPatient";
 
 const { Title, Text } = Typography;
 
@@ -20,7 +21,7 @@ export default function CohortStory({ dataset, summaries = [], cloneColors = {},
   if (status === "loading") return <Skeleton active />;
   if (!story) return <Empty description={t("components.single-cell.story.none")} />;
   const current = patient && story.patients[patient] ? patient : ids[0];
-  const summary = summaries.find((s) => s.caseReportId === current);
+  const summary = cohortSummaryFor(summaries, current);
   return (
     <Row gutter={SC_GUTTER}>
       <Col span={24}>

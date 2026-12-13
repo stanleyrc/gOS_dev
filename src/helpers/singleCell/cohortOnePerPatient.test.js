@@ -1,4 +1,4 @@
-import { dedupeDefault, onePerPatientOn, onePerPatientRecords } from "./cohortOnePerPatient";
+import { cohortKeyOrder, cohortSummaryFor, dedupeDefault, onePerPatientOn, onePerPatientRecords } from "./cohortOnePerPatient";
 
 // synthetic manifest: patient P1 has two graph versions (both flagged canonical), P2 one report
 const patient = (pair, extra = {}) => ({ pair, entry_type: "patient", patient_id: pair, data_type: ["sc_dna_pta"], ...extra });
@@ -51,5 +51,27 @@ describe("dedupeDefault / onePerPatientOn", () => {
     expect(onePerPatientOn({}, {}, records)).toBe(true);
     expect(onePerPatientOn({ dedupe: 0 }, {}, records)).toBe(false);
     expect(onePerPatientOn({ dedupe: "1" }, { scDefaults: { homeDedupe: false } }, records)).toBe(true);
+  });
+});
+
+describe("cohort JSON keys vs the shown report", () => {
+  // shown: P1's alternative graph version (canonical) and P2's only report; cohort files keyed by P1's base report
+  const summaries = [
+    { caseReportId: "P1_v1_alt", record: { patient: "P1" } },
+    { caseReportId: "P2_v3", record: { patient: "P2" } },
+  ];
+  it("resolves a base-report or patient-name key to the shown report of that patient", () => {
+    expect(cohortSummaryFor(summaries, "P1_v1").caseReportId).toBe("P1_v1_alt");
+    expect(cohortSummaryFor(summaries, "P1").caseReportId).toBe("P1_v1_alt");
+    expect(cohortSummaryFor(summaries, "P2_v3").caseReportId).toBe("P2_v3");
+    expect(cohortSummaryFor(summaries, "P9_x")).toBeNull();
+  });
+  it("orders file keys by the shown reports, unclaimed keys last", () => {
+    expect(cohortKeyOrder(summaries, ["P9_x", "P2_v3", "P1_v1"])).toEqual(["P1_v1", "P2_v3", "P9_x"]);
+  });
+  it("with every version shown, the exact report keeps its key", () => {
+    const both = [{ caseReportId: "P1_v1", record: { patient: "P1" } }, ...summaries];
+    expect(cohortSummaryFor(both, "P1_v1").caseReportId).toBe("P1_v1");
+    expect(cohortKeyOrder(both, ["P1_v1", "P2_v3"])).toEqual(["P1_v1", "P2_v3"]);
   });
 });

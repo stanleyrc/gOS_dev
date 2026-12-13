@@ -12,6 +12,7 @@ import { INK } from "../../../helpers/singleCell/plotTheme";
 import { CLADE_MEASURES, MEASURE_AXIS, VARIANT_SETS, associationTable, bestP, fmtP, maxCladeSize, scatterPoints } from "../../../helpers/singleCell/cladeTmbAssoc";
 import { cladeCompareSpecs } from "../../../helpers/singleCell/covariateDe";
 import { useTooltipGuard } from "../useTooltipGuard";
+import { cohortSummaryFor } from "../../../helpers/singleCell/cohortOnePerPatient";
 
 const { Text, Paragraph } = Typography;
 
@@ -88,7 +89,7 @@ export default function CohortCladeTmbPanel({ dataset, summaries = [] }) {
   if (status === "loading") return <Skeleton active />;
   if (!data) return <Card size="small" title="Clade TMB"><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="not available (_cohort/tmb_clade_assoc.json not exported; srctools gos_sc_tmb_clade.py)" /></Card>;
   const open = (p) => {
-    const summary = summaries.find((s) => `${s.caseReportId}` === `${p.patient}`);
+    const summary = cohortSummaryFor(summaries, p.patient);
     if (!summary) return;
     const url = new URL(window.location.href);
     url.searchParams.set("report", p.patient);

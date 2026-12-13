@@ -44,3 +44,36 @@ export function onePerPatientRecords(records = [], on = true) {
   // the records themselves, not dedupeReports' copies (they carry _versions); same order as the input
   return { records: out, folded };
 }
+
+/* ---- cohort JSON keys vs the shown reports ---- */
+// _cohort/*.json files are keyed by the report they were computed on (e.g. BWH69_v7d5_c11) or by the patient name
+// (BWH69). When the canonical report is another version (BWH69_v7d5_c11_c14A) a key is resolved to the shown report
+// of the same patient, so cohort rows keep their order and still open a report.
+
+const patientOfSummary = (s) => `${s?.record?.patient ?? `${s?.caseReportId ?? ""}`.split("_")[0]}`;
+const patientOfKey = (key) => `${key ?? ""}`.split("_")[0];
+
+/** The summary a cohort JSON key belongs to: the exact report, else the shown report of the same patient (or null). */
+export function cohortSummaryFor(summaries = [], key) {
+  if (key == null) return null;
+  const k = `${key}`;
+  const exact = summaries.find((s) => `${s.caseReportId}` === k);
+  if (exact) return exact;
+  const p = patientOfKey(k);
+  return summaries.find((s) => patientOfSummary(s) === k || patientOfSummary(s) === p) || null;
+}
+
+/**
+ * Cohort JSON keys in summary order: for each summary its exact key, else a key of the same patient; then the keys no
+ * summary claims, sorted. Data lookups keep using the returned (file) keys.
+ */
+export function cohortKeyOrder(summaries = [], keys = []) {
+  const all = (keys || []).map((k) => `${k}`);
+  const order = [];
+  summaries.forEach((s) => {
+    const id = `${s.caseReportId}`;
+    const hit = all.includes(id) ? id : all.find((k) => !order.includes(k) && cohortSummaryFor([s], k) === s);
+    if (hit && !order.includes(hit)) order.push(hit);
+  });
+  return [...order, ...all.filter((k) => !order.includes(k)).sort()];
+}

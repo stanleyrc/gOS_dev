@@ -18,6 +18,7 @@ import useCohortExport from "./useCohortExport";
 import EvoTreeSvg from "./evoTreeSvg";
 import EvoFindings from "./evoFindings";
 import NeutralTag from "../neutralTag";
+import { cohortKeyOrder, cohortSummaryFor } from "../../../helpers/singleCell/cohortOnePerPatient";
 
 const { Text, Paragraph } = Typography;
 const STATES = ["MES", "AC", "NPC", "OPC"];
@@ -220,8 +221,7 @@ export default function CohortAssociationsPanel({ dataset, summaries = [], onOpe
   const patients = useMemo(() => {
     if (!assoc) return [];
     const ids = Object.keys(assoc.patients || {});
-    const order = summaries.map((s) => s.caseReportId).filter((P) => ids.includes(P));
-    return [...order, ...ids.filter((P) => !order.includes(P)).sort()];
+    return cohortKeyOrder(summaries, ids);
   }, [assoc, summaries]);
   const withCells = patients.filter((P) => assoc?.patients?.[P]?.cells);
   const conc = useMemo(() => concordanceRows(assoc, withCells), [assoc, withCells.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -230,7 +230,7 @@ export default function CohortAssociationsPanel({ dataset, summaries = [], onOpe
   if (status === "loading") return <Skeleton active />;
   if (!assoc) return <Empty description="Associations are not computed yet (_cohort/associations.json; srctools gos_sc_cohort_evolution.py)." />;
   const openP = (P) => {
-    const s = summaries.find((x) => x.caseReportId === P);
+    const s = cohortSummaryFor(summaries, P);
     if (s && onOpen) onOpen(s);
   };
   const selectFinding = (k) => {
