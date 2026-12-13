@@ -20,7 +20,7 @@ import {
 } from "./specimenDate";
 import { isCellRecord } from "./singleCell/cellFiles";
 import { dedupeReports, isDedupeOn } from "./reportDataTypes";
-import { datasetFeature } from "./datasetFeatures";
+import { dedupeDefault } from "./singleCell/cohortOnePerPatient";
 
 export const emptyInterpretationSummary = () => ({
   all: new Set(),
@@ -368,7 +368,7 @@ export const searchCaseReportRecords = (
     externalData,
   );
   // "One per patient": versioned copies collapse onto one canonical report
-  const matchedRecords = isDedupeOn(searchFilters || {}, datasetFeature(externalData?.dataset, "homeDedupe"))
+  const matchedRecords = isDedupeOn(searchFilters || {}, dedupeDefault(externalData?.dataset, records))
     ? dedupeReports(filtered)
     : filtered;
   // dataset cohort cards (scDefaults.cohortCardReports) always lead the list, whatever the sort

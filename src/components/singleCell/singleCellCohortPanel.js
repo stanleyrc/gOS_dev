@@ -20,6 +20,7 @@ import {
   medianCnRow,
 } from "../../helpers/singleCell/cellFiles";
 import { cohortCardRecords, withoutCohortCards } from "../../helpers/singleCell/cohortCard";
+import { onePerPatientOn, onePerPatientRecords } from "../../helpers/singleCell/cohortOnePerPatient";
 import { maskChrX, CHRX_MASK_NOTE } from "../../helpers/singleCell/chrxMask";
 import {
   binLabel,
@@ -163,7 +164,12 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
   const { t } = useTranslation("common");
   // cohort cards (scDefaults.cohortCardReports) mirror other reports' samples: left out so each sample appears once
   const currentDataset = useSelector((state) => state.Settings.dataset);
-  const datafiles = useMemo(() => withoutCohortCards(allDatafiles, currentDataset), [allDatafiles, currentDataset]);
+  // "One per patient" (the home switch; on by default for single-cell datasets): every cohort view gets the canonical
+  // report of each patient and its cells only; off shows every report (graph version)
+  const searchFilters = useSelector((state) => state.CaseReports?.searchFilters);
+  const onePerPatient = onePerPatientOn(searchFilters, currentDataset, allDatafiles);
+  const deduped = useMemo(() => onePerPatientRecords(withoutCohortCards(allDatafiles, currentDataset), onePerPatient), [allDatafiles, currentDataset, onePerPatient]);
+  const datafiles = deduped.records;
   const cohortCards = useMemo(() => cohortCardRecords(allDatafiles, currentDataset), [allDatafiles, currentDataset]);
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
@@ -580,6 +586,11 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
             <Space size={12} wrap>
               <Tooltip title={scopeTip}><Text type="secondary" data-testid="cohort-scope">{scopeText}</Text></Tooltip>
               {scope.reports > scope.patients && <Text type="warning" style={{ fontSize: 12 }}>{t("components.single-cell.cohort.headline-scope-versions", { reports: scope.reports, patients: scope.patients })}</Text>}
+              {deduped.folded.length > 0 && (
+                <Tooltip title={`Canonical report per patient (turn "One per patient" off to see every version): ${deduped.folded.map((f) => `${f.patient} ${f.canonical} (hidden: ${f.hidden.join(", ")})`).join("; ")}`}>
+                  <Text type="secondary" style={{ fontSize: 12 }} data-testid="cohort-one-per-patient">{t("components.single-cell.cohort.headline-scope-folded", { hidden: deduped.folded.reduce((n, f) => n + f.hidden.length, 0) })}</Text>
+                </Tooltip>
+              )}
               {cohortFiles.progress < 100 && <Progress percent={cohortFiles.progress} size="small" style={{ width: 160 }} />}
             </Space>
             <Space size={12} wrap>

@@ -81,6 +81,7 @@ import {
 } from "../../helpers/filtersSidebarWidth";
 import DataTypeBadges from "../../components/dataTypeBadges";
 import { datasetFeature, landsOnCohort } from "../../helpers/datasetFeatures";
+import { dedupeDefault } from "../../helpers/singleCell/cohortOnePerPatient";
 import ReportVersionsChip from "../../components/reportVersionsChip";
 
 const SingleCellCohortPanel = React.lazy(() => import("../../components/singleCell/singleCellCohortPanel"));
@@ -690,7 +691,7 @@ export class ListView extends Component {
   };
 
   renderDedupeToggle = () => {
-    const on = isDedupeOn(this.props.searchFilters || {}, datasetFeature(this.props.dataset, "homeDedupe"));
+    const on = isDedupeOn(this.props.searchFilters || {}, dedupeDefault(this.props.dataset, this.props.datafiles));
     const hidden = (this.props.totalReports || []).reduce((n, r) => n + (r?._versions?.length || 0), 0);
     return (
       <Tooltip
