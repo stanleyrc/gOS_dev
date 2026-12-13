@@ -28,6 +28,7 @@ export const datasetFeature = (dataset, name) => Boolean(dataset?.scDefaults && 
  * Whether the home page should switch to the Single-Cell Cohort tab: once, for single-cell datasets with patient records,
  * unless a deep link or the user chose a tab, or the dataset opened on its card list (homeSamples).
  */
-export function landsOnCohort({ dataset, alreadyLanded, deepLinkTab, activeTab, isSingleCell, hasPatients }) {
-  return !alreadyLanded && !deepLinkTab && activeTab === "cases" && Boolean(isSingleCell) && Boolean(hasPatients) && !datasetFeature(dataset, "homeSamples");
+export function landsOnCohort({ dataset, alreadyLanded, deepLinkTab, activeTab, isSingleCell, hasPatients, returning = false }) {
+  // returning from a report (breadcrumb / back button) keeps the tab the list was on
+  return !returning && !alreadyLanded && !deepLinkTab && activeTab === "cases" && Boolean(isSingleCell) && Boolean(hasPatients) && !datasetFeature(dataset, "homeSamples");
 }

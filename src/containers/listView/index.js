@@ -83,6 +83,7 @@ import DataTypeBadges from "../../components/dataTypeBadges";
 import { datasetFeature, landsOnCohort } from "../../helpers/datasetFeatures";
 import { dedupeDefault } from "../../helpers/singleCell/cohortOnePerPatient";
 import { shouldShowResultsTab } from "../../helpers/singleCell/searchResultsTab";
+import { noteHomeTabLeft, takeReturnTab } from "../../helpers/singleCell/homeTabReturn";
 import ReportVersionsChip from "../../components/reportVersionsChip";
 
 const SingleCellCohortPanel = React.lazy(() => import("../../components/singleCell/singleCellCohortPanel"));
@@ -109,16 +110,20 @@ const { RangePicker } = DatePicker;
 export class ListView extends Component {
   constructor(props) {
     super(props);
+    // back from a report (breadcrumb / browser back): the tab the list was on, and no landing on the cohort tab
+    const returnTab = takeReturnTab();
+    this.returning = Boolean(returnTab);
+    if (returnTab) this.landedOnCohort = true;
     this.state = {
       filtersOpen: false,
       // left filter column width (px), resizable, remembered in this browser
       sidebarWidth: readSidebarWidth(),
       isChatOpen: false,
       // ?scview=<view> deep-links into the Single-Cell Cohort tab (the panel reads the view itself)
-      activeTab:
-        peekHelpTarget()?.scope === "cohort" || new URLSearchParams(window.location.search).get("scview")
+      activeTab: returnTab ||
+        (peekHelpTarget()?.scope === "cohort" || new URLSearchParams(window.location.search).get("scview")
           ? "singleCellCohort"
-          : props.listViewTarget?.tab || "cases",
+          : props.listViewTarget?.tab || "cases"),
       // the paper-figure tabs take the full width: the search-filter column is hidden there
       cohortView: currentCohortView() || new URLSearchParams(window.location.search).get("scview"),
       favoriteModalOpen: false,
@@ -170,6 +175,7 @@ export class ListView extends Component {
   }
 
   componentWillUnmount() {
+    noteHomeTabLeft(this.state.activeTab);
     if (this.unsubscribeHelpTarget) this.unsubscribeHelpTarget();
     if (this.unsubscribeCohortView) this.unsubscribeCohortView();
     userAuthRepository.emitter.off(
@@ -414,6 +420,7 @@ export class ListView extends Component {
       landsOnCohort({
         dataset: this.props.dataset,
         alreadyLanded: this.landedOnCohort,
+        returning: this.returning,
         deepLinkTab: this.props.listViewTarget?.tab,
         activeTab: this.state.activeTab,
         isSingleCell: isSingleCellDataset(this.props.datafiles),

@@ -9,6 +9,7 @@ import VignetteActionRunner from "../../components/singleCell/vignette/vignetteA
 import SiteUrlSync from "../../components/singleCell/siteUrlSync";
 import CellContextBanner from "../../components/singleCell/cellContextBanner";
 import { singleCellStillLoading } from "../../helpers/singleCell/deepLink";
+import { confirmReportOpened, markBackToResults } from "../../helpers/singleCell/homeTabReturn";
 import settingsActions from "../../redux/settings/actions";
 import singleCellActions from "../../redux/singleCell/actions";
 import { LEGACY_DRIVERS_TAB_KEY, LEGACY_STORY_TAB_KEY } from "../../helpers/detailTabAvailability";
@@ -46,6 +47,8 @@ export class DetailView extends Component {
   headerRef = React.createRef();
 
   componentDidMount() {
+    // the home list this report replaced is the one "Search Results" / the back button return to
+    confirmReportOpened();
     this.redirectDisabledTab();
     this.observeHeader();
   }
@@ -112,6 +115,7 @@ export class DetailView extends Component {
   };
 
   handleBackToResults = () => {
+    markBackToResults();
     this.props.updateCaseReport(null);
   };
 

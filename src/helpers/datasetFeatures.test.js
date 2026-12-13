@@ -10,6 +10,8 @@ describe("per-dataset feature flags", () => {
   it("single-cell datasets land on the cohort tab unless they open on their samples", () => {
     const base = { alreadyLanded: false, deepLinkTab: null, activeTab: "cases", isSingleCell: true, hasPatients: true };
     expect(landsOnCohort({ ...base, dataset: { id: "gbm-sc-clean" } })).toBe(true);
+    // back from a report to the search results: stays on the restored tab
+    expect(landsOnCohort({ ...base, dataset: { id: "gbm-sc-clean" }, returning: true })).toBe(false);
     expect(landsOnCohort({ ...base, dataset: { id: "droplet-hic", scDefaults: { homeSamples: true } } })).toBe(false);
     expect(landsOnCohort({ ...base, dataset: {}, deepLinkTab: "cases" })).toBe(false);
     expect(landsOnCohort({ ...base, dataset: {}, alreadyLanded: true })).toBe(false);
