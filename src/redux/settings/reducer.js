@@ -253,11 +253,16 @@ export default function appReducer(state = initState, action) {
           domainsToLocation(chromoBins, nextDomains),
         );
       }
-      window.history.replaceState(
-        unescape(url0.toString()),
-        "Case Report",
-        unescape(url0.toString())
-      );
+      // a report opened from the list (dataset already loaded) adds a history entry for the back button
+      if (state.datasetInitialized && reportHistoryMode(window.location.href, rep) === "push") {
+        window.history.pushState(unescape(url0.toString()), "Case Report", unescape(url0.toString()));
+      } else {
+        window.history.replaceState(
+          unescape(url0.toString()),
+          "Case Report",
+          unescape(url0.toString())
+        );
+      }
       return {
         ...state,
         dataset: action.dataset,
