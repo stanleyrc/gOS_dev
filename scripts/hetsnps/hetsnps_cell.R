@@ -3,6 +3,10 @@
 ## per-cell ref/alt counts = observed_count_ref/alt in that run's calls/<NNNNN>_<pair>.calls.tsv.gz.
 ## Usage: Rscript hetsnps_cell.R <patient> <run_dir> <task> <ntasks> [outroot] [pairs_csv]
 suppressMessages({library(data.table); library(arrow); library(jsonlite)})
+## write_gos_arrow(): uncompressed IPC (gOS JS reader cannot read LZ4/ZSTD batches); found next to this script
+.hs_dir <- tryCatch(dirname(normalizePath(sys.frame(1)$ofile)), error = function(e) NULL)
+if (is.null(.hs_dir)) .hs_dir <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])))
+source(file.path(.hs_dir, "write_arrow.R"))
 args <- commandArgs(TRUE)
 pat <- args[1]; run <- args[2]; task <- as.integer(args[3]); ntask <- as.integer(args[4])
 root <- "/gpfs/commons/groups/imielinski_lab/projects/single_cell_GBM"
@@ -69,7 +73,7 @@ for (i in idx) {
   tab <- data.frame(x = pts$x, y = as.numeric(pts$baf), color = as.numeric(pts$color),
                     chrom = as.integer(pts$chrom), pos = as.integer(pts$position),
                     ref_count = as.integer(pts$ref_count), alt_count = as.integer(pts$alt_count), depth = as.integer(pts$depth))
-  write_ipc_file(arrow_table(tab, schema = schema(x = float64(), y = float32(), color = float32(), chrom = int8(), pos = int32(),
+  write_gos_arrow(arrow_table(tab, schema = schema(x = float64(), y = float32(), color = float32(), chrom = int8(), pos = int32(),
                                                    ref_count = int32(), alt_count = int32(), depth = int32())),
                  file.path(odir, "hetsnps.arrow"))
 
