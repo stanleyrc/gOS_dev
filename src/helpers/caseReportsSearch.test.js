@@ -292,3 +292,17 @@ describe("static case-report search", () => {
     ]);
   });
 });
+
+describe("header free-text search (texts)", () => {
+  it("does not match every report through a dataset title that lists the patients", () => {
+    const textFields = [
+      { id: "pair", name: "pair", renderer: "select" },
+      { id: "sourceDatasetTitle", name: "sourceDatasetTitle", renderer: "select" },
+    ];
+    const title = "Single-cell cohort (P1, P2, P3)";
+    const records = ["P1_v2", "P2_v1", "P3_v4"].map((pair) => ({ caseReportId: pair, pair, sourceDatasetTitle: title }));
+    expect(
+      filterCaseReportRecords(records, { texts: "P2", orderId: 1 }, textFields).map((r) => r.pair),
+    ).toEqual(["P2_v1"]);
+  });
+});

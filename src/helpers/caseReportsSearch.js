@@ -44,6 +44,9 @@ const nonEmptyFilterEntries = (searchFilters = {}) =>
       !(Array.isArray(value) && value.length === 0),
   );
 
+// fields left out of the header free-text search (texts)
+export const TEXT_SEARCH_EXCLUDED_FIELDS = new Set(["sourceDatasetTitle"]);
+
 const normalizeValues = (value) => (Array.isArray(value) ? value : [value]);
 
 // Identity and event selections still require an explicit match.
@@ -248,8 +251,12 @@ export const filterCaseReportRecords = (
 
     if (key === "texts") {
       const searchText = `${selectedValue}`.toLowerCase();
+      // the dataset title is shared by every record of a dataset (and often lists its patients, e.g.
+      // "GBM Single-Cell (BWH69, ..., MGH301, ...)"), so it would match every report: not searched as free text
       const searchableFields = fields.filter(
-        (candidate) => candidate.renderer === "select",
+        (candidate) =>
+          candidate.renderer === "select" &&
+          !TEXT_SEARCH_EXCLUDED_FIELDS.has(candidate.name),
       );
       records = records.filter((record) =>
         searchableFields
