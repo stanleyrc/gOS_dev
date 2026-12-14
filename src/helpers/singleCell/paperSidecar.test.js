@@ -1,4 +1,4 @@
-import { selectionTable, panelTables, tableTsv, sidecarExtras, axisReadout, markPositions, plotHitAt, toData, toPage, axisPosition, highlightRects, hitAt, parseSidecar, rowBand, rowIndexAt, rowsBetween } from "./paperSidecar";
+import { entityOf, visibleFields, clickHint, selectionTable, panelTables, tableTsv, sidecarExtras, axisReadout, markPositions, plotHitAt, toData, toPage, axisPosition, highlightRects, hitAt, parseSidecar, rowBand, rowIndexAt, rowsBetween } from "./paperSidecar";
 
 const side = parseSidecar({
   format: "gos-paper-sidecar/1",
@@ -151,5 +151,28 @@ describe("click follows the tooltip", () => {
     expect(clickTarget(hov, { px: 100, py: 50 }, 110, 50)).toBeNull();
     expect(clickTarget(null, { px: 100, py: 50 }, 100, 50)).toBeNull();
     expect(clickTarget({ axis: {} }, { px: 100, py: 50 }, 100, 50)).toBeNull();
+  });
+});
+
+describe("mark entities (cells / genes lists)", () => {
+  it("parses arrays and ;-separated strings", () => {
+    expect(entityOf({ cells: ["P1_c1", "P1_c2"], genes: "EGFR; MYC" })).toEqual({ cells: ["P1_c1", "P1_c2"], genes: ["EGFR", "MYC"] });
+    expect(entityOf(null)).toEqual({ cells: [], genes: [] });
+  });
+  it("summarizes lists in the tooltip and names the click action", () => {
+    const f = { label: "bin 1", cells: ["a", "b", "c"], genes: ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9"] };
+    const v = Object.fromEntries(visibleFields(f));
+    expect(v.cells).toBe("3");
+    expect(v.genes).toBe("G1, G2, G3, G4, G5, G6, G7, G8 … (9)");
+    expect(clickHint({ cells: ["a", "b"] })).toBe("click to select these 2 cells · shift adds");
+    expect(clickHint({ genes: ["A"] })).toMatch(/gene card \(1 genes\)/);
+    expect(clickHint({ cell: "x" })).toMatch(/click to select/);
+  });
+  it("normalizes rect hits on reversed (page y-down) scales", () => {
+    const sc = parseSidecar({ format: "gos-paper-sidecar/1", page: { w: 100, h: 100 }, regions: [{ id: "c-t", kind: "plot", x: 10, y: 10, w: 50, h: 50,
+      xscale: { range: [10, 60] }, yscale: { range: [60, 10] }, marks: [{ type: "rects", xmin: [20], xmax: [30], ymin: [40], ymax: [20], fields: { label: ["t"] } }] }] });
+    const h = plotHitAt(sc, 25, 30);
+    expect(h.fields.label).toBe("t");
+    expect(h.rect).toEqual({ x: 20, y: 20, w: 10, h: 20 });
   });
 });

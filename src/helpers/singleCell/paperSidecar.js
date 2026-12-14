@@ -196,7 +196,8 @@ export function plotHitAt(sidecar, px, py, { tol = 3 } = {}) {
       if (dx >= x0 && dx <= x1 && dy >= y0 && dy <= y1) {
         const [a, b] = toPage(region, x0, y1);
         const [c, d] = toPage(region, x1, y0);
-        return { region, mark: m, index: i, fields: fieldsAt(m, i), rect: { x: a, y: b, w: c - a, h: d - b } };
+        // reversed scales (e.g. page-pt y-down layouts) give negative extents: normalize the page rectangle
+        return { region, mark: m, index: i, fields: fieldsAt(m, i), rect: { x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(c - a), h: Math.abs(d - b) } };
       }
     }
   }
@@ -332,7 +333,30 @@ export function paperLinkUrl(link, search = "", pathname = "/") {
 }
 
 /** Fields of a mark worth listing in a tooltip (link plumbing hidden). */
-export const visibleFields = (fields) => Object.entries(fields || {}).filter(([k]) => k !== "cell" && k !== "link" && k !== "link_label");
+/** Entity lists a mark carries: `cells` (gOS cell ids, selected on click) and `genes` (gene symbols, listed in the gene card). */
+const idList = (v) => (v == null ? [] : (Array.isArray(v) ? v : `${v}`.split(/[;,]\s*/)).map((x) => `${x}`.trim()).filter(Boolean));
+export function entityOf(fields) {
+  return { cells: idList(fields?.cells), genes: idList(fields?.genes) };
+}
+
+const shortList = (xs, n = 8) => (xs.length > n ? `${xs.slice(0, n).join(", ")} … (${xs.length})` : xs.join(", "));
+/** Tooltip rows of a mark: ids that act on click are hidden or summarized (cells -> count, genes -> first few). */
+export const visibleFields = (fields) =>
+  Object.entries(fields || {})
+    .filter(([k]) => k !== "cell" && k !== "link" && k !== "link_label")
+    .map(([k, v]) => (k === "cells" ? ["cells", `${idList(v).length}`] : k === "genes" ? ["genes", shortList(idList(v))] : [k, v]));
+
+/** Footer hint of a mark tooltip: what a click does. */
+export function clickHint(fields) {
+  const e = entityOf(fields);
+  if (fields?.cell) return "click to select · shift adds · drag a box to select many";
+  if (e.genes.length) return `click for the gene card (${e.genes.length} genes)${e.cells.length ? "" : ""}`;
+  if (e.cells.length) return `click to select these ${e.cells.length} cells · shift adds`;
+  if (fields?.gene) return "click for the gene card";
+  if (fields?.link) return `click to open ${fields.link_label || "its gOS view"} (new tab)`;
+  if (fields?.patient) return "click for the patient summary";
+  return "drag a box to select cells · click to open the panel";
+}
 
 /** The hovered plot hit when a click lands within `tolPx` display px of the hover point (the tooltip's mark), else null. */
 export function clickTarget(hovered, tip, px, py, tolPx = 2) {

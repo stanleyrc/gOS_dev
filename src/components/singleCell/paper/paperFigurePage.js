@@ -17,7 +17,7 @@ import CellGraphLens from "./cellGraphLens";
 import { createPopupController } from "../../../helpers/singleCell/hoverPopup";
 import { dockBelow, focusWindows, loadedFor, tagLoaded } from "../../../helpers/singleCell/paperCellGraph";
 import SnvLensLayer, { loadSnvLookup } from "./snvLensLayer";
-import { clickTarget, highlightRects, hitAt, markPositions, panelTables, paperLinkUrl, parseSidecar, plotHitAt, rowBand, rowsBetween, selectionTable, sidecarExtras, tableTsv, toPage, visibleFields } from "../../../helpers/singleCell/paperSidecar";
+import { clickHint, entityOf, clickTarget, highlightRects, hitAt, markPositions, panelTables, paperLinkUrl, parseSidecar, plotHitAt, rowBand, rowsBetween, selectionTable, sidecarExtras, tableTsv, toPage, visibleFields } from "../../../helpers/singleCell/paperSidecar";
 import { applyPaperTokens, paperTokensVersion } from "../../../helpers/singleCell/paperPalette";
 import { encodeGroups } from "../../../helpers/singleCell/savedGroups";
 import { cellFromLabel, lensContains, lensToDisplay, lensIsHome, lensOn, lensPan, lensToPage, lensView, lensZoom, marksInBox, nearestJunction, pinchFactor, regionWindow } from "../../../helpers/singleCell/paperZoom";
@@ -633,6 +633,7 @@ function PaperFigureInteractive({ label, navLabel = null }) {
         <Space size={10} wrap>
           <Text type="secondary" style={{ fontSize: 12 }}>
             {`Built ${formatBuilt(fig.built)} · synced ${formatBuilt(manifest.synced)}${manifest.srctools?.sha ? ` · srctools ${manifest.srctools.sha}` : ""} · scroll over a panel to zoom it`}
+              {sidecar?.regions?.length ? <span className="sc-paper-hint" style={{ marginLeft: 8, color: "#1677ff" }}>{`Interactive panels ${[...new Set(sidecar.regions.map((r) => `${r.panel || `${r.id}`.split("-")[0]}`))].sort().join(", ")}: hover marks for details, click to select cells or open gene cards`}</span> : null}
           </Text>
           <Space.Compact size="small">
             <Tooltip title="Previous figure (left arrow)">
@@ -921,6 +922,13 @@ function PaperFigureInteractive({ label, navLabel = null }) {
             return;
           }
           const [x, y, cpx, cpy] = at(e);
+          // marks that carry entity lists: genes (program / TF target members) -> gene card listing them
+          const ent = entityOf(plotHitAt(sidecar, x, y)?.fields);
+          const entGenes = isGene ? ent.genes.filter((g) => isGene(g)) : [];
+          if (entGenes.length) {
+            setGeneCard({ gene: entGenes[0], genes: entGenes, anchor: { x: e.clientX, y: e.clientY } });
+            return;
+          }
           const gc = isGene ? geneAt(x, y) : null;
           if (gc) {
             setGeneCard({ gene: gc.gene, genes: gc.genes, anchor: { x: e.clientX, y: e.clientY } });
@@ -943,6 +951,11 @@ function PaperFigureInteractive({ label, navLabel = null }) {
           const cell = ph?.fields?.cell || ph?.fields?.cell_id;
           if (cell) {
             select([`${cell}`], ph.fields.patient || ph.region.patient || null, null, e);
+            return;
+          }
+          const cellList = entityOf(ph?.fields).cells;
+          if (cellList.length) {
+            select(cellList, ph.fields.patient || ph.region.patient || null, `${ph.fields.label || cellList.length + " cells"} (${fig.label}${ph.region.panel || ""})`, e);
             return;
           }
           const href = paperLinkUrl(ph?.fields?.link, window.location.search, window.location.pathname);
@@ -1035,7 +1048,7 @@ function PaperFigureInteractive({ label, navLabel = null }) {
               visibleFields(plotHit.fields)
                 .map(([key, v]) => <div key={key}>{`${key}: ${fmtVal(v)}`}</div>)}
             {plotHit.axis && <div>{`x: ${plotHit.axis.x == null ? "–" : fmtVal(plotHit.axis.x)} · y: ${plotHit.axis.y == null ? "–" : fmtVal(plotHit.axis.y)}`}</div>}
-            <div style={{ opacity: 0.8 }}>{plotHit.fields?.cell ? "click to select · shift adds · drag a box to select many" : plotHit.fields?.link ? `click to open ${plotHit.fields.link_label || "its gOS view"} (new tab)` : plotHit.fields?.patient ? "click for the patient summary" : "drag a box to select cells · click to open the panel"}</div>
+            <div style={{ opacity: 0.8 }}>{clickHint(plotHit.fields)}</div>
           </div>
         )}
         {geneHover && tip && (
