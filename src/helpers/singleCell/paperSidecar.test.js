@@ -167,6 +167,7 @@ describe("mark entities (cells / genes lists)", () => {
     expect(clickHint({ cells: ["a", "b"] })).toBe("click to select these 2 cells · shift adds");
     expect(clickHint({ genes: ["A"] })).toMatch(/gene card \(1 genes\)/);
     expect(clickHint({ cell: "x" })).toMatch(/click to select/);
+    expect(clickHint({ cells: ["a"], gene: "EGFR" })).toMatch(/select these 1 cells.*alt-click for the gene card/);
   });
   it("normalizes rect hits on reversed (page y-down) scales", () => {
     const sc = parseSidecar({ format: "gos-paper-sidecar/1", page: { w: 100, h: 100 }, regions: [{ id: "c-t", kind: "plot", x: 10, y: 10, w: 50, h: 50,

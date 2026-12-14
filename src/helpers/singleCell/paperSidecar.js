@@ -379,8 +379,8 @@ export const visibleFields = (fields) =>
 export function clickHint(fields) {
   const e = entityOf(fields);
   if (fields?.cell) return "click to select · shift adds · drag a box to select many";
-  if (e.genes.length) return `click for the gene card (${e.genes.length} genes)${e.cells.length ? "" : ""}`;
-  if (e.cells.length) return `click to select these ${e.cells.length} cells · shift adds`;
+  if (e.cells.length) return `click to select these ${e.cells.length} cells · shift adds${e.genes.length || fields?.gene ? " · alt-click for the gene card" : ""}`;
+  if (e.genes.length) return `click for the gene card (${e.genes.length} genes)`;
   if (fields?.gene) return "click for the gene card";
   if (fields?.link) return `click to open ${fields.link_label || "its gOS view"} (new tab)`;
   if (fields?.patient) return "click for the patient summary";

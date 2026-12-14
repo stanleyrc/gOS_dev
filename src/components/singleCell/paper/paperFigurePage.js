@@ -925,12 +925,14 @@ function PaperFigureInteractive({ label, navLabel = null }) {
           const [x, y, cpx, cpy] = at(e);
           // marks that carry entity lists: genes (program / TF target members) -> gene card listing them
           const ent = entityOf(plotHitAt(sidecar, x, y)?.fields);
-          const entGenes = isGene ? ent.genes.filter((g) => isGene(g)) : [];
+          // a mark with both a cells list and genes: click selects the cells, alt-click opens the gene card
+          const cellsFirst = ent.cells.length > 0 && !e.altKey;
+          const entGenes = isGene && !cellsFirst ? ent.genes.filter((g) => isGene(g)) : [];
           if (entGenes.length) {
             setGeneCard({ gene: entGenes[0], genes: entGenes, anchor: { x: e.clientX, y: e.clientY } });
             return;
           }
-          const gc = isGene ? geneAt(x, y) : null;
+          const gc = isGene && !cellsFirst ? geneAt(x, y) : null;
           if (gc) {
             setGeneCard({ gene: gc.gene, genes: gc.genes, anchor: { x: e.clientX, y: e.clientY } });
             return;
@@ -1055,7 +1057,7 @@ function PaperFigureInteractive({ label, navLabel = null }) {
         {geneHover && tip && (
           <div className="sc-tooltip" style={{ ...tooltipStyle, top: (tip.py || 0) - 14, transform: "translateY(-100%)" }}>
             <div style={{ fontWeight: 600 }}>{geneHover.genes.length > 1 ? geneHover.genes.join(" · ") : geneHover.gene}</div>
-            <div style={{ opacity: 0.8 }}>{`click for the gene card${geneHover.kind === "genome" ? ` · ${geneHover.position.chr}:${geneHover.position.pos.toLocaleString()}` : ""}`}</div>
+            <div style={{ opacity: 0.8 }}>{`${plotHit && entityOf(plotHit.fields).cells.length ? "alt-click" : "click"} for the gene card${geneHover.kind === "genome" ? ` · ${geneHover.position.chr}:${geneHover.position.pos.toLocaleString()}` : ""}`}</div>
           </div>
         )}
         {hover && tip && !hit && !plotHit && !trackHit && !geneHover && (
