@@ -221,6 +221,35 @@ export function markPositions(sidecar, field, ids, limit = 4000) {
   return out;
 }
 
+/**
+ * Marks whose `cells` list (bins, bars, groups) contains any selected cell id: rings for point marks and page
+ * rectangles for rect marks, so a selection made anywhere also lights up the bins that hold those cells.
+ */
+export function cellListMarks(sidecar, ids, limit = 2000) {
+  const out = { rings: [], rects: [] };
+  if (!sidecar || !ids?.size) return out;
+  sidecar.regions.forEach((r) => {
+    if (r.kind !== "plot" || !r.xscale || !r.yscale) return;
+    (r.marks || []).forEach((m) => {
+      const f = m.fields?.cells;
+      if (!Array.isArray(f) || !f.length) return;
+      const n = m.type === "points" ? m.x.length : (m.xmin || []).length;
+      for (let i = 0; i < n && out.rings.length + out.rects.length < limit; i += 1) {
+        const v = f.length === 1 && n !== 1 ? f[0] : f[i];
+        const list = Array.isArray(v) ? v : v == null ? [] : `${v}`.split(/[;,]\s*/);
+        if (!list.some((c) => ids.has(`${c}`))) continue;
+        if (m.type === "points") out.rings.push(toPage(r, m.x[i], m.y[i]));
+        else {
+          const [a, b] = toPage(r, m.xmin[i], m.ymax[i]);
+          const [c, d] = toPage(r, m.xmax[i], m.ymin[i]);
+          out.rects.push({ x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(c - a), h: Math.abs(d - b) });
+        }
+      }
+    });
+  });
+  return out;
+}
+
 /** Figure-context extras of a sidecar for one patient: { walkNames: { walk label: display name }, walkColors, ecdnaSnvs: [site] } */
 export function sidecarExtras(sidecar, patient) {
   const d = sidecar?.data || {};

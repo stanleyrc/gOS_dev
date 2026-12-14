@@ -1,4 +1,4 @@
-import { entityOf, visibleFields, clickHint, selectionTable, panelTables, tableTsv, sidecarExtras, axisReadout, markPositions, plotHitAt, toData, toPage, axisPosition, highlightRects, hitAt, parseSidecar, rowBand, rowIndexAt, rowsBetween } from "./paperSidecar";
+import { cellListMarks, entityOf, visibleFields, clickHint, selectionTable, panelTables, tableTsv, sidecarExtras, axisReadout, markPositions, plotHitAt, toData, toPage, axisPosition, highlightRects, hitAt, parseSidecar, rowBand, rowIndexAt, rowsBetween } from "./paperSidecar";
 
 const side = parseSidecar({
   format: "gos-paper-sidecar/1",
@@ -174,5 +174,24 @@ describe("mark entities (cells / genes lists)", () => {
     const h = plotHitAt(sc, 25, 30);
     expect(h.fields.label).toBe("t");
     expect(h.rect).toEqual({ x: 20, y: 20, w: 10, h: 20 });
+  });
+});
+
+describe("cellListMarks", () => {
+  const sc = {
+    regions: [
+      { kind: "plot", x: 0, y: 0, w: 100, h: 100, xscale: { lo: 0, hi: 10 }, yscale: { lo: 0, hi: 10 },
+        marks: [
+          { type: "points", x: [1, 5], y: [1, 5], fields: { cells: [["a", "b"], ["c"]] } },
+          { type: "rects", xmin: [0], xmax: [2], ymin: [0], ymax: [5], fields: { cells: [["c", "d"]] } },
+        ] },
+    ],
+  };
+  it("rings bins holding a selected cell and boxes rect groups", () => {
+    const m = cellListMarks(sc, new Set(["c"]));
+    expect(m.rings).toEqual([[50, 50]]);
+    expect(m.rects).toEqual([{ x: 0, y: 50, w: 20, h: 50 }]);
+    expect(cellListMarks(sc, new Set(["zz"])).rings).toEqual([]);
+    expect(cellListMarks(null, new Set(["c"]))).toEqual({ rings: [], rects: [] });
   });
 });

@@ -17,7 +17,7 @@ import CellGraphLens from "./cellGraphLens";
 import { createPopupController } from "../../../helpers/singleCell/hoverPopup";
 import { dockBelow, focusWindows, loadedFor, tagLoaded } from "../../../helpers/singleCell/paperCellGraph";
 import SnvLensLayer, { loadSnvLookup } from "./snvLensLayer";
-import { clickHint, entityOf, clickTarget, highlightRects, hitAt, markPositions, panelTables, paperLinkUrl, parseSidecar, plotHitAt, rowBand, rowsBetween, selectionTable, sidecarExtras, tableTsv, toPage, visibleFields } from "../../../helpers/singleCell/paperSidecar";
+import { cellListMarks, clickHint, entityOf, clickTarget, highlightRects, hitAt, markPositions, panelTables, paperLinkUrl, parseSidecar, plotHitAt, rowBand, rowsBetween, selectionTable, sidecarExtras, tableTsv, toPage, visibleFields } from "../../../helpers/singleCell/paperSidecar";
 import { applyPaperTokens, paperTokensVersion } from "../../../helpers/singleCell/paperPalette";
 import { encodeGroups } from "../../../helpers/singleCell/savedGroups";
 import { cellFromLabel, lensContains, lensToDisplay, lensIsHome, lensOn, lensPan, lensToPage, lensView, lensZoom, marksInBox, nearestJunction, pinchFactor, regionWindow } from "../../../helpers/singleCell/paperZoom";
@@ -46,7 +46,8 @@ const rowsets = (sidecar) => [...new Set((sidecar?.regions || []).filter((r) => 
 function linkedMarks(sidecar, ids) {
   if (!sidecar || !ids?.size) return { rects: [], rings: [] };
   const rects = rowsets(sidecar).flatMap((rs) => highlightRects(sidecar, rs, rs, ids));
-  return { rects, rings: markPositions(sidecar, "cell", ids) };
+  const lists = cellListMarks(sidecar, ids);
+  return { rects: [...rects, ...lists.rects], rings: [...markPositions(sidecar, "cell", ids), ...lists.rings] };
 }
 const fmtVal = (v) => (typeof v === "number" ? (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100) : `${v}`);
 
