@@ -12,23 +12,25 @@
 //   hicRawDefault Hi-C maps open on raw counts (else "auto")
 //   cardWrap      case-list cards wrap long titles / tags / summaries (and 3-line headlines) instead of clipping them
 //   tbTrackToggles  Track Browser: Tracks row (Total CN, Coverage, Allelic CN, Het SNPs, SNVs, Junctions) with file probes
+//   homeCohort    home page opens on the Single-Cell Cohort tab instead of Patients (default is Patients)
 //   tbSmoothZoom  Track Browser: smooth wheel / drag zoom (one redraw per frame, CSS preview for one window)
 //   hideUnavailableSummary  report header: single-cell summary strip fields that are "not available (...)" and bulk
 //                 summary fields without a value (N/A) are left out (Purity/Ploidy stays)
 // Graph-picker reports (metadata graph_picker) always get the two Track Browser features.
 export const DATASET_FEATURES = [
   "homeSamples", "homeDedupe", "finalClades", "ampliconZoom", "trackBrowser", "fitRows", "sampleLabels", "pinPatientColumn",
-  "cnHighRamp", "hicRawDefault", "cardWrap", "tbTrackToggles", "tbSmoothZoom", "hideUnavailableSummary",
+  "cnHighRamp", "hicRawDefault", "cardWrap", "tbTrackToggles", "tbSmoothZoom", "hideUnavailableSummary", "homeCohort",
 ];
 
 /** Whether a dataset opted in to `name` (scDefaults[name] === true). */
 export const datasetFeature = (dataset, name) => Boolean(dataset?.scDefaults && dataset.scDefaults[name] === true);
 
 /**
- * Whether the home page should switch to the Single-Cell Cohort tab: once, for single-cell datasets with patient records,
- * unless a deep link or the user chose a tab, or the dataset opened on its card list (homeSamples).
+ * Whether the home page should switch to the Single-Cell Cohort tab. Since 12-15 the default home is the Patients list;
+ * only a dataset that opts in (scDefaults.homeCohort) lands on the cohort tab, once, unless a deep link or the user chose
+ * a tab. Explicit links (?scview=, help "Go" to a cohort view, the cohort tab itself) are unaffected.
  */
 export function landsOnCohort({ dataset, alreadyLanded, deepLinkTab, activeTab, isSingleCell, hasPatients, returning = false }) {
   // returning from a report (breadcrumb / back button) keeps the tab the list was on
-  return !returning && !alreadyLanded && !deepLinkTab && activeTab === "cases" && Boolean(isSingleCell) && Boolean(hasPatients) && !datasetFeature(dataset, "homeSamples");
+  return !returning && !alreadyLanded && !deepLinkTab && activeTab === "cases" && Boolean(isSingleCell) && Boolean(hasPatients) && datasetFeature(dataset, "homeCohort") && !datasetFeature(dataset, "homeSamples");
 }
