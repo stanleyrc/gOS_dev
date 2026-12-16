@@ -3,6 +3,7 @@ import { bpLabel, bpTicks, bpToPx, formatWindow, toGlobal } from "../../../helpe
 import { coverageColumns, graphInWindows } from "../../../helpers/singleCell/trackBrowser/trackData";
 import { scaleFrac, scaleTicks } from "../../../helpers/singleCell/trackBrowser/layout";
 import { expectedDepth, foregroundFromCn, unitFit } from "../../../helpers/singleCell/trackBrowser/coverageAxes";
+import { allelicGapNote } from "../../../helpers/singleCell/unitTrackFiles";
 
 export const CLASS_COLORS = { "DUP-like": "#1f77b4", "DEL-like": "#d62728", "INV-like": "#2ca02c", "TRA-like": "#9467bd" };
 export const altColor = (title) => CLASS_COLORS[title] || "#e6550d";
@@ -506,7 +507,9 @@ export function drawExtraRow(ctx, o) {
       });
     });
     windowAxes(ctx, slots, left, y, hh, scales);
-    text(ctx, kind === "allelichb" ? "allelic (het-block)" : "allelic", left + slots[0].x0 + slots[0].width - 4, y + 7, { size: 9, color: "#999", align: "right" });
+    // brief 151: a het-block version that is not proven optimal says so (gap from its own metadata)
+    const gapNote = kind === "allelichb" ? allelicGapNote(data) : null;
+    text(ctx, kind === "allelichb" ? `allelic (het-block)${gapNote ? ` · ${gapNote.note}` : ""}` : "allelic", left + slots[0].x0 + slots[0].width - 4, y + 7, { size: 9, color: gapNote ? "#b7791f" : "#999", align: "right" });
     return;
   }
   if (kind === "hets") {

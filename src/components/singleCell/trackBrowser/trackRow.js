@@ -6,6 +6,7 @@ import { bpToPx } from "../../../helpers/singleCell/trackBrowser/locus";
 import { pseudobulkGenome } from "../../../helpers/singleCell/trackBrowser/pseudobulk";
 import { COLORS, drawCladeRow, drawExtraRow, drawUnitRow, setupCanvas } from "./draw";
 import { useTrackLocus } from "./locusContext";
+import { allelicGapNote } from "../../../helpers/singleCell/unitTrackFiles";
 
 // gGnome.js JSON -> the genome-graph component's genome, cached per raw object (the component compares by identity)
 const genomeCache = new WeakMap();
@@ -145,7 +146,8 @@ export function ExtraRow({ kind, data, status, height, width, unit }) {
     if (!ctx) return;
     drawExtraRow(ctx, { kind, data, status, top: 0, height, left: L.geometry.gapX, slots: L.slots, scales: L.scales, chromoBins: L.chromoBins, hetsSlope: unit?.hets_slope, hetsIntercept: unit?.hets_intercept });
   }, [kind, data, status, height, width, unit, L.slots, L.scales, L.chromoBins, L.geometry.gapX]);
-  return <canvas ref={ref} data-tb-extra={kind} style={{ display: "block" }} />;
+  const gapNote = kind === "allelichb" ? allelicGapNote(data) : null;
+  return <canvas ref={ref} data-tb-extra={kind} data-tb-extra-note={gapNote ? gapNote.note : undefined} title={gapNote?.title || undefined} style={{ display: "block" }} />;
 }
 
 /** Message row in the graph area (missing / loading), with the frame of the windows. */

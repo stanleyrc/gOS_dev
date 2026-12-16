@@ -67,21 +67,26 @@ export function unitAllelicModes(files = {}) {
  *  - otherwise the fixed ALLELIC_MODE_LABELS label (unchanged for every version without such metadata).
  */
 const OPTIMAL_CPLEX = new Set(["101", "102"]);
-export function allelicModeLabel(mode, json) {
-  const base = ALLELIC_MODE_LABELS[mode] || mode;
-  const plain = { label: base, title: null };
-  if (!json || typeof json !== "object") return plain;
-  const explicit = json.version_label ?? json.settings?.version_label;
-  if (typeof explicit === "string" && explicit.trim()) return { label: explicit.trim(), title: null };
+/** "gap x.x%, not proven optimal" when an allelic*.json's interval metadata say the solve stopped short of optimal; else null. */
+export function allelicGapNote(json) {
+  if (!json || typeof json !== "object") return null;
   const md = (Array.isArray(json.intervals) ? json.intervals : []).find((iv) => iv && iv.metadata && iv.metadata.mip_gap != null)?.metadata;
-  if (!md) return plain;
+  if (!md) return null;
   const gap = Number(md.mip_gap);
   const status = String(md.cplex_status ?? "")
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
-  if (!Number.isFinite(gap) || !status.length || status.every((x) => OPTIMAL_CPLEX.has(x))) return plain;
-  return { label: `${base} · gap ${(100 * gap).toFixed(1)}%, not proven optimal`, title: typeof md.label === "string" ? md.label : null };
+  if (!Number.isFinite(gap) || !status.length || status.every((x) => OPTIMAL_CPLEX.has(x))) return null;
+  return { note: `gap ${(100 * gap).toFixed(1)}%, not proven optimal`, title: typeof md.label === "string" ? md.label : null };
+}
+export function allelicModeLabel(mode, json) {
+  const base = ALLELIC_MODE_LABELS[mode] || mode;
+  if (!json || typeof json !== "object") return { label: base, title: null };
+  const explicit = json.version_label ?? json.settings?.version_label;
+  if (typeof explicit === "string" && explicit.trim()) return { label: explicit.trim(), title: null };
+  const g = allelicGapNote(json);
+  return g ? { label: `${base} · ${g.note}`, title: g.title } : { label: base, title: null };
 }
 
 /** The loader track key of an allelic mode ("allelic" reads allelic.json, "allelic_hetblock" reads allelic_hetblock.json). */

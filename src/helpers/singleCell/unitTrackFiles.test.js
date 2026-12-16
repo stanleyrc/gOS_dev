@@ -1,4 +1,4 @@
-import { UNIT_TRACK_FILES as F, allelicModeLabel, allelicTrack, domainsSpan, sliceCoverage, unitAllelicModes, unitHetModes, unitTrackUnavailable } from "./unitTrackFiles";
+import { UNIT_TRACK_FILES as F, allelicGapNote, allelicModeLabel, allelicTrack, domainsSpan, sliceCoverage, unitAllelicModes, unitHetModes, unitTrackUnavailable } from "./unitTrackFiles";
 
 describe("unitTrackUnavailable", () => {
   const group = { graph: "g1", coverage: "g1/coverage.arrow" };
@@ -88,5 +88,16 @@ describe("allelic CN version labels from the version's metadata (brief 151)", ()
   it("an explicit version_label wins", () => {
     expect(allelicModeLabel("hetblock", { version_label: "custom", intervals: [] }).label).toBe("custom");
     expect(allelicModeLabel("hetblock", { settings: { version_label: "s" }, intervals: [] }).label).toBe("s");
+  });
+});
+
+describe("allelicGapNote (track browser sub-row label, brief 151)", () => {
+  it("is null without solver metadata or for optimal solves", () => {
+    expect(allelicGapNote(null)).toBeNull();
+    expect(allelicGapNote({ intervals: [{ metadata: { cn: 1 } }] })).toBeNull();
+    expect(allelicGapNote({ intervals: [{ metadata: { mip_gap: 0, cplex_status: "101" } }] })).toBeNull();
+  });
+  it("gives the gap of a not proven optimal solve", () => {
+    expect(allelicGapNote({ intervals: [{ metadata: { mip_gap: 0.0198, cplex_status: "107" } }] }).note).toBe("gap 2.0%, not proven optimal");
   });
 });
