@@ -14,7 +14,7 @@ import TrackOptionsBar from "./trackOptionsBar";
 import PinnedGenesOverlay from "./pinnedGenesOverlay";
 import { storedTrack } from "../../helpers/singleCell/hetTracks";
 import { cellTrackRanges } from "../../helpers/singleCell/trackScale";
-import { UNIT_TRACK_FILES, ZOOM_1KB_BP, allelicTrack, domainsSpan, probeFile, sliceCoverage, unitAllelicModes, unitHetModes, unitTrackUnavailable } from "../../helpers/singleCell/unitTrackFiles";
+import { UNIT_TRACK_FILES, ZOOM_1KB_BP, allelicModeLabel, allelicTrack, domainsSpan, probeFile, sliceCoverage, unitAllelicModes, unitHetModes, unitTrackUnavailable } from "../../helpers/singleCell/unitTrackFiles";
 import { GroupAtacTracks, useGroupAtacIndex } from "./groupAtacTracks";
 import { atacEntryFor } from "../../helpers/singleCell/groupAtac";
 import { dataToGenome } from "../../helpers/utility";
@@ -333,6 +333,36 @@ function useUnitFiles(dataset, unit, names) {
   return files;
 }
 
+// brief 151: the version-menu labels of a unit's allelic CN versions, read from each version's file (cached per URL).
+// Only fetched while the version menu is shown; the fixed labels are used until then and for files without solver metadata.
+const allelicLabelCache = new Map();
+function useAllelicModeLabels(dataset, unit, modes, enabled) {
+  const [labels, setLabels] = useState({});
+  const key = modes.join("|");
+  useEffect(() => {
+    setLabels({});
+    if (!enabled || !dataset || !unit) return undefined;
+    let alive = true;
+    modes.forEach((mode) => {
+      const url = casePath(dataset, unit, mode === "hetblock" ? UNIT_TRACK_FILES.allelicHetblock : UNIT_TRACK_FILES.allelic);
+      if (!allelicLabelCache.has(url)) {
+        allelicLabelCache.set(
+          url,
+          tryGet(url)
+            .then((res) => allelicModeLabel(mode, res && res.status === "ok" ? res.data : null))
+            .catch(() => allelicModeLabel(mode, null))
+        );
+      }
+      allelicLabelCache.get(url).then((v) => alive && setLabels((l) => ({ ...l, [mode]: v })));
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dataset, unit, key, enabled]);
+  return labels;
+}
+
 // brief 102: a pseudobulk's 1 kb coverage (coverage_1kb.arrow), decoded once into typed columns (small LRU), sliced to the shown windows
 const zoomCols = new Map();
 function loadZoomCols(dataset, unit) {
@@ -404,6 +434,7 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
   const allelicModes = useMemo(() => unitAllelicModes(files), [files]);
   const allelicMode = allelicModes.includes(allelicModeLocal) ? allelicModeLocal : allelicModes[0];
   const on = (track) => tracks.includes(track) && !unavailable[track];
+  const allelicModeLabels = useAllelicModeLabels(dataset, group.graph, allelicModes, on("allelic") && allelicModes.length > 1);
   const showCov = on("coverage");
   // coverage: the 100 kb display copy; the 1 kb file when the shown windows are <= 20 Mb together and the folder has it
   const zoomed = domainsSpan(domains) <= ZOOM_1KB_BP;
@@ -479,6 +510,7 @@ function GroupBlock({ group, dataset, chromoBins, domains, color, trackPadding, 
             allelicMode={allelicMode}
             onAllelicMode={setAllelicMode}
             allelicModes={allelicModes}
+            allelicModeLabels={allelicModeLabels}
             pinMaxWidth={200}
             trailing={covNote && showCov ? <Text type="secondary" data-pb-cov-res={use1kb ? "1kb" : "100kb"}>{covNote}</Text> : null}
           />

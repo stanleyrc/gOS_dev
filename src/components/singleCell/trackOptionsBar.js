@@ -36,6 +36,7 @@ export default function TrackOptionsBar({
   allelicMode = "bb",
   onAllelicMode = null,
   allelicModes = ["bb"],
+  allelicModeLabels = {},
   leading = null,
   trailing = null,
   pinMaxWidth = 260,
@@ -96,7 +97,17 @@ export default function TrackOptionsBar({
             className="sc-allelic-mode"
             value={allelicMode}
             onChange={onAllelicMode}
-            options={allelicModes.map((mode) => ({ value: mode, label: <span data-allelic-mode={mode}>{ALLELIC_MODE_LABELS[mode] || mode}</span> }))}
+            options={allelicModes.map((mode) => {
+              // brief 151: a version's label can come from its own file (allelicModeLabel); the fixed labels otherwise
+              const meta = allelicModeLabels[mode] || {};
+              const text = meta.label || ALLELIC_MODE_LABELS[mode] || mode;
+              const span = (
+                <span data-allelic-mode={mode} data-allelic-mode-label={text}>
+                  {text}
+                </span>
+              );
+              return { value: mode, label: meta.title ? <Tooltip title={meta.title}>{span}</Tooltip> : span };
+            })}
           />
         </Space>
       )}

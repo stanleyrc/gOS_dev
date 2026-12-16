@@ -58,6 +58,32 @@ export function unitAllelicModes(files = {}) {
   return modes.length ? modes : ["bb"];
 }
 
+/**
+ * The version-menu label of an allelic CN version, read from the version's own file (brief 151, DATAC-D39 follow-up).
+ * `json` is that version's allelic*.json (null while loading or when unreadable). Returns { label, title }:
+ *  - an explicit top-level `version_label` (or `settings.version_label`) wins;
+ *  - otherwise, when the intervals' metadata carry a solver gap (`mip_gap`) and a CPLEX status that is not optimal
+ *    (anything but 101 / 102), the label adds "gap x.x%, not proven optimal" and `title` is the file's own label;
+ *  - otherwise the fixed ALLELIC_MODE_LABELS label (unchanged for every version without such metadata).
+ */
+const OPTIMAL_CPLEX = new Set(["101", "102"]);
+export function allelicModeLabel(mode, json) {
+  const base = ALLELIC_MODE_LABELS[mode] || mode;
+  const plain = { label: base, title: null };
+  if (!json || typeof json !== "object") return plain;
+  const explicit = json.version_label ?? json.settings?.version_label;
+  if (typeof explicit === "string" && explicit.trim()) return { label: explicit.trim(), title: null };
+  const md = (Array.isArray(json.intervals) ? json.intervals : []).find((iv) => iv && iv.metadata && iv.metadata.mip_gap != null)?.metadata;
+  if (!md) return plain;
+  const gap = Number(md.mip_gap);
+  const status = String(md.cplex_status ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (!Number.isFinite(gap) || !status.length || status.every((x) => OPTIMAL_CPLEX.has(x))) return plain;
+  return { label: `${base} · gap ${(100 * gap).toFixed(1)}%, not proven optimal`, title: typeof md.label === "string" ? md.label : null };
+}
+
 /** The loader track key of an allelic mode ("allelic" reads allelic.json, "allelic_hetblock" reads allelic_hetblock.json). */
 export const allelicTrack = (mode) => (mode === "hetblock" ? "allelic_hetblock" : "allelic");
 

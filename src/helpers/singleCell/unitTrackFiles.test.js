@@ -1,4 +1,4 @@
-import { UNIT_TRACK_FILES as F, allelicTrack, domainsSpan, sliceCoverage, unitAllelicModes, unitHetModes, unitTrackUnavailable } from "./unitTrackFiles";
+import { UNIT_TRACK_FILES as F, allelicModeLabel, allelicTrack, domainsSpan, sliceCoverage, unitAllelicModes, unitHetModes, unitTrackUnavailable } from "./unitTrackFiles";
 
 describe("unitTrackUnavailable", () => {
   const group = { graph: "g1", coverage: "g1/coverage.arrow" };
@@ -64,5 +64,29 @@ describe("allelic CN versions (brief 114)", () => {
     expect(unitTrackUnavailable({ [F.allelic]: false, [F.allelicHetblock]: true }, group).allelic).toBeUndefined();
     expect(unitTrackUnavailable({ [F.allelic]: false, [F.allelicHetblock]: false }, group).allelic).toMatch(/allelic_hetblock\.json/);
     expect(unitTrackUnavailable({ [F.allelic]: false }, group).allelic).toMatch(/checking/);
+  });
+});
+
+describe("allelic CN version labels from the version's metadata (brief 151)", () => {
+  const iv = (metadata) => ({ intervals: [{ chromosome: "1", metadata }] });
+  it("falls back to the fixed labels without metadata", () => {
+    expect(allelicModeLabel("bb", null)).toEqual({ label: "beta-binomial", title: null });
+    expect(allelicModeLabel("hetblock", undefined).label).toBe("allelic (het-block JaBbA)");
+    expect(allelicModeLabel("hetblock", iv({ cn: 2 })).label).toBe("allelic (het-block JaBbA)");
+    expect(allelicModeLabel("bb", iv({ minor_frac: 0.3 })).label).toBe("beta-binomial");
+  });
+  it("keeps the fixed label for optimal solves", () => {
+    expect(allelicModeLabel("hetblock", iv({ mip_gap: 0.0001, cplex_status: "101" })).label).toBe("allelic (het-block JaBbA)");
+    expect(allelicModeLabel("hetblock", iv({ mip_gap: 0.0001, cplex_status: "101,102" })).label).toBe("allelic (het-block JaBbA)");
+  });
+  it("adds the gap for a time-limited (not proven optimal) solve, with the file's own label as tooltip", () => {
+    const r = allelicModeLabel("hetblock", iv({ mip_gap: 0.0250303, cplex_status: "107", label: "het-block, not proven optimal (gap 2.5%, CPLEX status 107)" }));
+    expect(r.label).toBe("allelic (het-block JaBbA) · gap 2.5%, not proven optimal");
+    expect(r.title).toMatch(/CPLEX status 107/);
+    expect(allelicModeLabel("hetblock", iv({ mip_gap: 0.059, cplex_status: "101,107" })).label).toMatch(/gap 5\.9%/);
+  });
+  it("an explicit version_label wins", () => {
+    expect(allelicModeLabel("hetblock", { version_label: "custom", intervals: [] }).label).toBe("custom");
+    expect(allelicModeLabel("hetblock", { settings: { version_label: "s" }, intervals: [] }).label).toBe("s");
   });
 });
