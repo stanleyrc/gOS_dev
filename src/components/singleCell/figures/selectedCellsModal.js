@@ -8,7 +8,7 @@ import useContainerWidth from "../useContainerWidth";
 import { annotationColors } from "../../../helpers/singleCell/matrix";
 import { geneSetColor, isNormalClone, quantiles } from "../../../helpers/singleCell/figures";
 import { countBy, logKde, niceLogDomain } from "../../../helpers/singleCell/figureMath";
-import { useCellSelection } from "./cellSelection";
+import { OpenInPatientButton, useCellSelection } from "./cellSelection";
 import useCellLabels from "../useCellLabels";
 
 const { Text } = Typography;
@@ -182,6 +182,7 @@ export default function SelectedCellsModal({ per, cnRows = {}, chromoBins, clone
             </Tag>
           ))}
         </Space>
+        <OpenInPatientButton selection={selection} />
         <Tooltip title="Copy the cell ids, one per line">
           <Button size="small" icon={<CopyOutlined />} onClick={copyIds}>
             Copy ids
