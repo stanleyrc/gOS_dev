@@ -171,14 +171,14 @@ export function metaStrip(assays, patient, regions = null) {
     {
       key: "truncal",
       label: "Truncal mutations (current tree)",
-      tip: "mutations on the trunk, shared by all tumour cells (sites of the current tree's mutation map placed on the root branch)",
+      tip: "mutations on the trunk, shared by all tumor cells (sites of the current tree's mutation map placed on the root branch)",
       ...(m?.truncal_mutations_mapped != null ? { value: m.truncal_mutations_mapped.toLocaleString("en-US"), sub: m.truncal_tree_sites != null ? `${m.truncal_tree_sites.toLocaleString("en-US")} tree sites` : null } : na(m?.truncal_mutations_mapped_note || "no mapping for current tree")),
     },
     { key: "recurrence", label: "Primary / recurrent", ...(m?.disease_status ? { value: m.disease_status } : na(m ? "not in the primary / recurrent table" : "not in any data file")) },
     {
       key: "regions",
       label: "Regions sampled",
-      tip: "tumour regions with sequenced cells (cell metadata region field, _cohort/regions.json)",
+      tip: "tumor regions with sequenced cells (cell metadata region field, _cohort/regions.json)",
       ...(regions?.patients?.[patient] ? { value: `${regions.patients[patient].n_regions}`, sub: regions.patients[patient].regions.join(", ") } : na(regions ? "no regions for this patient in _cohort/regions.json" : "_cohort/regions.json not exported")),
     },
   ];

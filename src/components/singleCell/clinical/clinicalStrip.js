@@ -44,7 +44,7 @@ export default function ClinicalStrip({ assays, recovery, patient, status, compa
               <Tag key={a.assay} color={col[a.status] || "default"} style={{ margin: 0 }}>{`${a.assay}: ${a.status}${a.tmb != null ? `, TMB ${a.tmb}` : ""}`}</Tag>
             ))}
             {c.assessable > 0 && (
-              <Tooltip title={`${c.counts.recovered} recovered, ${c.counts.partial} partial, ${c.counts.not_recovered} not recovered, ${c.counts.not_covered} not covered / not assessable, of ${c.counts.total} reported alterations. ${c.missed} single-cell tier 1-2 drivers (in >= 30% of tumour cells) are not in the clinical report.`}>
+              <Tooltip title={`${c.counts.recovered} recovered, ${c.counts.partial} partial, ${c.counts.not_recovered} not recovered, ${c.counts.not_covered} not covered / not assessable, of ${c.counts.total} reported alterations. ${c.missed} single-cell tier 1-2 drivers (in >= 30% of tumor cells) are not in the clinical report.`}>
                 <Tag color="blue" style={{ margin: 0, cursor: "help" }}>{`recovered ${c.counts.recovered} of ${c.assessable} assessable`}</Tag>
               </Tooltip>
             )}

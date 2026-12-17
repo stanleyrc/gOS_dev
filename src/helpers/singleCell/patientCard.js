@@ -3,9 +3,29 @@ import { eventClass, eventLabel, isTertPromoterSv } from "./cohortStats";
 
 const NON_CLONE = /^(normal|unassigned)$/i;
 
-/** "Clones: A (12 cells), B (15 cells)" (datafiles summary) -> [{ name, n }] */
+/**
+ * Clones of a patient record, preferring the structured `clones` array the exporter writes
+ * ([{ clone_id, color, cells }]) and falling back to the datafiles summary line.
+ *
+ * The summary header is not fixed: it was "Clones:" when the cards were written and is now
+ * "Clones (paper clades, flat rule, TBE >= 0.8; 2026-12-07):". A parser anchored on the old header read
+ * every patient as having no clone at all, which is why the cards said "none called" while the records
+ * carried 9-40 paper clades each. The structured field is authoritative; the looser summary regex is kept
+ * only for records exported before it existed.
+ */
+export function cloneList(record) {
+  const arr = record?.clones;
+  if (Array.isArray(arr) && arr.length) {
+    return arr
+      .map((c) => ({ name: `${c?.clone_id ?? c?.name ?? ""}`.trim(), n: Number(c?.cells ?? c?.n) || 0 }))
+      .filter((c) => c.name);
+  }
+  return parseClones(record?.summary);
+}
+
+/** "Clones: A (12 cells)" or "Clones (paper clades, ...): A (12 cells)" (datafiles summary) -> [{ name, n }] */
 export function parseClones(summary) {
-  const m = `${summary || ""}`.match(/^Clones:\s*(.+)$/m);
+  const m = `${summary || ""}`.match(/^Clones\b[^:\n]*:\s*(.+)$/m);
   if (!m) return [];
   return m[1]
     .split(/\),\s*/)

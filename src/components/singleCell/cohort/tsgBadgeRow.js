@@ -6,7 +6,7 @@ import { summaryEvent, summaryTitle } from "../../../helpers/singleCell/tsgHits"
 const { Text } = Typography;
 
 /**
- * "TSG hits" badge row: one badge per tumour suppressor with two or more hits ("TP53 ×2 (biallelic, 98%)"), each linking to the driver in
+ * "TSG hits" badge row: one badge per tumor suppressor with two or more hits ("TP53 ×2 (biallelic, 98%)"), each linking to the driver in
  * the patient's Drivers layer. `tsg` is the result of useTsgBadges.
  */
 export default function TsgBadgeRow({ patient, tsg, label = "TSG hits", inline = false }) {

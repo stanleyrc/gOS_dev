@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Card, Space, Tag, Tooltip, Typography } from "antd";
 import { casePath, tryGet } from "../../redux/singleCell/loaders";
 import useCohortExport from "./cohort/useCohortExport";
-import { cardTmb, cardVignette, keyDrivers, parseClones, treeSource, tumourClones } from "../../helpers/singleCell/patientCard";
+import { cardTmb, cardVignette, cloneList, keyDrivers, treeSource, tumourClones } from "../../helpers/singleCell/patientCard";
 import { driverHref, linkClick } from "../../helpers/singleCell/driverLink";
 import useTsgBadges from "./cohort/useTsgBadges";
 import TsgBadgeRow from "./cohort/tsgBadgeRow";
@@ -43,6 +43,11 @@ function Stat({ label, children, tip }) {
  */
 function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) {
   const pair = record.caseReportId || record.pair;
+  // The clinical exports (_cohort/clinical_assays.json, clinical_recovery.json) are keyed by the bare patient
+  // id (BWH69), while `pair` here is the versioned report id (BWH69_v7d5_c11, BWH69_v7d5_c11_c14A). Looking
+  // them up by `pair` missed every patient, so sex / age / location / MGMT and the whole clinical report read
+  // "not available" even though the exports carry all nine patients.
+  const patientId = record.patient || record.patient_id || pair;
   const vig = useCohortExport(dataset, "vignettes.json");
   const tmbDoc = useCohortExport(dataset, "tmb.json");
   const clinical = useClinicalAssays(dataset);
@@ -56,7 +61,7 @@ function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) 
     };
   }, [dataset, pair]);
 
-  const clones = useMemo(() => parseClones(record.summary), [record.summary]);
+  const clones = useMemo(() => cloneList(record), [record]);
   const tumour = tumourClones(clones);
   const tree = treeSource(record);
   // cohort exports are keyed by the patient (BWH69), report ids carry a version (BWH69_v7d5_c11): try both
@@ -103,7 +108,7 @@ function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) 
         <NA why="no vignette headline for this patient" />
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: "8px 12px" }}>
-        <Stat label="Cells" tip={`${nTumor ?? "?"} tumour, ${nNormal ?? "?"} normal`}>
+        <Stat label="Cells" tip={`${nTumor ?? "?"} tumor, ${nNormal ?? "?"} normal`}>
           {nCells ?? "n/a"} <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{nTumor != null ? `${nTumor} T / ${nNormal} N` : ""}</Text>
         </Stat>
         <Stat label="Clones" tip={tumour.length ? tumour.map((c) => `${c.name}: ${c.n} cells`).join("\n") : undefined}>
@@ -116,13 +121,13 @@ function SingleCellPatientCard({ record, dataset, onClick, extraTitle = null }) 
           {v?.nRna != null ? v.nRna : <NA why="vignettes.json" />}
         </Stat>
       </div>
-      <ClinicalStrip assays={clinical.assays} recovery={clinical.recovery} patient={pair} status={clinical.status} compact />
+      <ClinicalStrip assays={clinical.assays} recovery={clinical.recovery} patient={patientId} status={clinical.status} compact />
       <div>
         <div style={{ fontSize: 12, color: "var(--sc-muted, #8c8c8c)", textTransform: "uppercase", letterSpacing: 0.3 }}>Key drivers (tier 1)</div>
         {events === undefined ? null : drivers.length ? (
           <Space size={[4, 4]} wrap style={{ marginTop: 2 }}>
             {drivers.map((d) => (
-              <Tooltip key={`${d.label} ${d.cls}`} title={`${Math.round(100 * d.fraction)}% of tumour cells. Click to open it in ${pair} (Drivers layer); Cmd / Ctrl-click for a new tab.`}>
+              <Tooltip key={`${d.label} ${d.cls}`} title={`${Math.round(100 * d.fraction)}% of tumor cells. Click to open it in ${pair} (Drivers layer); Cmd / Ctrl-click for a new tab.`}>
                 <a href={driverHref(pair, d.event)} onClick={linkClick}>
                   <Tag color="volcano" style={{ margin: 0, fontSize: 13, cursor: "pointer" }}>{`${d.label} ${d.cls}`}</Tag>
                 </a>
