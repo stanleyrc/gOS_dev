@@ -11,14 +11,25 @@ import { toPage } from "./paperSidecar";
 
 export const ZOOM_LABEL = { x: "horizontal zoom (columns / genome)", y: "vertical zoom", xy: "free zoom", none: "no zoom" };
 
+/** Columns a rows region declares: `cols.ids` (the site ids) or `cols.n` alone, 0 when it declares none. */
+export function regionColumns(region) {
+  const c = region?.cols;
+  if (!c) return 0;
+  if (Array.isArray(c.ids) && c.ids.length) return c.ids.length;
+  return Number(c.n) > 0 ? Number(c.n) : 0;
+}
+
 /** The zoom axis of a region: sidecar `zoom`, else by panel type. */
 export function regionZoom(region) {
   if (!region) return "xy";
   if (region.zoom) return region.zoom;
   if (region.kind === "rows") {
-    if (region.cols?.ids?.length) return "x"; // SNV matrix: columns = mutations
+    if (regionColumns(region) > 1) return "x"; // SNV matrix: columns = mutations
     if (region.axis?.type === "genome") return "x"; // CN heatmap / genome tracks
-    return "none"; // categorical strip beside a tree: follows its rows, nothing to zoom
+    // A strip beside a tree with no column axis of its own (a categorical strip, or an SNV block whose sidecar does
+    // not export its sites): it has nothing to zoom along, so the wheel zooms the whole panel instead of doing
+    // nothing. "none" stays available for sidecars that ask for it explicitly.
+    return "xy";
   }
   return "xy"; // scatter, UMAP, spatial and other plots
 }

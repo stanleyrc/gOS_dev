@@ -415,15 +415,16 @@ function PaperFigureInteractive({ label, navLabel = null }) {
       const px = e.clientX - r.left;
       const py = e.clientY - r.top;
       const [x, y] = toPt(px, py);
+      const k = kRef.current;
+      const f = Math.exp(-e.deltaY * 0.0018);
       const reg = zoomRegionAt(x, y);
-      if (reg && !lensRef.current) {
-        // CN heatmap: data zoom (the layer handles further wheel events)
+      if (reg && !lensRef.current && f > 1) {
+        // CN heatmap: zooming in opens the data zoom (the layer handles further wheel events, and closes itself when
+        // it is zoomed back out). Zooming out over a closed heatmap scrolls the page, as anywhere else on the figure.
         e.preventDefault();
         setCnZoom((z) => (z[reg.id] ? z : { ...z, [reg.id]: true }));
         return;
       }
-      const k = kRef.current;
-      const f = Math.exp(-e.deltaY * 0.0018);
       const cur = lensRef.current;
       if (cur && lensContains(cur, k, px, py)) {
         e.preventDefault();
@@ -496,29 +497,33 @@ function PaperFigureInteractive({ label, navLabel = null }) {
     }
     controlOverlays({ controls, values: ctrlVals, sidecar, live, kx, ky, keyp }).forEach((el) => out.push(el));
     if (brushBox) out.push(<div key={`${keyp}bb`} className="sc-paperpage-brush" style={{ left: brushBox.x * kx, top: brushBox.y0 * ky, width: brushBox.w * kx, height: (brushBox.y1 - brushBox.y0) * ky }} />);
-    if (sidecar)
-      Object.keys(cnZoom).forEach((id) => {
-        const reg = sidecar.regions.find((r) => r.id === id);
-        if (!reg) return;
-        out.push(
-          <CnZoomLayer
-            key={`${keyp}z${id}`}
-            region={reg}
-            k={kx}
-            win={zoomWin(id)}
-            onWindow={(w) => setCnZoom((z) => ({ ...z, [id]: w }))}
-            onClose={() =>
-              setCnZoom((z) => {
-                const n = { ...z };
-                delete n[id];
-                return n;
-              })
-            }
-          />
-        );
-      });
     return out;
   };
+  // CN data-zoom layers: page coordinates only. They draw one square canvas scale, so a lens (where the x and y scales
+  // differ) would stretch and misplace them; the page copy stays visible under the lens.
+  const cnLayers = () =>
+    sidecar
+      ? Object.keys(cnZoom).map((id) => {
+          const reg = sidecar.regions.find((r) => r.id === id);
+          if (!reg) return null;
+          return (
+            <CnZoomLayer
+              key={`pz${id}`}
+              region={reg}
+              k={k}
+              win={zoomWin(id)}
+              onWindow={(w) => setCnZoom((z) => ({ ...z, [id]: w }))}
+              onClose={() =>
+                setCnZoom((z) => {
+                  const n = { ...z };
+                  delete n[id];
+                  return n;
+                })
+              }
+            />
+          );
+        })
+      : null;
   // live genome tracks inside the lens (drawn in lens display px, only past the PDF's own detail)
   const lensTracks = () => {
     if (!lens || lens.s < 1.6) return null;
@@ -961,6 +966,7 @@ function PaperFigureInteractive({ label, navLabel = null }) {
       >
         <img src={bestImage(fig)} alt={`${fig.label}: ${fig.title}`} draggable={false} onLoad={() => setImgReady(true)} style={{ width, height, display: "block", userSelect: "none" }} />
         {overlays(k, k, "p")}
+        {cnLayers()}
         {region && !hit && !plotHit?.fields && !trackHit && !lens && (
           <div className="sc-paperpage-region" style={{ left: region.x0 * k, top: region.y0 * k, width: (region.x1 - region.x0) * k, height: (region.y1 - region.y0) * k }} />
         )}

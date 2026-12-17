@@ -34,6 +34,26 @@ export function chromLimits(meta, chr) {
   return c ? [1, c.n * meta.binSize] : null;
 }
 
+/**
+ * The range a panel's data zoom may cover: the range its axis prints, clipped to the chromosome. The zoom stays inside
+ * the printed panel, so the canvas never shows a different locus than the figure's own axis labels and gene marks.
+ * Returns null when the chromosome is not in the 100 kb matrix.
+ */
+export function panelLimits(meta, chr, axis) {
+  const lim = chromLimits(meta, chr);
+  if (!lim) return null;
+  const from = Number(axis?.from);
+  const to = Number(axis?.to);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return lim;
+  return [Math.max(lim[0], Math.min(from, to)), Math.min(lim[1], Math.max(from, to))];
+}
+
+/** True when a window already covers the whole of `limits` (zooming out further has nowhere to go). */
+export function atFullWindow(win, limits, tol = 1000) {
+  if (!limits) return false;
+  return win.from <= limits[0] + tol && win.to >= limits[1] - tol;
+}
+
 /** Zoom a window by `factor` (< 1 zooms in) about a point at fraction `at` of the window; clamped to limits and a minimum span. */
 export function zoomWindow(win, factor, at, limits, minSpan = 200000) {
   const span = win.to - win.from;

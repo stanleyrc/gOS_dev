@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { Typography } from "antd";
 import { casePath, tryGet } from "../../../redux/singleCell/loaders";
-import { chromLimits, cnPixels, panWindow, parseCnBinnedMeta, windowLabel, zoomWindow } from "../../../helpers/singleCell/paperCnZoom";
+import { atFullWindow, cnPixels, panelLimits, panWindow, parseCnBinnedMeta, windowLabel, zoomWindow } from "../../../helpers/singleCell/paperCnZoom";
 import { paperCnRgb } from "../../../helpers/singleCell/paperPalette";
 
 const { Text } = Typography;
@@ -28,7 +28,8 @@ export function loadCn100(dataset, patient) {
 /**
  * A figure CN heatmap made zoomable in place: a canvas over the panel's exact rectangle, the same rows (cells, top to
  * bottom) and colours (the paper's CN scale), redrawn from the 100 kb bins at the device pixel ratio for the current
- * window. Wheel zooms about the pointer, drag pans, double-click goes back to the PDF.
+ * window, inside the range the panel prints. Wheel zooms about the pointer (zooming out past the printed range goes
+ * back to the PDF), drag pans, double-click goes back to the PDF.
  * region: sidecar rows region with a genome axis; k: px per pt; win: { from, to } | null (null = the panel's own range).
  */
 export default function CnZoomLayer({ region, k, win, onWindow, onClose }) {
@@ -77,18 +78,23 @@ export default function CnZoomLayer({ region, k, win, onWindow, onClose }) {
   useEffect(() => {
     const cv = ref.current;
     if (!cv || !data) return undefined;
-    const lim = chromLimits(data.meta, chr);
+    const lim = panelLimits(data.meta, chr, region.axis);
     const onWheel = (e) => {
       e.preventDefault();
+      // zooming out past the panel's printed range goes back to the figure, the inverse of the scroll that opened it
+      if (e.deltaY > 0 && atFullWindow(curRef.current, lim)) {
+        onClose();
+        return;
+      }
       const r = cv.getBoundingClientRect();
       onWindow(zoomWindow(curRef.current, Math.exp(e.deltaY * 0.0015), (e.clientX - r.left) / r.width, lim));
     };
     cv.addEventListener("wheel", onWheel, { passive: false });
     return () => cv.removeEventListener("wheel", onWheel);
-  }, [data, chr, onWindow]);
+  }, [data, chr, region.axis, onWindow, onClose]);
   const drag = useRef(null);
   if (status === "none") return null;
-  const lim = data ? chromLimits(data.meta, chr) : null;
+  const lim = data ? panelLimits(data.meta, chr, region.axis) : null;
   return (
     <>
       <canvas

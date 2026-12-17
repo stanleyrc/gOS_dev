@@ -1,4 +1,4 @@
-import { chromLimits, cnPixels, panWindow, parseCnBinnedMeta, windowBins, windowLabel, zoomWindow } from "./paperCnZoom";
+import { atFullWindow, chromLimits, cnPixels, panelLimits, panWindow, parseCnBinnedMeta, windowBins, windowLabel, zoomWindow } from "./paperCnZoom";
 
 const meta = parseCnBinnedMeta({
   cells: ["a", "b"],
@@ -20,6 +20,17 @@ describe("paper CN zoom", () => {
     expect(zoomWindow({ from: 0, to: 100 }, 0.01, 0.5, [0, 1000], 50)).toEqual({ from: 25, to: 75 });
     expect(panWindow({ from: 100, to: 200 }, 10, [0, 300])).toEqual({ from: 200, to: 300 });
     expect(windowLabel("7", { from: 50e6, to: 57e6 })).toBe("chr7:50.0–57.0 Mb");
+  });
+  it("keeps the data zoom inside the range the panel prints", () => {
+    expect(panelLimits(meta, "7", { type: "genome", chr: "7", from: 120, to: 240 })).toEqual([120, 240]);
+    expect(panelLimits(meta, "7", { from: 0, to: 1e9 })).toEqual([1, 300]); // never past the chromosome
+    expect(panelLimits(meta, "7", null)).toEqual([1, 300]); // no printed range: the whole chromosome
+    expect(panelLimits(meta, "X", { from: 1, to: 2 })).toBeNull();
+    // zooming out stops at the printed range instead of showing the rest of the chromosome
+    expect(zoomWindow({ from: 150, to: 210 }, 4, 0.5, [120, 240], 10)).toEqual({ from: 120, to: 240 });
+    expect(atFullWindow({ from: 120, to: 240 }, [120, 240], 0)).toBe(true);
+    expect(atFullWindow({ from: 150, to: 210 }, [120, 240], 0)).toBe(false);
+    expect(atFullWindow({ from: 120, to: 240 }, null)).toBe(false);
   });
   it("paints rows of cells across the window, missing transparent", () => {
     // cell-major: a = [1,1, 2,3,65535], b = [0,0, 5,5,5]

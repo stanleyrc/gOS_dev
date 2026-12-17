@@ -1,5 +1,5 @@
 import { parseSidecar } from "./paperSidecar";
-import { figureControls, fieldControls, highlightFieldMarks, liveCellsOnPlot, livePatients, panelZooms, regionAtPoint, regionZoom, zoomTarget } from "./paperAxes";
+import { figureControls, fieldControls, highlightFieldMarks, liveCellsOnPlot, livePatients, panelZooms, regionAtPoint, regionColumns, regionZoom, zoomTarget } from "./paperAxes";
 import { lensIsHome, lensOn, lensPan, lensToPage, lensView, lensZoom, pinchFactor } from "./paperZoom";
 
 const plot = (panel, id, x, y, marks, extra = {}) => ({ panel, id, kind: "plot", x, y, w: 100, h: 50, xscale: { range: [0, 10] }, yscale: { range: [0, 5] }, marks, ...extra });
@@ -9,6 +9,9 @@ const sidecar = parseSidecar({
     { panel: "b", id: "snv", kind: "rows", x: 100, y: 10, w: 200, h: 100, rows: ["c1", "c2"], patient: "P1", cols: { ids: ["1:1", "1:2", "1:3"] } },
     { panel: "b", id: "cn", kind: "rows", x: 320, y: 10, w: 100, h: 100, rows: ["c1", "c2"], patient: "P1", axis: { type: "genome", chr: "1", from: 0, to: 100 } },
     { panel: "b", id: "clade", kind: "rows", x: 60, y: 10, w: 10, h: 100, rows: ["c1", "c2"], patient: "P1" },
+    // an SNV block whose sidecar gives the column count but not the site ids (sync v1214 onwards)
+    { panel: "b", id: "block", kind: "rows", x: 420, y: 10, w: 20, h: 100, rows: ["c1", "c2"], patient: "P1", cols: { n: 2913 } },
+    { panel: "b", id: "fixed", kind: "rows", x: 75, y: 10, w: 10, h: 100, rows: ["c1", "c2"], patient: "P1", zoom: "none" },
     plot("c", "sc", 10, 200, [{ type: "points", x: [1, 2, 3], y: [1, 2, 3], fields: { patient: ["A", "B", "A"], gene: ["EGFR", "EGFR", "MDM2"] } }]),
     plot("d", "ov", 200, 200, [{ type: "points", x: [1], y: [1], fields: { patient: ["A"] } }], { zoom: "x" }),
   ],
@@ -16,15 +19,23 @@ const sidecar = parseSidecar({
 });
 
 describe("region zoom axes", () => {
-  test("matrices and genome heatmaps zoom columns only, strips do not, plots are free, sidecar overrides", () => {
+  test("matrices and genome heatmaps zoom columns only, plots are free, sidecar overrides", () => {
     const z = Object.fromEntries(sidecar.regions.map((r) => [r.id, regionZoom(r)]));
-    expect(z).toEqual({ snv: "x", cn: "x", clade: "none", sc: "xy", ov: "x" });
-    expect(panelZooms(sidecar, "B").map((p) => p.zoom)).toEqual(["x", "x", "none"]);
+    expect(z).toEqual({ snv: "x", cn: "x", clade: "xy", block: "x", fixed: "none", sc: "xy", ov: "x" });
+    expect(panelZooms(sidecar, "B").map((p) => p.zoom)).toEqual(["x", "x", "xy", "x", "none"]);
+  });
+  test("a column count without the site ids is still a column matrix", () => {
+    expect(regionColumns({ cols: { n: 2913 } })).toBe(2913);
+    expect(regionColumns({ cols: { ids: ["a", "b"] } })).toBe(2);
+    expect(regionColumns({ cols: { n: 1 } })).toBe(1); // a single column: nothing to zoom along
+    expect(regionColumns({})).toBe(0);
+    expect(regionZoom({ kind: "rows", cols: { n: 1 } })).toBe("xy");
   });
   test("zoom target clips one-axis zooms to the region and free zooms to the panel", () => {
     const panel = { x: 0, y: 0, w: 450, h: 120 };
     expect(zoomTarget(sidecar, 150, 50, panel)).toMatchObject({ mode: "x", rect: { x: 100, y: 10, w: 200, h: 100 } });
-    expect(zoomTarget(sidecar, 65, 50, panel)).toBeNull();
+    expect(zoomTarget(sidecar, 65, 50, panel)).toMatchObject({ mode: "xy", rect: panel }); // a strip with no columns zooms its panel
+    expect(zoomTarget(sidecar, 78, 50, panel)).toBeNull(); // zoom: "none" in the sidecar
     const pp = { x: 0, y: 190, w: 150, h: 80 };
     expect(zoomTarget(sidecar, 50, 220, pp)).toMatchObject({ mode: "xy", rect: pp });
     expect(zoomTarget(sidecar, 440, 400, pp)).toMatchObject({ mode: "xy", rect: pp }); // outside every region: panel, free
