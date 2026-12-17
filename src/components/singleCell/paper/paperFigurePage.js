@@ -34,6 +34,7 @@ import { selectCells, selectedIds, selectionGroups, selectionText } from "../../
 import { colIndexAt, graphInWindow, regionWindows, snvAt } from "../../../helpers/singleCell/paperZoom";
 import { livePanel, livePanels, liveStart } from "../../../helpers/singleCell/paperLiveView";
 import { clickSelect, explorerPanels, parseExplorer } from "../../../helpers/singleCell/paperExplorer";
+import { cellsUrl } from "../../../helpers/singleCell/selectionLink";
 
 const InteractiveSlot = React.lazy(() => import("./interactiveSlot"));
 const PatientLiveView = React.lazy(() => import("./patientLiveView"));
@@ -50,11 +51,9 @@ function linkedMarks(sidecar, ids) {
 }
 const fmtVal = (v) => (typeof v === "number" ? (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100) : `${v}`);
 
-// cellsUrl now lives in helpers/singleCell/selectionLink.js so the figure
-// panels' shared cell selection can build the same link; re-exported here for
-// the call sites that already import it from this module.
-import { cellsUrl } from "../../../helpers/singleCell/selectionLink";
-
+// cellsUrl lives in helpers/singleCell/selectionLink.js so the figure panels'
+// shared cell selection can build the same link; re-exported for the call
+// sites that import it from this module.
 export { cellsUrl };
 
 const download = (text, name) => {
