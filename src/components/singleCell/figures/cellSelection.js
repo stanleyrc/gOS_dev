@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { Button, Space, Tag, Tooltip, Typography } from "antd";
-import { CloseOutlined, ExpandOutlined } from "@ant-design/icons";
+import { CloseOutlined, ExpandOutlined, SelectOutlined } from "@ant-design/icons";
+import { selectionUrl } from "../../../helpers/singleCell/selectionLink";
 
 const { Text } = Typography;
 
@@ -43,6 +44,23 @@ export function useSelectedIn(patient) {
   return selection && selection.patient === patient ? selection.cells : null;
 }
 
+/**
+ * Open the selected cells in their patient's own Single-Cell tab (tree, clade
+ * labels and the per-cell graphs), carried there as a saved group so only
+ * those cells are selected. A real link, so it can be opened in a new tab.
+ */
+export function OpenInPatientButton({ selection, size = "small", block = false }) {
+  const href = selectionUrl(selection);
+  if (!href) return null;
+  return (
+    <Tooltip title={`Open ${selection.patient} with these ${selection.cells.size} cells selected: the tree and clades, then the per-cell graphs`}>
+      <Button size={size} block={block} icon={<SelectOutlined />} href={href} target="_blank" rel="noopener noreferrer">
+        Open in patient view
+      </Button>
+    </Tooltip>
+  );
+}
+
 /** Sticky bar: what is selected, open the popup, clear. */
 export function SelectionBar() {
   const { selection, clear, open, setOpen } = useCellSelection();
@@ -57,6 +75,7 @@ export function SelectionBar() {
           <Button size="small" type="primary" icon={<ExpandOutlined />} onClick={() => setOpen(true)}>
             View cells
           </Button>
+          <OpenInPatientButton selection={selection} />
           <Tooltip title="Clear the selection (Esc)">
             <Button size="small" icon={<CloseOutlined />} onClick={clear} />
           </Tooltip>

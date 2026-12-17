@@ -19,7 +19,7 @@ import { dockBelow, focusWindows, loadedFor, tagLoaded } from "../../../helpers/
 import SnvLensLayer, { loadSnvLookup } from "./snvLensLayer";
 import { cellListMarks, clickHint, entityOf, clickTarget, highlightRects, hitAt, markPositions, panelTables, paperLinkUrl, parseSidecar, plotHitAt, rowBand, rowsBetween, selectionTable, sidecarExtras, tableTsv, toPage, visibleFields } from "../../../helpers/singleCell/paperSidecar";
 import { applyPaperTokens, paperTokensVersion } from "../../../helpers/singleCell/paperPalette";
-import { encodeGroups } from "../../../helpers/singleCell/savedGroups";
+
 import { cellFromLabel, lensContains, lensToDisplay, lensIsHome, lensOn, lensPan, lensToPage, lensView, lensZoom, marksInBox, nearestJunction, pinchFactor, regionWindow } from "../../../helpers/singleCell/paperZoom";
 import { controlKey, figureControls, liveCellsOnPlot, livePatients, zoomTarget } from "../../../helpers/singleCell/paperAxes";
 import { STATE_SCORES_FILE, parseStateScores } from "../../../helpers/singleCell/paperPanels";
@@ -51,19 +51,12 @@ function linkedMarks(sidecar, ids) {
 }
 const fmtVal = (v) => (typeof v === "number" ? (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100) : `${v}`);
 
-/** gOS link that opens a patient's Single-Cell tab with these cells selected (saved group carried in the URL), optionally at a locus. */
-export function cellsUrl(patient, cells, name, locus = null) {
-  const p = new URLSearchParams(window.location.search);
-  ["scview", "figmode", "figpanel", "figpatient", "scsel", "scgroups", "location"].forEach((k) => p.delete(k));
-  p.set("report", patient);
-  p.set("tab", "7");
-  if (cells?.length) {
-    p.set("scgroups", encodeGroups({ [patient]: [{ name, cells }] }));
-    p.set("scsel", name);
-  }
-  if (locus) p.set("location", `${locus.chr}:${locus.from}-${locus.chr}:${locus.to}`);
-  return `${window.location.pathname}?${p.toString()}`;
-}
+// cellsUrl now lives in helpers/singleCell/selectionLink.js so the figure
+// panels' shared cell selection can build the same link; re-exported here for
+// the call sites that already import it from this module.
+import { cellsUrl } from "../../../helpers/singleCell/selectionLink";
+
+export { cellsUrl };
 
 const download = (text, name) => {
   const url = URL.createObjectURL(new Blob([text], { type: "text/tab-separated-values;charset=utf-8" }));
@@ -599,7 +592,7 @@ function PaperFigureInteractive({ label, navLabel = null }) {
     const top = above >= 0 ? above : below;
     const w = Math.min(width, Math.max(620, region.w * k));
     const left = Math.max(0, Math.min(region.x * k, width - w));
-    const href = cellsUrl(graphFocus.patient, [graphFocus.cell], graphFocus.cell, wins[0]);
+    const href = cellsUrl(graphFocus.patient, [graphFocus.cell], graphFocus.cell, { locus: wins[0] });
     return (
       <div
         className="sc-cellgraph-dock"
