@@ -1,0 +1,283 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { Alert, Button, Card, Checkbox, Select, Skeleton, Space, Tag, Typography } from "antd";
+import AbHeatmap, { AXIS_H, TITLE_H } from "../../components/singleCell/graphAb/abHeatmap";
+import AbCellTracks from "../../components/singleCell/graphAb/abCellTracks";
+import AbTable from "../../components/singleCell/graphAb/abTable";
+import { useAbCells, useAbMatrix, useGraphAb } from "../../components/singleCell/graphAb/useGraphAb";
+import PhylogenyCanvas from "../../components/singleCell/phylogenyCanvas";
+import HeatmapLegend from "../../components/singleCell/heatmapLegend";
+import GeneSearchBox from "../../components/genes/geneSearchBox";
+import Wrapper from "../../components/singleCell/index.style";
+import useContainerWidth from "../../components/singleCell/useContainerWidth";
+import usePixelRatio from "../../components/singleCell/usePixelRatio";
+import useCellLabels from "../../components/singleCell/useCellLabels";
+import singleCellActions, { SC_MAX_TRACK_CELLS } from "../../redux/singleCell/actions";
+import settingsActions from "../../redux/settings/actions";
+import { DIFF_STEPS, abRows, diffColorer, isTestLayer, placeDomain, placesFor, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
+import { binLabel, chromosomeSpans, cnColorer, domainExtents, genomicColumnLookup, genomicTicks, normalizePalette, panDomain, wheelZoomFactor, zoomDomain } from "../../helpers/singleCell/matrix";
+
+const { Text } = Typography;
+const GAP = 8; // px between side-by-side windows
+const PANEL_GAP = 14;
+
+/**
+ * Graph A/B: the genome graphs in use (A) and the new ones (B) of the same cells, on the report's tree. Heat maps share
+ * rows, window and color scale; a click on a cell stacks its coverage with both graphs.
+ */
+export default function SingleCellGraphAbTab() {
+  const dispatch = useDispatch();
+  const { dataset, chromoBins, domains, defaultDomain, genomeLength, zoomedByCmd } = useSelector((s) => s.Settings);
+  const { patient, cells, cloneColors, selectedCellIds, palette } = useSelector((s) => s.SingleCell);
+  const genesState = useSelector((s) => s.Genes);
+  const report = patient?.caseReportId;
+  const data = useGraphAb(dataset, report);
+  const matrix = useAbMatrix(data, chromoBins);
+  const [boxRef, boxWidth] = useContainerWidth(1200);
+  const pixelRatio = usePixelRatio();
+  const { label } = useCellLabels();
+  const [views, setViews] = useState(() => viewsFromSearch(window.location.search));
+  const [behind, setBehind] = useState(true);
+  const [picked, setPicked] = useState([]);
+  const [hover, setHover] = useState(null);
+
+  const changeViews = (next) => {
+    setViews(next);
+    const { pathname, search, hash } = window.location;
+    window.history.replaceState(window.history.state, "", `${pathname}${viewsToSearch(search, next)}${hash}`);
+  };
+
+  /* ---- shared genome window ---- */
+  const pending = useRef(null);
+  const frame = useRef(null);
+  useEffect(() => {
+    pending.current = null;
+  }, [domains]);
+  useEffect(() => () => frame.current && cancelAnimationFrame(frame.current), []);
+  const bounds = useMemo(() => [1, genomeLength || defaultDomain?.[1] || 1], [genomeLength, defaultDomain]);
+  const go = (d) => dispatch(settingsActions.updateDomains(d));
+  const change = (x, width, fn) => {
+    const now = pending.current || domains;
+    const ext = domainExtents(now, width, GAP);
+    const k = ext.findIndex(([a, b]) => x >= a && x < b);
+    if (k < 0) return;
+    const next = [...now];
+    next[k] = fn(now[k], ext[k]);
+    pending.current = next;
+    if (frame.current) return;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      if (pending.current) go(pending.current);
+    });
+  };
+  const onDrag = ({ dx, startX }, width) => change(startX, width, (d, [a, b]) => panDomain(d, (-dx * (d[1] - d[0])) / (b - a), bounds));
+  const onWheelZoom = (e, width) => change(e.x, width, (d, [a, b]) => zoomDomain(d, d[0] + ((e.x - a) / (b - a)) * (d[1] - d[0]), wheelZoomFactor(e), bounds));
+  const toChromosome = (c) => chromoBins[c] && go([[chromoBins[c].startPlace, chromoBins[c].endPlace]]);
+
+  /* ---- rows: the tree's tips; selection is shared with the other tabs ---- */
+  const tips = useMemo(() => (data.status === "ok" ? data.tree.leaves : []), [data]);
+  const rowMap = useMemo(() => {
+    if (data.status !== "ok") return [];
+    const at = new Map(data.rows.map((id, k) => [id, k]));
+    return tips.map((id) => at.get(id) ?? -1);
+  }, [data, tips]);
+  const cellById = useMemo(() => new Map(cells.map((c) => [c.cell_id, c])), [cells]);
+  const cladeOf = (id) => cellById.get(id)?.clone_id ?? null;
+  const selected = useMemo(() => new Set(selectedCellIds), [selectedCellIds]);
+  const selectedRows = useMemo(() => new Set(tips.map((id, k) => (selected.has(id) ? k : -1)).filter((k) => k >= 0)), [tips, selected]);
+  const select = (ids) => dispatch(singleCellActions.updateSelection(ids));
+  const toggle = (id) => select(selected.has(id) ? selectedCellIds.filter((c) => c !== id) : [...selectedCellIds, id]);
+
+  /* ---- drawing ---- */
+  const shownViews = views;
+  const height = Math.max(320, Math.min(760, tips.length * 6));
+  const treeW = 210;
+  const n = shownViews.length;
+  const panelW = Math.max(120, Math.floor((boxWidth - treeW - PANEL_GAP * n) / Math.max(1, n)));
+  const cols = useMemo(() => (matrix ? genomicColumnLookup(matrix.bins.index, domains, panelW * pixelRatio, GAP * pixelRatio).cols : null), [matrix, domains, panelW, pixelRatio]);
+  const extents = useMemo(() => domainExtents(domains, panelW, GAP), [domains, panelW]);
+  const axis = useMemo(() => chromosomeSpans(chromoBins || {}, extents), [chromoBins, extents]);
+  const ticks = useMemo(() => genomicTicks(chromoBins || {}, extents), [chromoBins, extents]);
+  const missingHex = normalizePalette(palette, palette?.preset).missing;
+  const colorers = useMemo(() => {
+    if (!matrix) return {};
+    const cnColor = cnColorer(palette, "total");
+    const diff = diffColorer(missingHex);
+    const { A, B } = matrix.read;
+    return {
+      A: (r, c) => cnColor(A(rowMap[r], c)),
+      B: (r, c) => cnColor(B(rowMap[r], c)),
+      D: (r, c) => diff(B(rowMap[r], c) - A(rowMap[r], c)),
+    };
+  }, [matrix, palette, missingHex, rowMap]);
+  const marks = useMemo(() => {
+    const out = [];
+    picked.forEach((name) => {
+      const i = (genesState.geneTitles || []).indexOf(name);
+      if (i < 0) return;
+      extents.forEach(([a, b, d]) => {
+        const at = (g) => a + ((g - d[0]) / (d[1] - d[0])) * (b - a);
+        if (genesState.genesEndPoint[i] >= d[0] && genesState.genesStartPoint[i] <= d[1]) out.push({ name, x0: Math.max(a, at(genesState.genesStartPoint[i])), x1: Math.min(b, at(genesState.genesEndPoint[i])) });
+      });
+    });
+    return out;
+  }, [picked, genesState, extents]);
+
+  const rows = useMemo(
+    () => (data.status === "ok" ? abRows(data.ab.cells, tips, (id) => cellById.get(id)?.clone_id ?? null) : []),
+    [data, tips, cellById]
+  );
+  const trackIds = useMemo(() => tips.filter((id) => selected.has(id)).slice(0, SC_MAX_TRACK_CELLS), [tips, selected]);
+  const files = useAbCells(dataset, report, data.status === "ok" ? data.ab : null, trackIds, chromoBins);
+  const graphLanes = useMemo(() => {
+    const g = ["A", "B"].filter((k) => views.includes(k));
+    return g.length ? g : ["A", "B"];
+  }, [views]);
+
+  if (data.status === "loading") return <Skeleton active />;
+  if (data.status !== "ok") {
+    return <Alert type="info" showIcon message={`Graph comparison not available (${data.status === "missing" ? "no graph_ab.json has been exported for this patient" : data.error})`} />;
+  }
+  const { ab } = data;
+  const { A: layerA, B: layerB } = ab.layers;
+  const titles = { A: `A: ${layerA?.label || "in use"}`, B: `B: ${layerB?.label || "new"}`, D: "Difference (B - A)" };
+  const places = placesFor(ab.patient || report, data.windows);
+  const notInTree = [...ab.cells.keys()].filter((id) => !tips.includes(id)).length;
+  const noB = rows.filter((r) => !r.B).length;
+
+  return (
+    <Wrapper>
+      <Card size="small">
+        <Space wrap size={[10, 6]} style={{ marginBottom: 8 }}>
+          {isTestLayer(layerB) && <Tag color="orange" style={{ fontSize: 13, padding: "2px 8px" }} data-ab-status>B: Test graphs, not the final refit</Tag>}
+          {layerB?.note && <Text>{layerB.note}</Text>}
+          {ab.updated && <Text type="secondary">Updated {ab.updated.replace("T", " ").slice(0, 16)}</Text>}
+        </Space>
+        <Space wrap size={[8, 6]} style={{ marginBottom: 8, display: "flex" }}>
+          <Button size="small" onClick={() => defaultDomain && go([defaultDomain])}>Whole genome</Button>
+          <Select size="small" style={{ width: 130 }} placeholder="Chromosome" value={null} onChange={toChromosome} options={Object.keys(chromoBins).map((c) => ({ value: c, label: `chr${c}` }))} />
+          <GeneSearchBox picked={picked} onPicked={setPicked} />
+          {places.map((p) => (
+            <Button key={p.label} size="small" type="primary" ghost data-ab-place={p.label} onClick={() => { const d = placeDomain(p, chromoBins); if (d) go([d]); }}>
+              {p.label} ({p.chr}:{+(p.start / 1e6).toFixed(1)}-{+(p.end / 1e6).toFixed(1)} Mb)
+            </Button>
+          ))}
+        </Space>
+        <div ref={boxRef} style={{ position: "relative" }}>
+          <div style={{ display: "flex", gap: PANEL_GAP }}>
+            <div style={{ width: treeW, paddingTop: TITLE_H, flex: "none" }}>
+              <PhylogenyCanvas
+                layout={data.tree}
+                nRows={tips.length}
+                width={treeW}
+                height={height}
+                leafClones={tips.map(cladeOf)}
+                cloneColors={cloneColors}
+                selectedRows={selectedRows}
+                hoverRow={hover?.row ?? null}
+                pixelRatio={pixelRatio}
+                onSelectRange={([a, b]) => select(tips.slice(a, b + 1))}
+              />
+              <div style={{ height: AXIS_H }} />
+            </div>
+            {matrix && shownViews.map((k) => (
+              <AbHeatmap
+                key={k}
+                id={k}
+                title={titles[k]}
+                width={panelW}
+                height={height}
+                nRows={tips.length}
+                cols={cols}
+                colorAt={colorers[k]}
+                axis={axis}
+                ticks={ticks}
+                marks={marks}
+                selected={selectedRows}
+                pixelRatio={pixelRatio}
+                wheelNeedsModifier={Boolean(zoomedByCmd)}
+                onHover={(id, hit) => setHover(hit.row >= 0 ? hit : null)}
+                onLeave={() => setHover(null)}
+                onClick={(hit) => toggle(tips[hit.row])}
+                onDrag={onDrag}
+                onWheelZoom={onWheelZoom}
+                onChromosome={toChromosome}
+              />
+            ))}
+            {!n && <Text type="secondary" style={{ paddingTop: TITLE_H }}>Check A, B or the difference below to show a heat map.</Text>}
+          </div>
+          <div style={{ minHeight: 22, fontSize: 13 }} data-ab-readout>
+            {hover && matrix && tips[hover.row] ? (() => {
+              const id = tips[hover.row];
+              const a = matrix.read.A(rowMap[hover.row], hover.col);
+              const b = matrix.read.B(rowMap[hover.row], hover.col);
+              const show = (v) => (Number.isFinite(v) ? v : "not available");
+              const c = ab.cells.get(id);
+              return `${label(id)}${cladeOf(id) ? ` (${cladeOf(id)})` : ""}, ${binLabel(matrix.bins.index, hover.col)}: A ${show(a)}, B ${show(b)}${Number.isFinite(b - a) ? `, difference ${b - a > 0 ? "+" : ""}${b - a}` : ""}${c && !c.B ? `. No B graph: ${c.bMissing}` : ""}`;
+            })() : <Text type="secondary">Point at a cell for its CN in both graphs. Click cells to stack their coverage and graphs below; wheel to zoom, drag to move.</Text>}
+          </div>
+        </div>
+        <Checkbox.Group value={views} onChange={changeViews} style={{ margin: "6px 0 8px" }} data-ab-views>
+          {["A", "B", "D"].map((k) => <Checkbox key={k} value={k} data-ab-view={k} style={{ fontSize: 14 }}>{titles[k]}</Checkbox>)}
+        </Checkbox.Group>
+        {(views.includes("A") || views.includes("B")) && <HeatmapLegend type="cn" palette={palette} cloneColors={cloneColors} />}
+        {views.includes("D") && (
+          <div className="sc-legend-group" data-ab-diff-legend style={{ marginTop: 4 }}>
+            <Text strong style={{ marginRight: 8 }}>Difference (B - A), CN</Text>
+            {[...DIFF_STEPS, { color: missingHex, label: "no graph in A or B" }].map((s) => (
+              <span key={s.label} style={{ marginRight: 10, whiteSpace: "nowrap" }}>
+                <span style={{ display: "inline-block", width: 14, height: 12, background: s.color, border: "1px solid #bbb", marginRight: 4, verticalAlign: "-1px" }} />
+                <Text type="secondary">{s.label}</Text>
+              </span>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card size="small" style={{ marginTop: 10 }} title={<span data-ab-summary>{summaryLine(ab.summary)}</span>}>
+        <Text type="secondary">
+          {ab.summary?.rule ? `${ab.summary.rule} ` : ""}
+          {noB > 0 ? `${noB} of the ${rows.length} cells on the tree have no B graph. ` : ""}
+          {notInTree > 0 ? `${notInTree} cells of the export are not on the tree and are not listed.` : ""}
+        </Text>
+        <AbTable rows={rows} selected={selected} onToggle={toggle} />
+      </Card>
+
+      <Card
+        size="small"
+        style={{ marginTop: 10 }}
+        title="Selected cells: coverage and both graphs"
+        extra={
+          <Space>
+            <Checkbox checked={behind} onChange={(e) => setBehind(e.target.checked)}>Coverage behind the graphs</Checkbox>
+            <Button size="small" disabled={!selectedCellIds.length} onClick={() => select([])}>Clear selection</Button>
+          </Space>
+        }
+      >
+        {!trackIds.length && <Text type="secondary">Click cells in the heat map or in the table.</Text>}
+        {trackIds.length > 0 && <Text type="secondary">Segments in chromosome colors at their CN; red arcs are junctions; blue dashed stubs with a dot are loose ends.</Text>}
+        {selectedRows.size > SC_MAX_TRACK_CELLS && <div><Text type="warning">{`${selectedRows.size} cells selected; the first ${SC_MAX_TRACK_CELLS} in tree order are drawn.`}</Text></div>}
+        {trackIds.map((id) => (
+          <AbCellTracks
+            key={id}
+            cellId={id}
+            record={ab.cells.get(id) || { bMissing: "not in the export" }}
+            files={files[id]}
+            layers={ab.layers}
+            shown={graphLanes}
+            domains={domains}
+            chromoBins={chromoBins}
+            width={boxWidth}
+            behind={behind}
+            clade={cladeOf(id) != null ? { name: cladeOf(id), color: cloneColors[cladeOf(id)] } : null}
+            geneNames={picked}
+            wheelNeedsModifier={Boolean(zoomedByCmd)}
+            onDrag={onDrag}
+            onWheelZoom={onWheelZoom}
+            onRemove={toggle}
+          />
+        ))}
+      </Card>
+    </Wrapper>
+  );
+}

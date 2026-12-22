@@ -126,6 +126,8 @@ export const getDetailTabAvailability = (state = {}) => {
     // Tab 21: track browser (stacked per-cell graph + coverage tracks on a shared locus; brief cu)
     // (per dataset: scDefaults.trackBrowser)
     21: Boolean(datasetFeature(state.Settings?.dataset, "trackBrowser") && state.SingleCell?.patient != null && state.SingleCell?.missing !== true && (state.SingleCell?.cells || []).length > 0),
+    // Tab 22: graph A/B (graphs in use and new graphs side by side; per dataset: scDefaults.graphAb)
+    22: Boolean(datasetFeature(state.Settings?.dataset, "graphAb") && state.SingleCell?.patient != null && state.SingleCell?.missing !== true && (state.SingleCell?.cells || []).length > 0),
     // Tab 18: compare phylogenies; only for patients with an exported trees/index.json listing another tree
     18: Boolean(state.SingleCell?.patient != null && state.SingleCell?.missing !== true && (state.SingleCell?.cells || []).length > 0 && usableTrees(state.SingleCell?.altTrees?.data).length > 1),
   };

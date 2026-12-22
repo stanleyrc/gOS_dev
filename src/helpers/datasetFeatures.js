@@ -16,10 +16,11 @@
 //   tbSmoothZoom  Track Browser: smooth wheel / drag zoom (one redraw per frame, CSS preview for one window)
 //   hideUnavailableSummary  report header: single-cell summary strip fields that are "not available (...)" and bulk
 //                 summary fields without a value (N/A) are left out (Purity/Ploidy stays)
+//   graphAb       the Graph A/B tab (22): two sets of genome graphs of the same cells side by side (graph_ab.json)
 // Graph-picker reports (metadata graph_picker) always get the two Track Browser features.
 export const DATASET_FEATURES = [
   "homeSamples", "homeDedupe", "finalClades", "ampliconZoom", "trackBrowser", "fitRows", "sampleLabels", "pinPatientColumn",
-  "cnHighRamp", "hicRawDefault", "cardWrap", "tbTrackToggles", "tbSmoothZoom", "hideUnavailableSummary", "homeCohort",
+  "cnHighRamp", "hicRawDefault", "cardWrap", "tbTrackToggles", "tbSmoothZoom", "hideUnavailableSummary", "homeCohort", "graphAb",
 ];
 
 /** Whether a dataset opted in to `name` (scDefaults[name] === true). */

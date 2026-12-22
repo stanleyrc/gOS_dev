@@ -447,7 +447,8 @@
         "tab18": "Compare Trees",
         "tab19": "Single-Cell Purity/Ploidy",
         "tab20": "Events",
-        "tab21": "Track browser"
+        "tab21": "Track browser",
+        "tab22": "Graph A/B"
       }
     },
     "detail-error-view": {
