@@ -164,7 +164,7 @@ export default function SingleCellGraphAbTab() {
           <GeneSearchBox picked={picked} onPicked={setPicked} />
           {places.map((p) => (
             <Button key={p.label} size="small" type="primary" ghost data-ab-place={p.label} onClick={() => { const d = placeDomain(p, chromoBins); if (d) go([d]); }}>
-              {p.label} ({p.chr}:{+(p.start / 1e6).toFixed(1)}-{+(p.end / 1e6).toFixed(1)} Mb)
+              {/^[0-9XY]+:/.test(p.label) ? `${p.label} Mb` : `${p.label} (${p.chr}:${+(p.start / 1e6).toFixed(1)}-${+(p.end / 1e6).toFixed(1)} Mb)`}
             </Button>
           ))}
         </Space>

@@ -3,7 +3,11 @@ import { Table } from "antd";
 import { nullsLast } from "../../../helpers/singleCell/graphAb";
 
 const f1 = (v) => (v == null ? "n/a" : `${+v.toFixed(1)}`);
-const signed = (v) => (v == null ? "n/a" : `${v > 0 ? "+" : ""}${+v.toFixed(1)}`);
+const signed = (v) => {
+  if (v == null) return "n/a";
+  const r = +v.toFixed(1);
+  return r > 0 ? `+${r}` : `${r || 0}`;
+};
 const gap = (v) => (v == null ? "n/a" : `${+(100 * v).toFixed(2)}%`);
 const VERDICT = { better: "better", same: "same", worse: "worse" };
 const VCOLOR = { better: "#237804", worse: "#cf1322" };
