@@ -24,7 +24,8 @@ export function useAbStrips({ rows, bars, cellById, cells }) {
   const layoutTheme = useSelector((s) => s.SingleCell.layout.theme);
   const cloneColors = useSelector((s) => s.SingleCell.cloneColors);
   const cfColors = useCfFieldColors();
-  const options = useMemo(() => ["clone_id", ...annotationOptionsOf(cells)], [cells]);
+  // "region" and "Region" hold the same region under two names: one entry per display name
+  const options = useMemo(() => ["clone_id", ...annotationOptionsOf(cells)].filter((f, i, all) => all.findIndex((g) => fieldLabel(g) === fieldLabel(f)) === i), [cells]);
   const shown = useMemo(() => bars.filter((b) => BAR_PLOIDY[b] || options.includes(b)), [bars, options]);
   const modal = useMemo(() => modalPloidy(rows.map((r) => ({ ploidy: r.A?.ploidy, normal: r.normal }))), [rows]);
   const max = useMemo(() => ploidyAxisMax(rows.flatMap((r) => [{ ploidy: r.A?.ploidy }, { ploidy: r.B?.ploidy }]), modal), [rows, modal]);
@@ -103,7 +104,7 @@ export function AbStripsLegend({ strips }) {
   return (
     <>
       {shown.some((f) => BAR_PLOIDY[f]) && modal != null && (
-        <Space size={4} wrap className="sc-legend">
+        <Space size={4} wrap className="sc-legend" style={{ marginRight: 16 }}>
           <Text strong type="secondary">Ploidy A, B</Text>
           <Swatch color={ploidyDeviationColor(-1.5)} text="below" />
           <Swatch color={ploidyDeviationColor(0)} text={`most common in A: ${modal.toFixed(2)}`} />
@@ -112,7 +113,7 @@ export function AbStripsLegend({ strips }) {
         </Space>
       )}
       {shown.filter((f) => !BAR_PLOIDY[f] && f !== "clone_id").map((f) => (
-        <Space key={f} size={4} wrap className="sc-legend">
+        <Space key={f} size={4} wrap className="sc-legend" style={{ marginRight: 16 }}>
           <Text strong type="secondary">{fieldLabel(f)}</Text>
           {Object.entries(levels[f] || {}).map(([level, color]) => <Swatch key={level} color={color} text={level} />)}
         </Space>
