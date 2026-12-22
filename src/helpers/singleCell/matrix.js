@@ -341,7 +341,8 @@ export function genomicColumnLookup(binIndex, domains, width, gap = 0) {
   extents.forEach(([px0, px1, d]) => {
     const span = px1 - px0;
     for (let x = px0; x < px1 && x < w; x += 1) {
-      const g = d[0] + ((x + 0.5 - px0) / span) * (d[1] - d[0]);
+      // whole bases: bins end at base e and start at e + 1, a position in between must not fall into a gap
+      const g = Math.floor(d[0] + ((x + 0.5 - px0) / span) * (d[1] - d[0]));
       cols[x] = binAt(binIndex, g);
     }
   });

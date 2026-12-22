@@ -1,4 +1,5 @@
 import { abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, combineBins, decodeU16, diffStep, filterRows, layerNote, layerReader, layerTag, nullsLast, parseGraphAb, placeDomain, placesFor, rowFilterFromSearch, rowFilterToSearch, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
+import { genomicColumnLookup } from "./matrix";
 import { getDetailTabAvailability } from "../detailTabAvailability";
 
 // synthetic genome: chr1 1-1000, chr2 1-500
@@ -80,6 +81,8 @@ test("fine windows replace the genome-wide bins they cover, without gaps or over
   for (let i = 1; i < spans.length; i += 1) expect(spans[i][0]).toBe(spans[i - 1][1] + 1);
   expect(spans[0][0]).toBe(1);
   expect(spans[spans.length - 1][1]).toBe(1500);
+  // no pixel falls between two adjacent bins
+  expect(Array.from(genomicColumnLookup(index, [[1, 1500]], 997).cols)).not.toContain(-1);
   const genome = Uint16Array.from({ length: 30 }, (_, i) => i);
   const fine = Uint16Array.from({ length: 20 }, (_, i) => 100 + i);
   fine[13] = 65535;
