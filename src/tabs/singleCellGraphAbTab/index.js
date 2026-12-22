@@ -46,7 +46,7 @@ export default function SingleCellGraphAbTab() {
   // cell names without the report prefix they all share
   const label = (id) => {
     const text = `${cellLabels.label(id)}`;
-    return text.startsWith(`${report}_`) ? text.slice(report.length + 1) : text;
+    return text.startsWith(`${report}_`) ? text.slice(report.length + 1).replace(/^_+/, "") : text;
   };
   const [views, setViews] = useState(() => viewsFromSearch(window.location.search));
   const [rowFilter, setRowFilter] = useState(() => rowFilterFromSearch(window.location.search));

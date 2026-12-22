@@ -63,7 +63,7 @@ export default function AbCellTracks({ cellId, name, record, files, layers, show
               <GeneTrack width={Math.max(100, width - PANEL_FRAME)} domains={domains} denseControls trimCollapsed exportName="graph-ab-genes" />
             </Card>
           </Col>
-          {showCoverage && <Col span={24}><TrackPlot {...plot} track="coverage" data={cov?.data} status={cov?.status || "loading"} error={cov?.error} /></Col>}
+          {showCoverage && <Col span={24}><TrackPlot {...plot} track="coverage" title={`Coverage · ${name}`} data={cov?.data} status={cov?.status || "loading"} error={cov?.error} /></Col>}
           {shown.map((k) => <Col span={24} key={k} data-ab-graph={k}>{graph(k)}</Col>)}
           {showCoverage && scaledCov && shown.includes("B") && (
             <Col span={24}><TrackPlot {...plot} track="coverage" data={scaledCov} title={`Coverage times ${scale.toFixed(2)}, the CN scale of graph B · ${name}`} /></Col>
