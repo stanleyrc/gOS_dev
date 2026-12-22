@@ -1,4 +1,4 @@
-import { abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, combineBins, decodeU16, diffStep, filterRows, layerNote, layerReader, layerTag, nullsLast, parseGraphAb, placeDomain, placesFor, rowFilterFromSearch, rowFilterToSearch, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
+import { abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, combineBins, decodeU16, diffStep, filterRows, layerNote, layerReader, layerTag, nullsLast, parseGraphAb, placeDomain, placesFor, rowFilterFromSearch, rowFilterToSearch, stripColumns, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
 import { genomicColumnLookup } from "./matrix";
 import { getDetailTabAvailability } from "../detailTabAvailability";
 
@@ -73,6 +73,11 @@ test("difference: a graph fitted at another ploidy is brought to the scale of A 
   expect(cnDiff(166, 339, { scale: 2 })).toBe(4);
   expect(cnDiff(2, 4, { scale: 2 })).toBe(0);
   expect(cnDiff(2, NaN, null)).toBeNaN();
+});
+
+test("bars beside the tree: spans follow each other, ploidy bars are three strips wide", () => {
+  expect(stripColumns(["ploidyA", "ploidyB", "state"], 12, 84)).toEqual([[0, 36], [36, 72], [72, 84]]);
+  expect(stripColumns(["state", "ploidyB"], 12 * 1.25, 60)).toEqual([[0, 15], [15, 60]]);
 });
 
 test("fine windows replace the genome-wide bins they cover, without gaps or overlaps", () => {

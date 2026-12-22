@@ -181,6 +181,18 @@ const isMulti = (event) => event.metaKey || event.ctrlKey;
  * Click a leaf or row to pull up that cell; Cmd/Ctrl-click adds or removes
  * cells; Shift-click selects a range; click an internal node for its clade.
  */
+/** Cell metadata fields that can be drawn as annotation strips (text fields with 2 to 24 levels). */
+export function annotationOptionsOf(cells) {
+  const keys = new Set();
+  cells.forEach((c) => Object.keys(c).forEach((k) => keys.add(k)));
+  return [...keys].filter((k) => {
+    if (NOT_ANNOTATIONS.has(k)) return false;
+    if (CF_FIELD_NAMES.has(k)) return true; // final clades: many levels, colored by cladeFieldColors
+    const values = new Set(cells.map((c) => c[k]).filter((v) => v != null && v !== "" && typeof v !== "object"));
+    return values.size >= 2 && values.size <= 24 && [...values].every((v) => typeof v === "string");
+  });
+}
+
 export default function CellHeatmapPanel() {
   const pt = usePlotTheme();
   // annotation strips: "not selected" / "no value" cells take the panel tint, not white
@@ -396,16 +408,7 @@ export default function CellHeatmapPanel() {
   };
   // Annotation strip: selection, clone, and the searched gene's expression when shown.
   // Metadata strips (e.g. GBM state, region) from the cells' manifest records.
-  const annotationOptions = useMemo(() => {
-    const keys = new Set();
-    cells.forEach((c) => Object.keys(c).forEach((k) => keys.add(k)));
-    return [...keys].filter((k) => {
-      if (NOT_ANNOTATIONS.has(k)) return false;
-      if (CF_FIELD_NAMES.has(k)) return true; // final clades: many levels, colored by cladeFieldColors
-      const values = new Set(cells.map((c) => c[k]).filter((v) => v != null && v !== "" && typeof v !== "object"));
-      return values.size >= 2 && values.size <= 24 && [...values].every((v) => typeof v === "string");
-    });
-  }, [cells]);
+  const annotationOptions = useMemo(() => annotationOptionsOf(cells), [cells]);
   const metadataFields = withQcColumn(layout.annotationFields, annotationOptions);
   // with final clades the default strips are the clade label + lineage only (the older named-clade / ecDNA strips stay in the field picker)
   if (!layout.annotationFieldsTouched && !cfDoc) defaultCladeEcdnaFields(annotationOptions).forEach((f) => { if (!metadataFields.includes(f)) metadataFields.push(f); });

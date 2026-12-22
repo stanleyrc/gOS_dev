@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Alert, Button, Card, Checkbox, Radio, Select, Skeleton, Space, Tag, Typography } from "antd";
 import AbHeatmap, { AXIS_H, TITLE_H } from "../../components/singleCell/graphAb/abHeatmap";
 import AbCellTracks from "../../components/singleCell/graphAb/abCellTracks";
+import { AbStrips, AbStripsLegend, AbStripsMenu, useAbStrips } from "../../components/singleCell/graphAb/abStrips";
 import AbTable from "../../components/singleCell/graphAb/abTable";
 import { useAbCells, useAbMatrix, useGraphAb } from "../../components/singleCell/graphAb/useGraphAb";
 import PhylogenyCanvas from "../../components/singleCell/phylogenyCanvas";
@@ -14,7 +15,8 @@ import usePixelRatio from "../../components/singleCell/usePixelRatio";
 import useCellLabels from "../../components/singleCell/useCellLabels";
 import singleCellActions, { SC_MAX_TRACK_CELLS } from "../../redux/singleCell/actions";
 import settingsActions from "../../redux/settings/actions";
-import { DIFF_STEPS, ROW_FILTERS, abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, diffColorer, filterRows, layerNote, layerTag, placeDomain, placesFor, rescaled, rowFilterFromSearch, rowFilterToSearch, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
+import { DEFAULT_BARS, DIFF_STEPS, ROW_FILTERS, abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, diffColorer, filterRows, layerNote, layerTag, placeDomain, placesFor, rescaled, rowFilterFromSearch, rowFilterToSearch, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
+import { fieldLabel } from "../../helpers/singleCell/fieldLabels";
 import { binLabel, chromosomeSpans, cnColorer, domainExtents, genomicColumnLookup, genomicTicks, normalizePalette, panDomain, wheelZoomFactor, zoomDomain } from "../../helpers/singleCell/matrix";
 
 const { Text } = Typography;
@@ -35,7 +37,7 @@ let linkUsed = false;
 export default function SingleCellGraphAbTab() {
   const dispatch = useDispatch();
   const { dataset, chromoBins, domains, defaultDomain, genomeLength, zoomedByCmd } = useSelector((s) => s.Settings);
-  const { patient, cells, cloneColors, selectedCellIds, palette } = useSelector((s) => s.SingleCell);
+  const { patient, cells, cloneColors, selectedCellIds, palette, layout } = useSelector((s) => s.SingleCell);
   const genesState = useSelector((s) => s.Genes);
   const report = patient?.caseReportId;
   const data = useGraphAb(dataset, report);
@@ -132,7 +134,15 @@ export default function SingleCellGraphAbTab() {
   const height = Math.max(320, Math.min(760, tips.length * 6));
   const treeW = 210;
   const n = shownViews.length;
-  const panelW = Math.max(120, Math.floor((boxWidth - treeW - PANEL_GAP * n) / Math.max(1, n)));
+  const stripRows = useMemo(
+    () => tips.map((id) => { const c = data.ab.cells.get(id); return { id, A: c?.A || null, B: c?.B || null, normal: cellById.get(id)?.clone_id === "Normal" }; }),
+    [tips, data, cellById]
+  );
+  const bars = Array.isArray(layout.abBars) ? layout.abBars : DEFAULT_BARS;
+  const strips = useAbStrips({ rows: stripRows, bars, cellById, cells });
+  const stripW = strips.width ? strips.width + PANEL_GAP : 0;
+  const labelRise = Math.max(0, strips.labelHeight - TITLE_H); // the bar names reach above the titles of the heat maps
+  const panelW = Math.max(120, Math.floor((boxWidth - treeW - stripW - PANEL_GAP * n) / Math.max(1, n)));
   const cols = useMemo(() => (matrix ? genomicColumnLookup(matrix.bins.index, domains, panelW * pixelRatio, GAP * pixelRatio).cols : null), [matrix, domains, panelW, pixelRatio]);
   const extents = useMemo(() => domainExtents(domains, panelW, GAP), [domains, panelW]);
   const axis = useMemo(() => chromosomeSpans(chromoBins || {}, extents), [chromoBins, extents]);
@@ -203,7 +213,7 @@ export default function SingleCellGraphAbTab() {
           ))}
         </Space>
         <div ref={boxRef} style={{ position: "relative" }}>
-          <div style={{ display: "flex", gap: PANEL_GAP }}>
+          <div style={{ display: "flex", gap: PANEL_GAP, paddingTop: labelRise }}>
             <div style={{ width: treeW, paddingTop: TITLE_H, flex: "none" }}>
               <PhylogenyCanvas
                 layout={data.tree}
@@ -219,6 +229,20 @@ export default function SingleCellGraphAbTab() {
               />
               <div style={{ height: AXIS_H }} />
             </div>
+            {strips.width > 0 && (
+              <div style={{ marginTop: TITLE_H - strips.labelHeight, flex: "none" }}>
+                <AbStrips
+                  strips={strips}
+                  rows={stripRows}
+                  cellById={cellById}
+                  height={height}
+                  pixelRatio={pixelRatio}
+                  onHover={({ row }) => setHover(row >= 0 ? { row, bars: true } : null)}
+                  onLeave={() => setHover(null)}
+                  onClick={(hit) => hit.row >= 0 && toggle(tips[hit.row])}
+                />
+              </div>
+            )}
             {matrix && shownViews.map((k) => (
               <AbHeatmap
                 key={k}
@@ -248,6 +272,11 @@ export default function SingleCellGraphAbTab() {
           <div style={{ minHeight: 22, fontSize: 13 }} data-ab-readout>
             {hover && matrix && tips[hover.row] ? (() => {
               const id = tips[hover.row];
+              if (hover.bars) {
+                const { A, B } = ab.cells.get(id) || {};
+                const own = strips.shown.filter((f) => !f.startsWith("ploidy") && f !== "clone_id").map((f) => `${fieldLabel(f)}: ${cellById.get(id)?.[f] ?? "not available"}`);
+                return [`${label(id)}${cladeOf(id) ? ` (${cladeOf(id)})` : ""}`, `ploidy A ${A?.ploidy?.toFixed(2) ?? "not available"}, B ${B?.ploidy?.toFixed(2) ?? "not available"}${B?.note ? ` (${B.note})` : ""}`, ...own].join("; ");
+              }
               const a = matrix.read.A(rowMap[hover.row], hover.col);
               const b = matrix.read.B(rowMap[hover.row], hover.col);
               const show = (v) => (Number.isFinite(v) ? v : "not available");
@@ -260,6 +289,8 @@ export default function SingleCellGraphAbTab() {
         <Checkbox.Group value={views} onChange={changeViews} style={{ margin: "6px 0 8px" }} data-ab-views>
           {["A", "B", "D"].map((k) => <Checkbox key={k} value={k} data-ab-view={k} style={{ fontSize: 14 }}>{titles[k]}</Checkbox>)}
         </Checkbox.Group>
+        <div style={{ marginBottom: 6 }}><AbStripsMenu strips={strips} bars={bars} onChange={(abBars) => dispatch(singleCellActions.updateLayout({ abBars }))} /></div>
+        <AbStripsLegend strips={strips} />
         {(views.includes("A") || views.includes("B")) && <HeatmapLegend type="cn" palette={palette} cloneColors={cloneColors} />}
         {nRescaled > 0 && (
           <div data-ab-rescaled>

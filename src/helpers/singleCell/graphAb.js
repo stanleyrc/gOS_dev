@@ -110,6 +110,19 @@ export function rowFilterFromSearch(search) {
 }
 export const rowFilterToSearch = (search, key) => withParam(search, ROWS_PARAM, key === "all" ? null : key);
 
+// bars beside the tree: ploidy of graph A and of graph B, then cell metadata fields
+export const BAR_PLOIDY = { ploidyA: "A", ploidyB: "B" };
+export const DEFAULT_BARS = ["ploidyA", "ploidyB", "clone_id", "region", "Region_Annotation", "state"];
+/** Device-pixel span [x0, x1) of each bar; a ploidy bar is three strips wide. */
+export function stripColumns(bars, colPx, total) {
+  let k = 0;
+  return bars.map((b) => {
+    const x0 = Math.round(k * colPx);
+    k += BAR_PLOIDY[b] ? 3 : 1;
+    return [x0, Math.min(total, Math.round(k * colPx))];
+  });
+}
+
 /** B fitted at another ploidy than A (its CN scale differs by more than 10%). */
 export const rescaled = (B) => Boolean(B) && Math.abs(B.scale - 1) > 0.1;
 /** B - A in CN. A graph B fitted at another ploidy is first brought to the scale of A, as in the export's verdict. */
