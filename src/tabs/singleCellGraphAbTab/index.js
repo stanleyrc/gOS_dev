@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Alert, Button, Card, Checkbox, Radio, Select, Skeleton, Space, Tag, Typography } from "antd";
 import AbHeatmap, { AXIS_H, TITLE_H } from "../../components/singleCell/graphAb/abHeatmap";
 import AbCellTracks from "../../components/singleCell/graphAb/abCellTracks";
+import AbSetSwitch from "../../components/singleCell/graphAb/abSetSwitch";
 import { AbStrips, AbStripsLegend, AbStripsMenu, useAbStrips } from "../../components/singleCell/graphAb/abStrips";
 import AbTable from "../../components/singleCell/graphAb/abTable";
 import { useAbCells, useAbMatrix, useGraphAb } from "../../components/singleCell/graphAb/useGraphAb";
@@ -15,7 +16,7 @@ import usePixelRatio from "../../components/singleCell/usePixelRatio";
 import useCellLabels from "../../components/singleCell/useCellLabels";
 import singleCellActions, { SC_MAX_TRACK_CELLS } from "../../redux/singleCell/actions";
 import settingsActions from "../../redux/settings/actions";
-import { DEFAULT_BARS, DIFF_STEPS, ROW_FILTERS, abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, diffColorer, filterRows, layerNote, layerTag, placeDomain, placesFor, rescaled, rowFilterFromSearch, rowFilterToSearch, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
+import { baseReport, DEFAULT_BARS, DIFF_STEPS, ROW_FILTERS, abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, diffColorer, filterRows, layerNote, layerTag, placeDomain, placesFor, rescaled, rowFilterFromSearch, rowFilterToSearch, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
 import { fieldLabel } from "../../helpers/singleCell/fieldLabels";
 import { binLabel, chromosomeSpans, cnColorer, domainExtents, genomicColumnLookup, genomicTicks, normalizePalette, panDomain, wheelZoomFactor, zoomDomain } from "../../helpers/singleCell/matrix";
 
@@ -48,7 +49,8 @@ export default function SingleCellGraphAbTab() {
   // cell names without the report prefix they all share
   const label = (id) => {
     const text = `${cellLabels.label(id)}`;
-    return text.startsWith(`${report}_`) ? text.slice(report.length + 1).replace(/^_+/, "") : text;
+    const prefix = `${baseReport(report)}_`;
+    return text.startsWith(prefix) ? text.slice(prefix.length).replace(/^_+/, "") : text;
   };
   const [views, setViews] = useState(() => viewsFromSearch(window.location.search));
   const [rowFilter, setRowFilter] = useState(() => rowFilterFromSearch(window.location.search));
@@ -202,6 +204,7 @@ export default function SingleCellGraphAbTab() {
           {layerNote(layerB) && <Text>{layerNote(layerB)}</Text>}
           {ab.updated && <Text type="secondary">Updated {ab.updated.replace("T", " ").slice(0, 16)}</Text>}
         </Space>
+        <div style={{ marginBottom: 8 }}><AbSetSwitch dataset={dataset} report={report} /></div>
         <Space wrap size={[8, 6]} style={{ marginBottom: 8, display: "flex" }}>
           <Button size="small" onClick={() => defaultDomain && go([defaultDomain])}>Whole genome</Button>
           <Select size="small" style={{ width: 130 }} placeholder="Chromosome" value={null} onChange={toChromosome} options={Object.keys(chromoBins).map((c) => ({ value: c, label: `chr${c}` }))} />

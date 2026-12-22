@@ -1,4 +1,4 @@
-import { abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, combineBins, decodeU16, diffStep, filterRows, layerNote, layerReader, layerTag, nullsLast, parseGraphAb, placeDomain, placesFor, rowFilterFromSearch, rowFilterToSearch, stripColumns, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
+import { abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, combineBins, decodeU16, diffStep, filterRows, layerNote, layerReader, layerTag, nullsLast, parseGraphAb, placeDomain, placesFor, rowFilterFromSearch, rowFilterToSearch, stripColumns, graphSets, reportSearch, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
 import { genomicColumnLookup } from "./matrix";
 import { getDetailTabAvailability } from "../detailTabAvailability";
 
@@ -75,6 +75,18 @@ test("difference: a graph fitted at another ploidy is brought to the scale of A 
   expect(cnDiff(166, 339, { scale: 2 })).toBe(4);
   expect(cnDiff(2, 4, { scale: 2 })).toBe(0);
   expect(cnDiff(2, NaN, null)).toBeNaN();
+});
+
+test("the two refits of a tumor share their cells and the page state", () => {
+  expect(graphSets("P1_x_setb").map((s) => [s.report, s.current])).toEqual([["P1_x", false], ["P1_x_setb", true]]);
+  expect(graphSets("P1_x").map((s) => s.current)).toEqual([true, false]);
+  const search = cellsToSearch("?report=P1_x_setb&location=1:1-9", "P1_x_setb", ["P1_x_c1"]);
+  expect(new URLSearchParams(search).get("abcells")).toBe("P1_x:c1");
+  const other = reportSearch(search, "P1_x");
+  expect(new URLSearchParams(other).get("report")).toBe("P1_x");
+  expect(new URLSearchParams(other).get("location")).toBe("1:1-9");
+  expect(cellsFromSearch(other, "P1_x")).toEqual(["P1_x_c1"]);
+  expect(cellsFromSearch(other, "P1_x_setb")).toEqual(["P1_x_c1"]);
 });
 
 test("bars beside the tree: spans follow each other, ploidy bars are three strips wide", () => {

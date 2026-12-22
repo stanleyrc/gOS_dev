@@ -82,14 +82,28 @@ const withParam = (search, key, value) => {
   const s = p.toString();
   return s ? `?${s}` : "";
 };
+// Two refits of a tumor are two reports: the report itself (set a) and <report>_setb. Both use the cells, and the cell names, of the first.
+const SETB = /_setb$/;
+export const SET_NAMES = { a: "Refit, segments in use today", b: "Refit, finer segments (chosen set)" };
+export const baseReport = (report) => `${report ?? ""}`.replace(SETB, "");
+/** The two reports of a tumor: [{ key, report, name, current }]. */
+export function graphSets(report) {
+  const base = baseReport(report);
+  return [["a", base], ["b", `${base}_setb`]].map(([key, r]) => ({ key, report: r, name: SET_NAMES[key], current: r === report }));
+}
+/** The present page (window, cells, checkboxes) in the other report. */
+export const reportSearch = (search, report) => withParam(search, "report", report);
+
 /** Selected cells in the URL: abcells=<report>:<cell>,<cell> (names without the report prefix). [] for another report. */
 export const CELLS_PARAM = "abcells";
-export function cellsFromSearch(search, report) {
+export function cellsFromSearch(search, ofReport) {
+  const report = baseReport(ofReport);
   const v = new URLSearchParams(search || "").get(CELLS_PARAM) || "";
   if (!report || !v.startsWith(`${report}:`)) return [];
   return v.slice(report.length + 1).split(",").filter(Boolean).map((c) => `${report}_${c}`);
 }
-export function cellsToSearch(search, report, ids) {
+export function cellsToSearch(search, ofReport, ids) {
+  const report = baseReport(ofReport);
   const short = ids.map((id) => (`${id}`.startsWith(`${report}_`) ? `${id}`.slice(report.length + 1) : null)).filter(Boolean);
   return withParam(search, CELLS_PARAM, short.length ? `${report}:${short.join(",")}` : null);
 }
