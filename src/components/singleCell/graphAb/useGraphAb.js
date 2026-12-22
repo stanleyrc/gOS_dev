@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { casePath, loadCellTrack, tryGet } from "../../../redux/singleCell/loaders";
 import { AB_FILE, combineBins, decodeU16, layerReader, parseGraphAb } from "../../../helpers/singleCell/graphAb";
-import { layoutTree, parseNewick } from "../../../helpers/singleCell/newick";
+import { clipLongBranches, layoutTree, longBranchCap, parseNewick } from "../../../helpers/singleCell/newick";
 
 const LAYERS = ["A", "B"];
 
@@ -44,7 +44,9 @@ export function useGraphAb(dataset, report) {
           })
         )
       );
-      return { status: "ok", ab, tree: layoutTree(parseNewick(nwk.data)), rows: binned.cells, level, windows, mats };
+      const tree = layoutTree(parseNewick(nwk.data));
+      // long branches are shortened with a break mark, as on the main tree
+      return { status: "ok", ab, tree: clipLongBranches(tree, longBranchCap(tree)), rows: binned.cells, level, windows, mats };
     })()
       .catch((e) => ({ status: "error", error: e?.message || `${e}` }))
       .then((s) => alive && setState(s));

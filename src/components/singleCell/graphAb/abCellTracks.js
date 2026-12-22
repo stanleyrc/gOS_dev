@@ -7,7 +7,6 @@ import { chromosomeSpans, domainExtents, genomicTicks } from "../../../helpers/s
 import { placesToWindow } from "../../../helpers/singleCell/trackBrowser/locus";
 import { fontCss } from "../../../helpers/singleCell/plotTheme";
 import usePlotTheme from "../usePlotTheme";
-import useCellLabels from "../useCellLabels";
 import { drawGenes, setupCanvas } from "../trackBrowser/draw";
 
 const { Text } = Typography;
@@ -25,11 +24,12 @@ const fmtPos = (e) => `chr${e.chr}:${Math.round(e.pos).toLocaleString("en-US")}`
 const cn = (v) => (v == null || !Number.isFinite(v) ? "n/a" : `${+v.toFixed(2)}`);
 
 /** Coverage dots, thinned to about four per pixel when the window holds more. */
-function drawCoverage(ctx, cov, extents, y, color, size) {
+function drawCoverage(ctx, cov, extents, y, color) {
   ctx.fillStyle = color;
   extents.forEach(([px0, px1, d]) => {
     const [i0, i1] = sliceOf(cov.x, d);
     const step = Math.max(1, Math.floor((i1 - i0) / ((px1 - px0) * 4)));
+    const size = Math.max(1.6, Math.min(4, (px1 - px0) / Math.max(1, i1 - i0) / 2)); // larger dots when few are in view
     for (let i = i0; i < i1; i += step) {
       const v = cov.y[i];
       if (!Number.isFinite(v)) continue;
@@ -142,9 +142,8 @@ const nearest = (hits, x, y) => {
 };
 
 /** One cell: genes, shared coverage, graph A and graph B on the same genome and CN axes. */
-export default function AbCellTracks({ cellId, record, files, layers, shown, domains, chromoBins, width, behind, clade, geneNames, wheelNeedsModifier, onDrag, onWheelZoom, onRemove }) {
+export default function AbCellTracks({ cellId, name, record, files, layers, shown, domains, chromoBins, width, behind, clade, geneNames, wheelNeedsModifier, onDrag, onWheelZoom, onRemove }) {
   const pt = usePlotTheme();
-  const { label } = useCellLabels();
   const genes = useSelector((s) => s.Genes);
   const ref = useRef(null);
   const hits = useRef([]);
@@ -182,7 +181,7 @@ export default function AbCellTracks({ cellId, record, files, layers, shown, dom
     const lane = (title, h, fn) => {
       const top = y0 + 4;
       const bottom = y0 + h - 4;
-      const y = (v) => bottom - (Math.max(0, v) / max) * (bottom - top);
+      const y = (v) => bottom - 5 - (Math.max(0, v) / max) * (bottom - top - 5);
       extents.forEach(([a, b]) => {
         ctx.strokeStyle = pt.border;
         ctx.lineWidth = 1;
@@ -218,13 +217,13 @@ export default function AbCellTracks({ cellId, record, files, layers, shown, dom
       y0 += h;
     };
     lane("Coverage (CN)", COV_H, (y, top, bottom) => {
-      if (cov) drawCoverage(ctx, cov, extents, y, pt.textSecondary, 1.6);
+      if (cov) drawCoverage(ctx, cov, extents, y, pt.textSecondary);
       else note(files?.coverage?.status === "missing" ? "not available (no coverage file for this cell)" : files?.coverage?.status === "error" ? "not available (coverage file not readable)" : "loading coverage", (top + bottom) / 2);
     });
     shown.forEach((k) => {
       const f = files?.[k];
       lane(`${k}: ${layers[k]?.label || k}${k === "B" && record.same ? " (same graph as A)" : ""}`, GRAPH_H, (y, top, bottom) => {
-        if (behind && cov) drawCoverage(ctx, cov, extents, y, pt.mode === "light" ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.22)", 1.4);
+        if (behind && cov) drawCoverage(ctx, cov, extents, y, pt.mode === "light" ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.35)");
         if (shapes[k]) drawGraph(ctx, shapes[k], extents, y, top, bottom, max, chromoBins, hits.current);
         else {
           const why = k === "B" && !record.B ? record.bMissing : !record[k] ? "no graph in the export" : "graph file not readable";
@@ -290,7 +289,7 @@ export default function AbCellTracks({ cellId, record, files, layers, shown, dom
   return (
     <div style={{ position: "relative", marginBottom: 14 }} data-ab-cell={cellId}>
       <Space size={8} style={{ marginBottom: 2 }}>
-        <Text strong>{label(cellId)}</Text>
+        <Text strong>{name}</Text>
         {clade && <Tag color={clade.color}>{clade.name}</Tag>}
         <Text type="secondary">CN axis 0 to {max}, same for all tracks</Text>
         <Button size="small" type="text" icon={<CloseOutlined />} aria-label="Remove cell" onClick={() => onRemove(cellId)} />

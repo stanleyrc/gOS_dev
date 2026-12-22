@@ -1,7 +1,6 @@
 import React from "react";
 import { Table } from "antd";
 import { nullsLast } from "../../../helpers/singleCell/graphAb";
-import useCellLabels from "../useCellLabels";
 
 const f1 = (v) => (v == null ? "n/a" : `${+v.toFixed(1)}`);
 const signed = (v) => (v == null ? "n/a" : `${v > 0 ? "+" : ""}${+v.toFixed(1)}`);
@@ -10,8 +9,7 @@ const VERDICT = { better: "better", same: "same", worse: "worse" };
 const VCOLOR = { better: "#237804", worse: "#cf1322" };
 
 /** Per-cell scores of both graphs; every column sorts (missing values last); a click selects the cell. */
-export default function AbTable({ rows, selected, onToggle }) {
-  const { label } = useCellLabels();
+export default function AbTable({ rows, selected, onToggle, nameOf }) {
   const col = (title, key, get, show, extra = {}) => ({ title, key, align: "right", render: (_, r) => show(get(r)), sorter: nullsLast(get), ...extra });
   const pair = (title, get, show) => ({
     title,
@@ -20,17 +18,17 @@ export default function AbTable({ rows, selected, onToggle }) {
   const at = (k) => (l) => l?.[k] ?? null;
   const unsolved = (r) => [r.A && r.A.solved === false ? "A" : null, r.B && r.B.solved === false ? "B" : null].filter(Boolean).join(", ");
   const loose = pair("CN at loose ends", at("loose"), f1);
-  loose.children.push(col("B - A", "dl", (r) => r.dLoose, signed));
+  loose.children.push(col("B - A", "dl", (r) => r.dLoose, signed, { width: 90 }));
   const depth = pair("Depth error (CN)", at("depthErr"), f1);
-  depth.children.push(col("B - A", "dd", (r) => r.dDepth, signed));
+  depth.children.push(col("B - A", "dd", (r) => r.dDepth, signed, { width: 90 }));
   const columns = [
-    { title: "Cell", key: "cell", fixed: "left", render: (_, r) => label(r.id), sorter: (a, b) => a.k - b.k },
+    { title: "Cell", key: "cell", fixed: "left", render: (_, r) => nameOf(r.id), sorter: (a, b) => a.k - b.k },
     { title: "Clade", key: "clade", render: (_, r) => r.clade || "", sorter: (a, b) => `${a.clade || ""}`.localeCompare(`${b.clade || ""}`) },
     loose,
     depth,
     pair("Solver gap, first pass", at("gapFirst"), gap),
     pair("Solver gap, last pass", at("gapLast"), gap),
-    { title: "Not solved", key: "ns", render: (_, r) => unsolved(r), sorter: (a, b) => unsolved(a).length - unsolved(b).length },
+    { title: "Not solved", key: "ns", width: 110, render: (_, r) => unsolved(r), sorter: (a, b) => unsolved(a).length - unsolved(b).length },
     {
       title: "B vs A", key: "v",
       render: (_, r) => (!r.B ? `not available (${r.bMissing})` : r.same ? "same graph" : r.verdict ? <span style={{ color: VCOLOR[r.verdict], fontWeight: r.verdict === "same" ? 400 : 600 }}>{VERDICT[r.verdict]}</span> : "no comparison"),
@@ -46,7 +44,7 @@ export default function AbTable({ rows, selected, onToggle }) {
       columns={columns}
       dataSource={rows}
       pagination={false}
-      scroll={{ y: 300, x: "max-content" }}
+      scroll={{ y: 240, x: "max-content" }}
       onRow={(r) => ({ onClick: () => onToggle(r.id), style: { cursor: "pointer", background: selected.has(r.id) ? "rgba(22,119,255,0.14)" : undefined }, "data-ab-row": r.id })}
     />
   );

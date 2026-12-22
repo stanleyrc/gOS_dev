@@ -35,7 +35,9 @@ export default function SingleCellGraphAbTab() {
   const matrix = useAbMatrix(data, chromoBins);
   const [boxRef, boxWidth] = useContainerWidth(1200);
   const pixelRatio = usePixelRatio();
-  const { label } = useCellLabels();
+  const cellLabels = useCellLabels();
+  // cell names without the report prefix they all share
+  const label = (id) => cellLabels.label(`${id}`.startsWith(`${report}_`) ? `${id}`.slice(report.length + 1) : id);
   const [views, setViews] = useState(() => viewsFromSearch(window.location.search));
   const [behind, setBehind] = useState(true);
   const [picked, setPicked] = useState([]);
@@ -240,7 +242,7 @@ export default function SingleCellGraphAbTab() {
           {noB > 0 ? `${noB} of the ${rows.length} cells on the tree have no B graph. ` : ""}
           {notInTree > 0 ? `${notInTree} cells of the export are not on the tree and are not listed.` : ""}
         </Text>
-        <AbTable rows={rows} selected={selected} onToggle={toggle} />
+        <AbTable rows={rows} selected={selected} onToggle={toggle} nameOf={label} />
       </Card>
 
       <Card
@@ -261,6 +263,7 @@ export default function SingleCellGraphAbTab() {
           <AbCellTracks
             key={id}
             cellId={id}
+            name={label(id)}
             record={ab.cells.get(id) || { bMissing: "not in the export" }}
             files={files[id]}
             layers={ab.layers}

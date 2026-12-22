@@ -37,10 +37,10 @@ export default function AbHeatmap({ id, title, width, height, nRows, cols, color
       </div>
       <div className="sc-axis" style={{ width, height: AXIS_H, position: "relative" }}>
         {ticks.map((t, k) => (
-          <span key={`t${k}`} className="sc-axis-tick" style={{ left: t.x }}>{t.label}</span>
+          <span key={`t${k}`} className="sc-axis-tick" style={{ left: t.x, top: 0 }}>{t.label}</span>
         ))}
         {axis.spans.filter((s) => s.x1 - s.x0 >= 14).map((s) => (
-          <span key={`${s.chromosome}-${s.x0}`} className="sc-axis-label sc-axis-link" style={{ left: s.x0, width: s.x1 - s.x0 }} title={`Zoom to chromosome ${s.chromosome}`} onClick={() => onChromosome(s.chromosome)}>
+          <span key={`${s.chromosome}-${s.x0}`} className="sc-axis-label sc-axis-link" style={{ left: s.x0, width: s.x1 - s.x0, top: ticks.length ? 17 : 2 }} title={`Zoom to chromosome ${s.chromosome}`} onClick={() => onChromosome(s.chromosome)}>
             {s.chromosome}
           </span>
         ))}
