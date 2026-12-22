@@ -25,6 +25,8 @@ test("graph_ab.json: a missing B stays missing with its reason, unknown numbers 
   expect(ab.cells.get("c1").B.note).toBe("");
   const noted = parseGraphAb({ cells: { c: { A: null, B: { ploidy_note: "ploidy corrected 2 to 4", pending: "being solved longer" } } } }).cells.get("c");
   expect(noted.B.note).toBe("ploidy corrected 2 to 4; being solved longer");
+  expect(noted.B.pending).toBe(true);
+  expect(ab.cells.get("c1").B.pending).toBe(false);
   expect(noted.A).toBeNull();
   expect(summaryLine({ n: 3, better: 3, pending: 2 })).toBe("3 cells: 3 better, 0 same, 0 worse. 2 are first solves, still being solved longer.");
   const rows = abRows(ab.cells, ["c2", "x", "c1"]);

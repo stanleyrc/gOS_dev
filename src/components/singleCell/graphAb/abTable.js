@@ -38,7 +38,7 @@ export default function AbTable({ rows, selected, onToggle, nameOf, emptyText })
     { title: "Not solved", key: "ns", width: 110, render: (_, r) => unsolved(r), sorter: (a, b) => unsolved(a).length - unsolved(b).length },
     {
       title: "B vs A", key: "v",
-      render: (_, r) => (!r.B ? `not available (${r.bMissing})` : r.same ? "same graph" : r.verdict ? <span style={{ color: VCOLOR[r.verdict], fontWeight: r.verdict === "same" ? 400 : 600 }}>{VERDICT[r.verdict]}</span> : "no comparison"),
+      render: (_, r) => (!r.B ? `not available (${r.bMissing})` : r.same ? "same graph" : r.verdict ? <span style={{ color: VCOLOR[r.verdict], fontWeight: r.verdict === "same" ? 400 : 600 }}>{VERDICT[r.verdict]}{r.B.pending ? ", provisional" : ""}</span> : "no comparison"),
       sorter: (a, b) => `${a.B ? a.verdict || "z" : "zz"}`.localeCompare(`${b.B ? b.verdict || "z" : "zz"}`),
     },
   ];

@@ -23,6 +23,7 @@ const cellLayer = (r) =>
         cnMax: num(r.cn_max),
         ploidy: num(r.ploidy),
         note: [r.ploidy_note, r.pending].filter((s) => typeof s === "string" && s).join("; "),
+        pending: Boolean(r.pending), // a first solve: its verdict is provisional
         scale: num(r.scale_ratio) || 1, // CN scale of this graph relative to A (its ploidy changed): coverage dots x scale
       }
     : null;
@@ -112,7 +113,8 @@ export const rowFilterToSearch = (search, key) => withParam(search, ROWS_PARAM, 
 
 // bars beside the tree: ploidy of graph A and of graph B, then cell metadata fields
 export const BAR_PLOIDY = { ploidyA: "A", ploidyB: "B" };
-export const DEFAULT_BARS = ["ploidyA", "ploidyB", "clone_id", "region", "Region_Annotation", "state"];
+// "Region" is the fallback for tumors whose "region" holds cell names (never offered as a bar)
+export const DEFAULT_BARS = ["ploidyA", "ploidyB", "clone_id", "region", "Region", "Region_Annotation", "state"];
 /** Device-pixel span [x0, x1) of each bar; a ploidy bar is three strips wide. */
 export function stripColumns(bars, colPx, total) {
   let k = 0;
