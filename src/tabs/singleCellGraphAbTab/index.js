@@ -314,6 +314,7 @@ export default function SingleCellGraphAbTab() {
       </Card>
 
       <Card size="small" style={{ marginTop: 10 }} title={<span data-ab-summary>{summaryLine(ab.summary)}</span>}>
+        <div data-ab-scope><Text strong>Counts amplified DNA only, not arm-level CN.</Text></div>
         <Text type="secondary">
           {ab.summary?.rule ? `${ab.summary.rule} ` : ""}
           {noB > 0 ? `${noB} of the ${rows.length} cells on the tree have no B graph. ` : ""}

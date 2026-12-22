@@ -84,7 +84,7 @@ const withParam = (search, key, value) => {
 };
 // Two refits of a tumor are two reports: the report itself (set a) and <report>_setb. Both use the cells, and the cell names, of the first.
 const SETB = /_setb$/;
-export const SET_NAMES = { a: "Refit, segments in use today", b: "Refit, finer segments (chosen set)" };
+export const SET_NAMES = { a: "Refit, segments in use today", b: "Refit, finer segments (test, wrong CN at centromeres)" };
 export const baseReport = (report) => `${report ?? ""}`.replace(SETB, "");
 /** The two reports of a tumor: [{ key, report, name, current }]. */
 export function graphSets(report) {
