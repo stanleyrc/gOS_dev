@@ -1,4 +1,4 @@
-import { abRows, combineBins, decodeU16, diffStep, graphShapes, layerNote, layerReader, layerTag, nullsLast, parseGraphAb, placeDomain, placesFor, sharedTop, sliceOf, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
+import { abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, combineBins, decodeU16, diffStep, filterRows, layerNote, layerReader, layerTag, nullsLast, parseGraphAb, placeDomain, placesFor, rowFilterFromSearch, rowFilterToSearch, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
 import { getDetailTabAvailability } from "../detailTabAvailability";
 
 // synthetic genome: chr1 1-1000, chr2 1-500
@@ -38,6 +38,37 @@ test("checkbox state in the URL", () => {
   expect(viewsFromSearch(viewsToSearch("?tab=22", []))).toEqual([]);
 });
 
+test("selected cells and the table filter in the URL", () => {
+  const s = cellsToSearch("?tab=22&abshow=D", "P1", ["P1_r1_a", "P1_r2_b", "other"]);
+  expect(cellsFromSearch(s, "P1")).toEqual(["P1_r1_a", "P1_r2_b"]);
+  expect(cellsFromSearch(s, "P2")).toEqual([]);
+  expect(cellsToSearch(s, "P1", [])).toBe("?tab=22&abshow=D");
+  expect(rowFilterFromSearch(rowFilterToSearch("?tab=22", "worse"))).toBe("worse");
+  expect(rowFilterFromSearch("?abrows=x")).toBe("all");
+  expect(rowFilterToSearch("?tab=22&abrows=worse", "all")).toBe("?tab=22");
+});
+
+test("table: largest change first in either direction, cells without B last", () => {
+  const rows = [
+    { id: "noB", k: 0, B: null, dDepth: null, dLoose: null, verdict: null },
+    { id: "small", k: 1, B: {}, dDepth: 0.2, dLoose: 0, verdict: "same" },
+    { id: "gain", k: 2, B: {}, dDepth: -3, dLoose: 0, verdict: "better" },
+    { id: "loss", k: 3, B: {}, dDepth: 5, dLoose: 0, verdict: "worse" },
+    { id: "loose", k: 4, B: {}, dDepth: -0.2, dLoose: -40, verdict: "same" },
+  ];
+  expect(byChange(rows).map((r) => r.id)).toEqual(["loss", "gain", "loose", "small", "noB"]);
+  expect(filterRows(rows, "worse").map((r) => r.id)).toEqual(["loss"]);
+  expect(filterRows(rows, "none").map((r) => r.id)).toEqual(["noB"]);
+  expect(filterRows(rows, "all")).toHaveLength(5);
+});
+
+test("difference: a graph fitted at another ploidy is brought to the scale of A first", () => {
+  expect(cnDiff(2, 5, { scale: 1 })).toBe(3);
+  expect(cnDiff(166, 339, { scale: 2 })).toBe(4);
+  expect(cnDiff(2, 4, { scale: 2 })).toBe(0);
+  expect(cnDiff(2, NaN, null)).toBeNaN();
+});
+
 test("fine windows replace the genome-wide bins they cover, without gaps or overlaps", () => {
   const { index, src, col } = combineBins(level, windows, chromoBins);
   const spans = Array.from(index.sorted).map((b) => [index.gStart[b], index.gEnd[b]]);
@@ -70,28 +101,6 @@ test("difference steps are symmetric with a neutral zero", () => {
   expect(diffStep(-21).label).toBe("-21 or less");
   expect(diffStep(-20).label).toBe("-20 to -6");
   expect(diffStep(21).label).toBe("+21 or more");
-});
-
-test("graph shapes: telomeres are not loose ends", () => {
-  const g = {
-    intervals: [
-      { iid: 1, chromosome: "1", startPoint: 1, endPoint: 400, y: 2 },
-      { iid: 2, chromosome: "1", startPoint: 401, endPoint: 1000, y: 9 },
-      { iid: 3, chromosome: "2", startPoint: 1, endPoint: 500, y: 2 },
-    ],
-    connections: [
-      { type: "LOOSE", source: -1, weight: 2 }, { type: "LOOSE", source: 2, weight: 9 }, { type: "LOOSE", source: -2, weight: 5 },
-      { type: "ALT", source: 1, sink: -3, weight: 3, title: "TRA-like" }, { type: "REF", source: 1, sink: -2, weight: 2 },
-    ],
-  };
-  const s = graphShapes(g, chromoBins);
-  expect(s.loose).toHaveLength(1);
-  expect(s.loose[0]).toMatchObject({ chr: "1", pos: 401, copies: 5, right: false, cn: 9 });
-  expect(s.alts[0]).toMatchObject({ a: { pos: 400 }, b: { chr: "2", pos: 1 }, cn: 3 });
-  expect(sharedTop([s, null], null, [[1, 300]])).toBe(4);
-  expect(sharedTop([s, null], null, [[1, 1000]])).toBe(10);
-  expect(sharedTop([s], { x: [10, 20, 30], y: [30, 30, 30] }, [[1, 1000]])).toBe(40);
-  expect(sliceOf([10, 20, 30], [15, 30])).toEqual([1, 2]);
 });
 
 test("places and sorting", () => {

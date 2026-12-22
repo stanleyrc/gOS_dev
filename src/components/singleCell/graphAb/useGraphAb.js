@@ -84,7 +84,7 @@ export function useAbCells(dataset, report, ab, cellIds, chromoBins) {
         if (!c[k]?.file) put(id, k, { status: "missing" });
         else tryGet(`${casePath(dataset, report, c[k].file)}?v=${encodeURIComponent(ab.updated)}`).then((r) => put(id, k, r));
       });
-      if (!store[id]?.coverage) loadCellTrack(dataset, id, "coverage", chromoBins).then((r) => put(id, "coverage", r.status === "ok" ? { status: "ok", data: { x: r.data.dataPointsX, y: r.data.dataPointsY1 } } : r));
+      if (!store[id]?.coverage) loadCellTrack(dataset, id, "coverage", chromoBins).then((r) => put(id, "coverage", r));
     });
     return () => {
       alive = false;

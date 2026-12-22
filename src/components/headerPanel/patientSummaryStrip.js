@@ -53,7 +53,8 @@ export default function PatientSummaryStrip({ metadata }) {
   const cells = ready ? sc.cells : [];
   const qcRows = sc.precompute?.qc?.status === "ok" ? sc.precompute.qc.data?.cells || [] : [];
 
-  const counts = useMemo(() => countTumorNormal(cells, qcRows), [cells, qcRows]);
+  const tips = sc.tree?.method === "file" ? sc.tree.data?.layout?.leaves : null;
+  const counts = useMemo(() => countTumorNormal(cells, qcRows, tips), [cells, qcRows, tips]);
   const qc = useMemo(() => summarizeQc(qcRows), [qcRows]);
   const flagged = useMemo(() => countFlagged(cells), [cells]);
   const tmb = useMemo(() => summarizeTmb(tmbDoc.data, pair), [tmbDoc.data, pair]);
@@ -85,8 +86,8 @@ export default function PatientSummaryStrip({ metadata }) {
   return (
     <div className="sc-patient-summary" data-testid="sc-patient-summary" style={{ marginTop: 8 }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, max-content))", gap: "6px 28px", alignItems: "start" }}>
-        {shown.has("cells") && <Item label="Cells" tip={`${counts.tumor} tumor and ${counts.normal} normal cells in the manifest`}>
-          {fmt(counts.total, 0)} <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{`${counts.tumor} T / ${counts.normal} N`}</Text>
+        {shown.has("cells") && <Item label="Cells" tip={`${counts.tumor} tumor and ${counts.normal} normal cells${counts.offTree ? ` on the tree; ${counts.offTree} more cells in the manifest are not on it` : " in the manifest"}`}>
+          {fmt(counts.total, 0)} <Text type="secondary" style={{ fontSize: 12, fontWeight: 400 }}>{`${counts.tumor} T / ${counts.normal} N${counts.offTree ? ` / ${counts.offTree} not on the tree` : ""}`}</Text>
         </Item>}
         {shown.has("truncal") && <Item
           label="Truncal SNVs/Mb (our calls)"

@@ -32,8 +32,9 @@ describe("patientSummary", () => {
   });
   test("tumor / normal counts", () => {
     const cells = [{ cell_id: "a", clone_id: "Clone 1" }, { cell_id: "b", clone_id: "Normal" }, { cell_id: "c", clone_id: "Clone 1" }];
-    expect(countTumorNormal(cells)).toEqual({ total: 3, normal: 1, tumor: 2 });
-    expect(countTumorNormal(cells, [{ cell_id: "c", normal: true }])).toEqual({ total: 3, normal: 2, tumor: 1 });
+    expect(countTumorNormal(cells)).toEqual({ total: 3, normal: 1, tumor: 2, offTree: 0 });
+    expect(countTumorNormal(cells, [{ cell_id: "c", normal: true }])).toEqual({ total: 3, normal: 2, tumor: 1, offTree: 0 });
+    expect(countTumorNormal(cells, [], cells.slice(0, 2).map((c) => c.cell_id))).toMatchObject({ total: 3, offTree: 1 });
   });
   test("summarizeQc medians over tumor cells", () => {
     const rows = [{ normal: false, het_depth_med: 4, mapd: 0.1, n_het: 100 }, { normal: false, het_depth_med: 8, mapd: 0.3, n_het: 300 }, { normal: true, het_depth_med: 99, mapd: 9, n_het: 9 }];

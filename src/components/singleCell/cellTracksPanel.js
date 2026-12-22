@@ -31,7 +31,7 @@ const noNotification = { status: null, heading: null, messages: [] };
 // Converted genome graphs, keyed by the raw JSON object so panels get
 // stable references (they compare props by identity).
 const genomeCache = new WeakMap();
-const toGenome = (raw, chromoBins, highlight = "") => {
+export const toGenome = (raw, chromoBins, highlight = "") => {
   if (!raw) return null;
   let entry = genomeCache.get(raw);
   if (!entry || entry.chromoBins !== chromoBins) {
@@ -75,16 +75,16 @@ function TrackNote({ status, error, label }) {
  * One track of one cell, from already-converted data: `total` / `mutations`
  * take the raw complex.json / mutations.json object, `allelic` a genome
  * graph, `coverage` / `hetsnps` the arrow scatter. Used by the cell tracks
- * panel and the cohort event drawer.
+ * panel and the cohort event drawer. `title` replaces "<track> · <cell>".
  */
-export function TrackPlot({ cellId, track, data, status = "ok", error = null, chromoBins, commonRangeY = null, height = PLOT_HEIGHT, highlightLocation = "", windowRangesY = null }) {
+export function TrackPlot({ cellId, track, data, status = "ok", error = null, chromoBins, commonRangeY = null, height = PLOT_HEIGHT, highlightLocation = "", windowRangesY = null, title = null }) {
   const { t } = useTranslation("common");
   const cellLabels = useCellLabels();
   const label = t(`components.single-cell.tracks.${track}`);
-  if (status !== "ok" || !data) return <TrackNote status={status === "ok" ? "missing" : status} error={error} label={label} />;
+  if (status !== "ok" || !data) return <TrackNote status={status === "ok" ? "missing" : status} error={error} label={title || label} />;
   if (track === "total" || track === "mutations" || track === "aa") {
     const genome = toGenome(data, chromoBins, track !== "mutations" ? highlightLocation : "");
-    if (!genome) return <TrackNote status="missing" label={label} />;
+    if (!genome) return <TrackNote status="missing" label={title || label} />;
     const Panel = track === "mutations" ? MutationsPanel : GenomePanel;
     return (
       <Panel
@@ -94,7 +94,7 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
           genome,
           error: null,
           filename: track === "total" ? "complex.json" : track === "aa" ? "aa_graph.json" : "mutations.json",
-          title: `${label} · ${cellLabels.label(cellId)}`,
+          title: title || `${label} · ${cellLabels.label(cellId)}`,
           yAxisTitle: track !== "mutations" ? t("components.tracks-modal.genome-y-axis-title") : t("components.tracks-modal.mutations-plot-y-axis-title"),
           chromoBins,
           visible: true,
@@ -109,14 +109,14 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
   if (track === "allelic") {
     return (
       <GenomePanel
-        {...{ loading: false, genome: data, error: null, filename: "allelic.json", title: `${label} · ${cellLabels.label(cellId)}`, yAxisTitle: t("components.tracks-modal.allelic-plot-y-axis-title"), chromoBins, visible: true, index: 0, height, commonRangeY }}
+        {...{ loading: false, genome: data, error: null, filename: "allelic.json", title: title || `${label} · ${cellLabels.label(cellId)}`, yAxisTitle: t("components.tracks-modal.allelic-plot-y-axis-title"), chromoBins, visible: true, index: 0, height, commonRangeY }}
       />
     );
   }
   if (track === "hetblocks") {
     return (
       <GenomePanel
-        {...{ loading: false, genome: data, error: null, filename: "hetblocks.json", title: `${label} · ${cellLabels.label(cellId)}`, yAxisTitle: t("components.single-cell.tracks.hetblocks-y"), chromoBins, visible: true, index: 0, height, commonRangeY: HET_BLOCKS_RANGE }}
+        {...{ loading: false, genome: data, error: null, filename: "hetblocks.json", title: title || `${label} · ${cellLabels.label(cellId)}`, yAxisTitle: t("components.single-cell.tracks.hetblocks-y"), chromoBins, visible: true, index: 0, height, commonRangeY: HET_BLOCKS_RANGE }}
       />
     );
   }
@@ -133,7 +133,7 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
         dataPointsColor: data.dataPointsColor,
         error: null,
         filename: track === "coverage" ? "coverage.arrow" : "hetsnps.arrow",
-        title: `${label} · ${cellLabels.label(cellId)}`,
+        title: title || `${label} · ${cellLabels.label(cellId)}`,
         notification: isHets ? noNotification : data.hasFit ? noNotification : { status: "warning", heading: t("components.tracks-modal.missing-counts-axis"), messages: [t("components.single-cell.tracks.no-fit")] },
         chromoBins,
         visible: true,
@@ -148,7 +148,7 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
 }
 
 /** y-max of one cell's CN tracks: number input with -/+ and "reset to auto". */
-function YMaxControl({ range, manual, onChange, label, resetLabel }) {
+export function YMaxControl({ range, manual, onChange, label, resetLabel }) {
   const top = range ? range[1] : null;
   if (top == null) return null;
   const step = Math.max(0.5, Math.round(top * 0.1 * 2) / 2);

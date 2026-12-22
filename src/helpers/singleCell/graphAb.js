@@ -21,6 +21,7 @@ const cellLayer = (r) =>
         gapLast: num(r.gap_last),
         solved: typeof r.solved === "boolean" ? r.solved : null,
         cnMax: num(r.cn_max),
+        ploidy: num(r.ploidy),
         scale: num(r.scale_ratio) || 1, // CN scale of this graph relative to A (its ploidy changed): coverage dots x scale
       }
     : null;
@@ -71,6 +72,47 @@ export function viewsToSearch(search, views) {
   const s = p.toString();
   return s ? `?${s}` : "";
 }
+
+const withParam = (search, key, value) => {
+  const p = new URLSearchParams(search || "");
+  if (value) p.set(key, value);
+  else p.delete(key);
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+/** Selected cells in the URL: abcells=<report>:<cell>,<cell> (names without the report prefix). [] for another report. */
+export const CELLS_PARAM = "abcells";
+export function cellsFromSearch(search, report) {
+  const v = new URLSearchParams(search || "").get(CELLS_PARAM) || "";
+  if (!report || !v.startsWith(`${report}:`)) return [];
+  return v.slice(report.length + 1).split(",").filter(Boolean).map((c) => `${report}_${c}`);
+}
+export function cellsToSearch(search, report, ids) {
+  const short = ids.map((id) => (`${id}`.startsWith(`${report}_`) ? `${id}`.slice(report.length + 1) : null)).filter(Boolean);
+  return withParam(search, CELLS_PARAM, short.length ? `${report}:${short.join(",")}` : null);
+}
+
+/** Table filter in the URL: abrows=worse. */
+export const ROWS_PARAM = "abrows";
+export const ROW_FILTERS = [
+  { key: "all", label: "All" },
+  { key: "worse", label: "Worse" },
+  { key: "better", label: "Better" },
+  { key: "same", label: "Same" },
+  { key: "none", label: "No comparison" },
+];
+const verdictKey = (r) => (r.B && r.verdict) || "none";
+export const filterRows = (rows, key) => (key === "all" ? rows : rows.filter((r) => verdictKey(r) === key));
+export function rowFilterFromSearch(search) {
+  const v = new URLSearchParams(search || "").get(ROWS_PARAM);
+  return ROW_FILTERS.some((f) => f.key === v) ? v : "all";
+}
+export const rowFilterToSearch = (search, key) => withParam(search, ROWS_PARAM, key === "all" ? null : key);
+
+/** B fitted at another ploidy than A (its CN scale differs by more than 10%). */
+export const rescaled = (B) => Boolean(B) && Math.abs(B.scale - 1) > 0.1;
+/** B - A in CN. A graph B fitted at another ploidy is first brought to the scale of A, as in the export's verdict. */
+export const cnDiff = (a, b, B) => (rescaled(B) ? Math.round(b / B.scale) : b) - a;
 
 /** Little-endian uint16 matrix (cells x bins, row-major); throws when the size does not match. */
 export function decodeU16(buffer, nRows, nBins) {
@@ -189,6 +231,12 @@ export function abRows(cells, order, cladeOf = () => null) {
     });
 }
 
+/** Largest change of the depth error first (either direction), then of the CN at loose ends; cells without B last. */
+export function byChange(rows) {
+  const size = (v) => (v == null ? -1 : Math.abs(v));
+  return [...rows].sort((x, y) => size(y.dDepth) - size(x.dDepth) || size(y.dLoose) - size(x.dLoose) || x.k - y.k);
+}
+
 /** Compare numbers with nulls last in both sort directions (antd passes the direction as third argument). */
 export const nullsLast = (get) => (x, y, dir) => {
   const a = get(x);
@@ -205,87 +253,4 @@ export function summaryLine(summary) {
   const { n = 0, better = 0, same = 0, worse = 0 } = summary;
   const rest = n - better - same - worse;
   return `${n} cells: ${better} better, ${same} same, ${worse} worse${rest > 0 ? `, ${rest} without a comparison` : ""}.`;
-}
-
-/**
- * One graph (complex.json) ready to draw on genome-wide coordinates: segments, ALT junctions and loose ends. The open
- * ends of a chromosome (outer side of its first and last segment) are telomeres, not loose ends, and are left out.
- */
-export function graphShapes(graph, chromoBins) {
-  const out = { segments: [], alts: [], loose: [] };
-  if (!graph || !Array.isArray(graph.intervals)) return out;
-  const byId = new Map();
-  const edge = new Map(); // chromosome -> [first start, last end]
-  graph.intervals.forEach((iv) => {
-    const g0 = toGlobal(chromoBins, iv.chromosome, iv.startPoint);
-    const g1 = toGlobal(chromoBins, iv.chromosome, iv.endPoint);
-    if (!Number.isFinite(g0)) return;
-    const cn = iv.y == null ? NaN : Number(iv.y);
-    const s = { iid: Number(iv.iid), chr: `${iv.chromosome}`.replace(/^chr/, ""), start: iv.startPoint, end: iv.endPoint, g0, g1, cn };
-    byId.set(s.iid, s);
-    out.segments.push(s);
-    const e = edge.get(s.chr);
-    edge.set(s.chr, e ? [Math.min(e[0], s.start), Math.max(e[1], s.end)] : [s.start, s.end]);
-  });
-  const endOf = (signed) => {
-    const s = byId.get(Math.abs(Number(signed)));
-    if (!s) return null;
-    const right = Number(signed) > 0;
-    return { chr: s.chr, pos: right ? s.end : s.start, g: right ? s.g1 : s.g0, cn: s.cn, right };
-  };
-  (graph.connections || []).forEach((c) => {
-    const cn = c.weight == null ? null : Number(c.weight);
-    if (c.type === "ALT" && c.source != null && c.sink != null) {
-      const a = endOf(c.source);
-      const b = endOf(c.sink);
-      if (a && b) out.alts.push({ a, b, cn, title: c.title || "" });
-    } else if (c.type === "LOOSE") {
-      const e = endOf(c.source != null ? c.source : c.sink);
-      if (!e) return;
-      const [lo, hi] = edge.get(e.chr);
-      if (e.right ? e.pos === hi : e.pos === lo) return;
-      out.loose.push({ ...e, copies: cn });
-    }
-  });
-  return out;
-}
-
-const niceTop = (v) => {
-  const p = 10 ** Math.floor(Math.log10(v));
-  return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map((m) => m * p).find((s) => s >= v - 1e-9);
-};
-/** Shared CN axis top of a cell's lanes: the highest segment of any graph in view and the 99.5th percentile of coverage. */
-export function sharedTop(shapesList, coverage, domains) {
-  let top = 0;
-  shapesList.forEach((sh) =>
-    (sh?.segments || []).forEach((s) => {
-      if (Number.isFinite(s.cn) && s.cn > top && domains.some((d) => s.g1 >= d[0] && s.g0 <= d[1])) top = s.cn;
-    })
-  );
-  if (coverage?.x?.length) {
-    const vals = [];
-    domains.forEach((d) => {
-      const [i0, i1] = sliceOf(coverage.x, d);
-      const step = Math.max(1, Math.floor((i1 - i0) / 20000));
-      for (let i = i0; i < i1; i += step) if (Number.isFinite(coverage.y[i])) vals.push(coverage.y[i]);
-    });
-    vals.sort((a, b) => a - b);
-    if (vals.length) top = Math.max(top, vals[Math.min(vals.length - 1, Math.floor(0.995 * vals.length))]);
-  }
-  return niceTop(Math.max(4, top * 1.05));
-}
-
-/** [first, last) indices of the sorted positions xs inside a domain. */
-export function sliceOf(xs, [d0, d1]) {
-  const lower = (v) => {
-    let lo = 0;
-    let hi = xs.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (xs[mid] < v) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
-  };
-  return [lower(d0), lower(d1)];
 }

@@ -65,15 +65,24 @@ export function currentTreeLabel(altTrees, method, record, drawn = "gos") {
   return d ? { label: d.label, detail: d.detail, kind: d.label.startsWith("older") ? "older" : d.label.startsWith("included") ? "current" : "other" } : null;
 }
 
-/** Tumor / normal counts: qc.json `normal` where present, else a clone named Normal. */
-export function countTumorNormal(cells = [], qcRows = []) {
+/**
+ * Tumor / normal counts: qc.json `normal` where present, else a clone named Normal. With the tips of the tree file, the
+ * cells that are not on it are counted apart (`offTree`), as they were called neither tumor nor normal.
+ */
+export function countTumorNormal(cells = [], qcRows = [], tips = null) {
+  const onTree = tips?.length ? new Set(tips.map((c) => `${c}`)) : null;
   const qc = new Map((qcRows || []).map((r) => [`${r.cell_id}`, r]));
   let normal = 0;
+  let offTree = 0;
   cells.forEach((c) => {
+    if (onTree && !onTree.has(`${c.cell_id}`)) {
+      offTree += 1;
+      return;
+    }
     const r = qc.get(`${c.cell_id}`);
     if (typeof r?.normal === "boolean" ? r.normal : /^normal/i.test(`${c.clone_id ?? ""}`)) normal += 1;
   });
-  return { total: cells.length, normal, tumor: cells.length - normal };
+  return { total: cells.length, normal, tumor: cells.length - normal - offTree, offTree };
 }
 
 /** Median QC metrics over tumor cells (qc.json): het-site depth, MAPD, het sites per cell; null per metric when absent. */

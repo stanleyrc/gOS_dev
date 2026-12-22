@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Alert, Button, Card, Checkbox, Select, Skeleton, Space, Tag, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Radio, Select, Skeleton, Space, Tag, Typography } from "antd";
 import AbHeatmap, { AXIS_H, TITLE_H } from "../../components/singleCell/graphAb/abHeatmap";
 import AbCellTracks from "../../components/singleCell/graphAb/abCellTracks";
 import AbTable from "../../components/singleCell/graphAb/abTable";
@@ -14,12 +14,19 @@ import usePixelRatio from "../../components/singleCell/usePixelRatio";
 import useCellLabels from "../../components/singleCell/useCellLabels";
 import singleCellActions, { SC_MAX_TRACK_CELLS } from "../../redux/singleCell/actions";
 import settingsActions from "../../redux/settings/actions";
-import { DIFF_STEPS, abRows, diffColorer, layerNote, layerTag, placeDomain, placesFor, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
+import { DIFF_STEPS, ROW_FILTERS, abRows, byChange, cellsFromSearch, cellsToSearch, cnDiff, diffColorer, filterRows, layerNote, layerTag, placeDomain, placesFor, rescaled, rowFilterFromSearch, rowFilterToSearch, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
 import { binLabel, chromosomeSpans, cnColorer, domainExtents, genomicColumnLookup, genomicTicks, normalizePalette, panDomain, wheelZoomFactor, zoomDomain } from "../../helpers/singleCell/matrix";
 
 const { Text } = Typography;
 const GAP = 8; // px between side-by-side windows
 const PANEL_GAP = 14;
+const setSearch = (fn) => {
+  const { pathname, search, hash } = window.location;
+  const next = fn(search);
+  if (next !== search) window.history.replaceState(window.history.state, "", `${pathname}${next}${hash}`);
+};
+const linkSearch = window.location.search; // as the page was opened: a shared link's cells are applied once
+let linkUsed = false;
 
 /**
  * Graph A/B: the genome graphs in use (A) and the new ones (B) of the same cells, on the report's tree. Heat maps share
@@ -42,14 +49,18 @@ export default function SingleCellGraphAbTab() {
     return text.startsWith(`${report}_`) ? text.slice(report.length + 1) : text;
   };
   const [views, setViews] = useState(() => viewsFromSearch(window.location.search));
-  const [behind, setBehind] = useState(true);
+  const [rowFilter, setRowFilter] = useState(() => rowFilterFromSearch(window.location.search));
+  const changeRowFilter = (key) => {
+    setRowFilter(key);
+    setSearch((s) => rowFilterToSearch(s, key));
+  };
+  const [showCoverage, setShowCoverage] = useState(true);
   const [picked, setPicked] = useState([]);
   const [hover, setHover] = useState(null);
 
   const changeViews = (next) => {
     setViews(next);
-    const { pathname, search, hash } = window.location;
-    window.history.replaceState(window.history.state, "", `${pathname}${viewsToSearch(search, next)}${hash}`);
+    setSearch((s) => viewsToSearch(s, next));
   };
 
   /* ---- shared genome window ---- */
@@ -93,6 +104,22 @@ export default function SingleCellGraphAbTab() {
   const select = (ids) => dispatch(singleCellActions.updateSelection(ids));
   const toggle = (id) => select(selected.has(id) ? selectedCellIds.filter((c) => c !== id) : [...selectedCellIds, id]);
 
+  // selected cells in the URL: a shared link's cells first, then every change is written back
+  const ready = data.status === "ok" && cells.length > 0;
+  useEffect(() => {
+    if (!ready) return;
+    if (!linkUsed) {
+      linkUsed = true;
+      const known = new Set(tips);
+      const linked = cellsFromSearch(linkSearch, report).filter((id) => known.has(id));
+      if (linked.length && !selectedCellIds.length) {
+        select(linked);
+        return;
+      }
+    }
+    setSearch((s) => cellsToSearch(s, report, selectedCellIds));
+  }, [ready, report, tips, selectedCellIds]);
+
   /* ---- drawing ---- */
   const shownViews = views;
   const height = Math.max(320, Math.min(760, tips.length * 6));
@@ -109,12 +136,13 @@ export default function SingleCellGraphAbTab() {
     const cnColor = cnColorer(palette, "total");
     const diff = diffColorer(missingHex);
     const { A, B } = matrix.read;
+    const layerB = tips.map((id) => data.ab.cells.get(id)?.B || null);
     return {
       A: (r, c) => cnColor(A(rowMap[r], c)),
       B: (r, c) => cnColor(B(rowMap[r], c)),
-      D: (r, c) => diff(B(rowMap[r], c) - A(rowMap[r], c)),
+      D: (r, c) => diff(cnDiff(A(rowMap[r], c), B(rowMap[r], c), layerB[r])),
     };
-  }, [matrix, palette, missingHex, rowMap]);
+  }, [matrix, palette, missingHex, rowMap, data, tips]);
   const marks = useMemo(() => {
     const out = [];
     picked.forEach((name) => {
@@ -132,12 +160,10 @@ export default function SingleCellGraphAbTab() {
     () => (data.status === "ok" ? abRows(data.ab.cells, tips, (id) => cellById.get(id)?.clone_id ?? null) : []),
     [data, tips, cellById]
   );
+  const tableRows = useMemo(() => byChange(filterRows(rows, rowFilter)), [rows, rowFilter]);
   const trackIds = useMemo(() => tips.filter((id) => selected.has(id)).slice(0, SC_MAX_TRACK_CELLS), [tips, selected]);
   const files = useAbCells(dataset, report, data.status === "ok" ? data.ab : null, trackIds, chromoBins);
-  const graphLanes = useMemo(() => {
-    const g = ["A", "B"].filter((k) => views.includes(k));
-    return g.length ? g : ["A", "B"];
-  }, [views]);
+  const graphLanes = ["A", "B"].filter((k) => views.includes(k));
 
   if (data.status === "loading") return <Skeleton active />;
   if (data.status !== "ok") {
@@ -149,6 +175,7 @@ export default function SingleCellGraphAbTab() {
   const places = placesFor(ab.patient || report, data.windows);
   const notInTree = [...ab.cells.keys()].filter((id) => !tips.includes(id)).length;
   const noB = rows.filter((r) => !r.B).length;
+  const nRescaled = rows.filter((r) => rescaled(r.B)).length;
 
   return (
     <Wrapper>
@@ -218,7 +245,7 @@ export default function SingleCellGraphAbTab() {
               const b = matrix.read.B(rowMap[hover.row], hover.col);
               const show = (v) => (Number.isFinite(v) ? v : "not available");
               const c = ab.cells.get(id);
-              return `${label(id)}${cladeOf(id) ? ` (${cladeOf(id)})` : ""}, ${binLabel(matrix.bins.index, hover.col)}: A ${show(a)}, B ${show(b)}${Number.isFinite(b - a) ? `, difference ${b - a > 0 ? "+" : ""}${b - a}` : ""}${c && !c.B ? `. No B graph: ${c.bMissing}` : ""}`;
+              return `${label(id)}${cladeOf(id) ? ` (${cladeOf(id)})` : ""}, ${binLabel(matrix.bins.index, hover.col)}: A ${show(a)}, B ${show(b)}${Number.isFinite(b - a) ? `, difference ${cnDiff(a, b, c?.B) > 0 ? "+" : ""}${cnDiff(a, b, c?.B)}${rescaled(c?.B) ? ` at the scale of A (ploidy A ${c.A?.ploidy?.toFixed(1) ?? "n/a"}, B ${c.B.ploidy?.toFixed(1) ?? "n/a"})` : ""}` : ""}${c && !c.B ? `. No B graph: ${c.bMissing}` : ""}`;
             })() : <Text type="secondary">Point at a cell for its CN in both graphs. Click cells to stack their coverage and graphs below; wheel to zoom, drag to move.</Text>}
           </div>
         </div>
@@ -226,6 +253,11 @@ export default function SingleCellGraphAbTab() {
           {["A", "B", "D"].map((k) => <Checkbox key={k} value={k} data-ab-view={k} style={{ fontSize: 14 }}>{titles[k]}</Checkbox>)}
         </Checkbox.Group>
         {(views.includes("A") || views.includes("B")) && <HeatmapLegend type="cn" palette={palette} cloneColors={cloneColors} />}
+        {nRescaled > 0 && (
+          <div data-ab-rescaled>
+            <Text type="warning">{`In ${nRescaled} cells B was fitted at another ploidy than A (bold in the table): their B heat map is on the new scale; the difference compares them at the scale of A.`}</Text>
+          </div>
+        )}
         {views.includes("D") && (
           <div className="sc-legend-group" data-ab-diff-legend style={{ marginTop: 4 }}>
             <Text strong style={{ marginRight: 8 }}>Difference (B - A), CN</Text>
@@ -245,7 +277,13 @@ export default function SingleCellGraphAbTab() {
           {noB > 0 ? `${noB} of the ${rows.length} cells on the tree have no B graph. ` : ""}
           {notInTree > 0 ? `${notInTree} cells of the export are not on the tree and are not listed.` : ""}
         </Text>
-        <AbTable rows={rows} selected={selected} onToggle={toggle} nameOf={label} />
+        <div style={{ margin: "6px 0" }}>
+          <Radio.Group size="small" value={rowFilter} onChange={(e) => changeRowFilter(e.target.value)} data-ab-filter>
+            {ROW_FILTERS.map((f) => <Radio.Button key={f.key} value={f.key}>{`${f.label} (${filterRows(rows, f.key).length})`}</Radio.Button>)}
+          </Radio.Group>
+          <Text type="secondary" style={{ marginLeft: 10 }}>Largest change of the depth error first; click a heading to sort.</Text>
+        </div>
+        <AbTable rows={tableRows} selected={selected} onToggle={toggle} nameOf={label} emptyText={`No cell in this group (${ROW_FILTERS.find((f) => f.key === rowFilter).label.toLowerCase()})`} />
       </Card>
 
       <Card
@@ -254,13 +292,16 @@ export default function SingleCellGraphAbTab() {
         title="Selected cells: coverage and both graphs"
         extra={
           <Space>
-            <Checkbox checked={behind} onChange={(e) => setBehind(e.target.checked)}>Coverage behind the graphs</Checkbox>
+            <Checkbox.Group value={graphLanes} onChange={(on) => changeViews(["A", "B", "D"].filter((k) => (k === "D" ? views.includes(k) : on.includes(k))))} data-ab-lanes>
+              {["A", "B"].map((k) => <Checkbox key={k} value={k}>{titles[k]}</Checkbox>)}
+            </Checkbox.Group>
+            <Checkbox checked={showCoverage} onChange={(e) => setShowCoverage(e.target.checked)}>Coverage</Checkbox>
             <Button size="small" disabled={!selectedCellIds.length} onClick={() => select([])}>Clear selection</Button>
           </Space>
         }
       >
         {!trackIds.length && <Text type="secondary">Click cells in the heat map or in the table.</Text>}
-        {trackIds.length > 0 && <Text type="secondary">Segments in chromosome colors at their CN; red arcs are junctions; blue dashed stubs with a dot are loose ends.</Text>}
+        {trackIds.length > 0 && <Text type="secondary">The panels of the Single-Cell tab, all in the window of the heat maps. The checkboxes A and B also show or hide the graphs here.</Text>}
         {selectedRows.size > SC_MAX_TRACK_CELLS && <div><Text type="warning">{`${selectedRows.size} cells selected; the first ${SC_MAX_TRACK_CELLS} in tree order are drawn.`}</Text></div>}
         {trackIds.map((id) => (
           <AbCellTracks
@@ -271,15 +312,8 @@ export default function SingleCellGraphAbTab() {
             files={files[id]}
             layers={ab.layers}
             shown={graphLanes}
-            domains={domains}
-            chromoBins={chromoBins}
-            width={boxWidth}
-            behind={behind}
+            showCoverage={showCoverage}
             clade={cladeOf(id) != null ? { name: cladeOf(id), color: cloneColors[cladeOf(id)] } : null}
-            geneNames={picked}
-            wheelNeedsModifier={Boolean(zoomedByCmd)}
-            onDrag={onDrag}
-            onWheelZoom={onWheelZoom}
             onRemove={toggle}
           />
         ))}
