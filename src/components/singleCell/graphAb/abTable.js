@@ -28,7 +28,7 @@ export default function AbTable({ rows, selected, onToggle, nameOf, emptyText })
   const ploidy = pair("Ploidy", at("ploidy"), f1);
   ploidy.children[1].render = (_, r) => (rescaled(r.B) ? <strong style={{ color: "#ad4e00" }}>{f1(r.B.ploidy)}</strong> : f1(r.B?.ploidy ?? null));
   const columns = [
-    { title: "Cell", key: "cell", fixed: "left", render: (_, r) => nameOf(r.id), sorter: (a, b) => a.k - b.k },
+    { title: "Cell", key: "cell", fixed: "left", render: (_, r) => <>{nameOf(r.id)}{r.B?.note ? <div data-ab-note style={{ color: "#ad4e00", fontSize: 12 }}>{r.B.note}</div> : null}</>, sorter: (a, b) => a.k - b.k },
     { title: "Clade", key: "clade", render: (_, r) => r.clade || "", sorter: (a, b) => `${a.clade || ""}`.localeCompare(`${b.clade || ""}`) },
     ploidy,
     loose,

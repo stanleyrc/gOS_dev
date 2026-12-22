@@ -245,7 +245,7 @@ export default function SingleCellGraphAbTab() {
               const b = matrix.read.B(rowMap[hover.row], hover.col);
               const show = (v) => (Number.isFinite(v) ? v : "not available");
               const c = ab.cells.get(id);
-              return `${label(id)}${cladeOf(id) ? ` (${cladeOf(id)})` : ""}, ${binLabel(matrix.bins.index, hover.col)}: A ${show(a)}, B ${show(b)}${Number.isFinite(b - a) ? `, difference ${cnDiff(a, b, c?.B) > 0 ? "+" : ""}${cnDiff(a, b, c?.B)}${rescaled(c?.B) ? ` at the scale of A (ploidy A ${c.A?.ploidy?.toFixed(1) ?? "n/a"}, B ${c.B.ploidy?.toFixed(1) ?? "n/a"})` : ""}` : ""}${c && !c.B ? `. No B graph: ${c.bMissing}` : ""}`;
+              return `${label(id)}${cladeOf(id) ? ` (${cladeOf(id)})` : ""}, ${binLabel(matrix.bins.index, hover.col)}: A ${show(a)}, B ${show(b)}${Number.isFinite(b - a) ? `, difference ${cnDiff(a, b, c?.B) > 0 ? "+" : ""}${cnDiff(a, b, c?.B)}${rescaled(c?.B) ? ` at the scale of A (ploidy A ${c.A?.ploidy?.toFixed(1) ?? "n/a"}, B ${c.B.ploidy?.toFixed(1) ?? "n/a"})` : ""}` : ""}${c && !c.B ? `. No B graph: ${c.bMissing}` : ""}${c?.B?.note ? `. B: ${c.B.note}` : ""}`;
             })() : <Text type="secondary">Point at a cell for its CN in both graphs. Click cells to stack their coverage and graphs below; wheel to zoom, drag to move.</Text>}
           </div>
         </div>

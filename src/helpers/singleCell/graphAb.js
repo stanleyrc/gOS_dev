@@ -22,6 +22,7 @@ const cellLayer = (r) =>
         solved: typeof r.solved === "boolean" ? r.solved : null,
         cnMax: num(r.cn_max),
         ploidy: num(r.ploidy),
+        note: [r.ploidy_note, r.pending].filter((s) => typeof s === "string" && s).join("; "),
         scale: num(r.scale_ratio) || 1, // CN scale of this graph relative to A (its ploidy changed): coverage dots x scale
       }
     : null;
@@ -252,5 +253,5 @@ export function summaryLine(summary) {
   if (!summary) return "Summary not available (none in the export).";
   const { n = 0, better = 0, same = 0, worse = 0 } = summary;
   const rest = n - better - same - worse;
-  return `${n} cells: ${better} better, ${same} same, ${worse} worse${rest > 0 ? `, ${rest} without a comparison` : ""}.`;
+  return `${n} cells: ${better} better, ${same} same, ${worse} worse${rest > 0 ? `, ${rest} without a comparison` : ""}.${summary.pending > 0 ? ` ${summary.pending} are first solves, still being solved longer.` : ""}`;
 }

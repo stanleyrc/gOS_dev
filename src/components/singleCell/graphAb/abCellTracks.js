@@ -42,8 +42,8 @@ export default function AbCellTracks({ cellId, name, record, files, layers, show
 
   const plot = { cellId, chromoBins, commonRangeY };
   const graph = (k) => {
-    const title = `Graph ${k}: ${layers[k]?.label || k}${k === "B" && record.same ? " (same graph as A)" : ""}${k === "B" && other ? ` (fitted at ploidy ${record.B.ploidy?.toFixed(1) ?? "n/a"}, CN scale ${scale.toFixed(2)} times that of A)` : ""} · ${name}`;
-    if (!record[k]) return <Alert type="info" showIcon data-ab-missing={k} message={`Graph ${k}: not available (${k === "B" ? record.bMissing : "no graph in the export"})`} />;
+    const title = `Graph ${k}: ${layers[k]?.label || k}${k === "B" && record.same ? " (same graph as A)" : ""}${k === "B" && record.B?.note ? ` (${record.B.note})` : ""}${k === "B" && other ? ` (CN scale ${scale.toFixed(2)} times that of A)` : ""} · ${name}`;
+    if (!record[k]) return <Alert type="info" showIcon data-ab-missing={k} message={`Graph ${k}: not available (${k === "B" || !record.B ? record.bMissing : "no graph in the export"})`} />;
     return <TrackPlot {...plot} track="total" title={title} data={graphs[k]} status={files?.[k]?.status || "loading"} error={files?.[k]?.error} />;
   };
   return (
