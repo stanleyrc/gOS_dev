@@ -1,4 +1,4 @@
-import { abRows, combineBins, decodeU16, diffStep, graphShapes, isTestLayer, layerReader, nullsLast, parseGraphAb, placeDomain, placesFor, sharedTop, sliceOf, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
+import { abRows, combineBins, decodeU16, diffStep, graphShapes, layerNote, layerReader, layerTag, nullsLast, parseGraphAb, placeDomain, placesFor, sharedTop, sliceOf, summaryLine, viewsFromSearch, viewsToSearch } from "./graphAb";
 import { getDetailTabAvailability } from "../detailTabAvailability";
 
 // synthetic genome: chr1 1-1000, chr2 1-500
@@ -20,11 +20,14 @@ test("graph_ab.json: a missing B stays missing with its reason, unknown numbers 
   const ab = parseGraphAb(raw);
   expect(ab.cells.get("c2")).toMatchObject({ B: null, bMissing: "not fitted yet", verdict: null });
   expect(ab.cells.get("c2").A.depthErr).toBeNull();
+  expect(ab.cells.get("c1").B.scale).toBe(1);
   const rows = abRows(ab.cells, ["c2", "x", "c1"]);
   expect(rows.map((r) => [r.id, r.dLoose, r.dDepth])).toEqual([["c2", null, null], ["c1", -6, -2]]);
   expect(summaryLine(ab.summary)).toBe("2 cells: 1 better, 0 same, 0 worse, 1 without a comparison.");
-  expect(isTestLayer(ab.layers.B)).toBe(true);
-  expect(isTestLayer({ status: "final" })).toBe(false);
+  expect(layerTag(ab.layers.B)).toBe("B: Test graphs, not the final refit");
+  expect(layerTag({ status: "final" })).toBeNull();
+  expect(layerTag({ status: "refit, not installed" })).toBe("B: refit, not installed");
+  expect(layerNote({ note: "Test graphs, not the final refit: one step added." })).toBe("One step added.");
   expect(() => parseGraphAb({})).toThrow();
 });
 

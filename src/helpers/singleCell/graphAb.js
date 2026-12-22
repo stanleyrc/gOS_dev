@@ -21,6 +21,7 @@ const cellLayer = (r) =>
         gapLast: num(r.gap_last),
         solved: typeof r.solved === "boolean" ? r.solved : null,
         cnMax: num(r.cn_max),
+        scale: num(r.scale_ratio) || 1, // CN scale of this graph relative to A (its ploidy changed): coverage dots x scale
       }
     : null;
 
@@ -43,8 +44,17 @@ export function parseGraphAb(raw) {
   return { patient: raw.patient || "", updated: raw.updated || "", layers, cells, summary: raw.summary || null };
 }
 
-/** The layer is the final refit only when its status says so; every other status is shown as a test. */
-export const isTestLayer = (layer) => !layer || layer.status !== "final";
+const TEST_TEXT = "Test graphs, not the final refit";
+/** Status tag of the new layer: a test unless its status says otherwise; none once it is final. */
+export function layerTag(layer) {
+  const status = layer?.status || "test";
+  return status === "final" ? null : `B: ${status === "test" ? TEST_TEXT : status}`;
+}
+/** The layer's note without the words the tag already shows. */
+export function layerNote(layer) {
+  const s = (layer?.note || "").replace(new RegExp(`^${TEST_TEXT}[:.]?\\s*`), "");
+  return s ? s[0].toUpperCase() + s.slice(1) : "";
+}
 
 /** Shown views from ?abshow=A,B,D (order fixed; the default when absent; "none" = nothing shown). */
 export function viewsFromSearch(search) {

@@ -14,7 +14,7 @@ import usePixelRatio from "../../components/singleCell/usePixelRatio";
 import useCellLabels from "../../components/singleCell/useCellLabels";
 import singleCellActions, { SC_MAX_TRACK_CELLS } from "../../redux/singleCell/actions";
 import settingsActions from "../../redux/settings/actions";
-import { DIFF_STEPS, abRows, diffColorer, isTestLayer, placeDomain, placesFor, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
+import { DIFF_STEPS, abRows, diffColorer, layerNote, layerTag, placeDomain, placesFor, summaryLine, viewsFromSearch, viewsToSearch } from "../../helpers/singleCell/graphAb";
 import { binLabel, chromosomeSpans, cnColorer, domainExtents, genomicColumnLookup, genomicTicks, normalizePalette, panDomain, wheelZoomFactor, zoomDomain } from "../../helpers/singleCell/matrix";
 
 const { Text } = Typography;
@@ -154,8 +154,8 @@ export default function SingleCellGraphAbTab() {
     <Wrapper>
       <Card size="small">
         <Space wrap size={[10, 6]} style={{ marginBottom: 8 }}>
-          {isTestLayer(layerB) && <Tag color="orange" style={{ fontSize: 13, padding: "2px 8px" }} data-ab-status>B: Test graphs, not the final refit</Tag>}
-          {layerB?.note && <Text>{layerB.note}</Text>}
+          {layerTag(layerB) && <Tag color="orange" style={{ fontSize: 13, padding: "2px 8px" }} data-ab-status>{layerTag(layerB)}</Tag>}
+          {layerNote(layerB) && <Text>{layerNote(layerB)}</Text>}
           {ab.updated && <Text type="secondary">Updated {ab.updated.replace("T", " ").slice(0, 16)}</Text>}
         </Space>
         <Space wrap size={[8, 6]} style={{ marginBottom: 8, display: "flex" }}>

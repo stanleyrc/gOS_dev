@@ -222,8 +222,9 @@ export default function AbCellTracks({ cellId, name, record, files, layers, show
     });
     shown.forEach((k) => {
       const f = files?.[k];
-      lane(`${k}: ${layers[k]?.label || k}${k === "B" && record.same ? " (same graph as A)" : ""}`, GRAPH_H, (y, top, bottom) => {
-        if (behind && cov) drawCoverage(ctx, cov, extents, y, pt.mode === "light" ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.35)");
+      lane(`${k}: ${layers[k]?.label || k}${k === "B" && record.same ? " (same graph as A)" : ""}${record[k] && Math.abs(record[k].scale - 1) > 0.005 ? ` (its CN scale is ${record[k].scale.toFixed(2)} times that of A; the dots behind it are scaled to match)` : ""}`, GRAPH_H, (y, top, bottom) => {
+        const scale = record[k]?.scale ?? 1;
+        if (behind && cov) drawCoverage(ctx, cov, extents, (v) => y(v * scale), pt.mode === "light" ? "rgba(0,0,0,0.3)" : "rgba(255,255,255,0.35)");
         if (shapes[k]) drawGraph(ctx, shapes[k], extents, y, top, bottom, max, chromoBins, hits.current);
         else {
           const why = k === "B" && !record.B ? record.bMissing : !record[k] ? "no graph in the export" : "graph file not readable";
