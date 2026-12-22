@@ -149,7 +149,8 @@ class ScatterPlotPanel extends Component {
       filename,
       title,
       domains,
-      inViewport,
+      inViewport: seen,
+      drawAlways = false,
       visible,
       zoomedByCmd,
       yAxisTitle,
@@ -158,6 +159,8 @@ class ScatterPlotPanel extends Component {
       commonRangeY,
       windowRangesY,
     } = this.props;
+    // drawAlways: draw before the panel is scrolled into view (hosts with a few panels)
+    const inViewport = seen || drawAlways;
     if (!visible) return null;
     const { parentWidth, height } = this.state;
     let { gap } = margins;

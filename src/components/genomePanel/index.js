@@ -142,7 +142,8 @@ class GenomePanel extends Component {
       filename,
       title,
       yAxisTitle,
-      inViewport,
+      inViewport: seen,
+      drawAlways = false,
       visible,
       zoomedByCmd,
       chromoBins,
@@ -150,6 +151,8 @@ class GenomePanel extends Component {
       commonRangeY,
       windowRangesY,
     } = this.props;
+    // drawAlways: draw before the panel is scrolled into view (hosts with a few panels)
+    const inViewport = seen || drawAlways;
     if (!visible) return null;
     const { parentWidth, height } = this.state;
     let { gap } = margins;

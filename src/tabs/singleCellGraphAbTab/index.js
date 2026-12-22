@@ -120,6 +120,13 @@ export default function SingleCellGraphAbTab() {
     setSearch((s) => cellsToSearch(s, report, selectedCellIds));
   }, [ready, report, tips, selectedCellIds]);
 
+  const tracksRef = useRef(null);
+  const toTracks = selectedCellIds.length > 0 && (
+    <Button size="small" type="link" data-ab-totracks onClick={() => tracksRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+      {`Go to the tracks of the selected cells (${selectedCellIds.length})`}
+    </Button>
+  );
+
   /* ---- drawing ---- */
   const shownViews = views;
   const height = Math.max(320, Math.min(760, tips.length * 6));
@@ -247,6 +254,7 @@ export default function SingleCellGraphAbTab() {
               const c = ab.cells.get(id);
               return `${label(id)}${cladeOf(id) ? ` (${cladeOf(id)})` : ""}, ${binLabel(matrix.bins.index, hover.col)}: A ${show(a)}, B ${show(b)}${Number.isFinite(b - a) ? `, difference ${cnDiff(a, b, c?.B) > 0 ? "+" : ""}${cnDiff(a, b, c?.B)}${rescaled(c?.B) ? ` at the scale of A (ploidy A ${c.A?.ploidy?.toFixed(1) ?? "n/a"}, B ${c.B.ploidy?.toFixed(1) ?? "n/a"})` : ""}` : ""}${c && !c.B ? `. No B graph: ${c.bMissing}` : ""}${c?.B?.note ? `. B: ${c.B.note}` : ""}`;
             })() : <Text type="secondary">Point at a cell for its CN in both graphs. Click cells to stack their coverage and graphs below; wheel to zoom, drag to move.</Text>}
+            {toTracks}
           </div>
         </div>
         <Checkbox.Group value={views} onChange={changeViews} style={{ margin: "6px 0 8px" }} data-ab-views>
@@ -282,10 +290,12 @@ export default function SingleCellGraphAbTab() {
             {ROW_FILTERS.map((f) => <Radio.Button key={f.key} value={f.key}>{`${f.label} (${filterRows(rows, f.key).length})`}</Radio.Button>)}
           </Radio.Group>
           <Text type="secondary" style={{ marginLeft: 10 }}>Largest change of the depth error first; click a heading to sort.</Text>
+          {toTracks}
         </div>
         <AbTable rows={tableRows} selected={selected} onToggle={toggle} nameOf={label} emptyText={`No cell in this group (${ROW_FILTERS.find((f) => f.key === rowFilter).label.toLowerCase()})`} />
       </Card>
 
+      <div ref={tracksRef} style={{ scrollMarginTop: 100 }} />
       <Card
         size="small"
         style={{ marginTop: 10 }}

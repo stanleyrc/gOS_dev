@@ -75,9 +75,10 @@ function TrackNote({ status, error, label }) {
  * One track of one cell, from already-converted data: `total` / `mutations`
  * take the raw complex.json / mutations.json object, `allelic` a genome
  * graph, `coverage` / `hetsnps` the arrow scatter. Used by the cell tracks
- * panel and the cohort event drawer. `title` replaces "<track> · <cell>".
+ * panel and the cohort event drawer. `title` replaces "<track> · <cell>";
+ * `drawAlways` draws the coverage and total CN panels before they are scrolled into view.
  */
-export function TrackPlot({ cellId, track, data, status = "ok", error = null, chromoBins, commonRangeY = null, height = PLOT_HEIGHT, highlightLocation = "", windowRangesY = null, title = null }) {
+export function TrackPlot({ cellId, track, data, status = "ok", error = null, chromoBins, commonRangeY = null, height = PLOT_HEIGHT, highlightLocation = "", windowRangesY = null, title = null, drawAlways = false }) {
   const { t } = useTranslation("common");
   const cellLabels = useCellLabels();
   const label = t(`components.single-cell.tracks.${track}`);
@@ -100,6 +101,7 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
           visible: true,
           index: 0,
           height,
+          drawAlways,
           commonRangeY,
           windowRangesY,
         }}
@@ -138,6 +140,7 @@ export function TrackPlot({ cellId, track, data, status = "ok", error = null, ch
         chromoBins,
         visible: true,
         height,
+        drawAlways,
         yAxisTitle: isHets ? t("components.single-cell.tracks.hetsnps-y") : data.hasFit ? t("components.tracks-modal.coverage-copy-number") : t("components.tracks-modal.coverage-count"),
         yAxis2Title: t("components.tracks-modal.coverage-count"),
         commonRangeY: isHets ? HET_SNPS_RANGE : track === "coverage" && data.hasFit ? commonRangeY : null,
