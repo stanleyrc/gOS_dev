@@ -37,7 +37,10 @@ export default function SingleCellGraphAbTab() {
   const pixelRatio = usePixelRatio();
   const cellLabels = useCellLabels();
   // cell names without the report prefix they all share
-  const label = (id) => cellLabels.label(`${id}`.startsWith(`${report}_`) ? `${id}`.slice(report.length + 1) : id);
+  const label = (id) => {
+    const text = `${cellLabels.label(id)}`;
+    return text.startsWith(`${report}_`) ? text.slice(report.length + 1) : text;
+  };
   const [views, setViews] = useState(() => viewsFromSearch(window.location.search));
   const [behind, setBehind] = useState(true);
   const [picked, setPicked] = useState([]);
