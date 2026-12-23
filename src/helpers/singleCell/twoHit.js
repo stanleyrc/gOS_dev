@@ -39,6 +39,9 @@ export const isBroadCn0 = (e) => Boolean(e) && (e.broad_cn0 === true || `${e.bro
 export const HIT_LABEL = { germline: "germline variant", snv: "SNV / indel", homdel: "homozygous deletion", loh: "LOH (loss of the other allele)", cnloh: "copy-neutral LOH", sv: "SV / fusion" };
 export const STATE_LABEL = { biallelic: "biallelic", homdel: "homozygous deletion", monoallelic: "monoallelic", germline: "germline variant only", none: "no hit" };
 
+/** Clinical-assay row that reports a loss of one copy or more, not a homozygous deletion (its vartype is HOMDEL all the same). */
+export const isCopyLoss = (e) => e?.cn_kind === "loss";
+
 const isTrue = (v) => v === true || `${v}` === "true";
 
 /** True when an event's role marks the gene a tumour suppressor. */
@@ -140,7 +143,7 @@ export function twoHitCalls(entries = [], { loss = null, tumorIds = null, genes 
     tsgGenesOf(entry, isTsg).forEach((g) => {
       const ids = (entry.carriers || splitIds(e.cell_ids)).filter(keep);
       const hit = {
-        kind: cls === "fusion" ? "sv" : cls === "snv" ? "snv" : "homdel",
+        kind: cls === "fusion" ? "sv" : cls === "snv" ? "snv" : isCopyLoss(e) ? "loh" : "homdel",
         key: entry.key,
         ids,
         n: ids.length,
@@ -161,8 +164,20 @@ export function twoHitCalls(entries = [], { loss = null, tumorIds = null, genes 
         // a missense kept only because it was rescued from site evidence (no loss-of-function call, tier 3+) is shown but not counted as a distinct hit
         hit.weak = hit.mutation === "missense" && !(/loss/i.test(`${e.effect || ""}`) || (hit.tier != null && hit.tier <= 2));
       } else if (cls === "fusion") hit.text = `${e.gene}`;
-      else hit.text = `${g} homozygous deletion`;
+      else hit.text = isCopyLoss(e) ? `${g} loss (clinical assay)` : `${g} homozygous deletion`;
       slot(g).hits.push(hit);
+    });
+  });
+  // a clinical loss and a homozygous deletion of the same cells are one finding: the deletion stands, the loss keeps the other cells
+  byGene.forEach((s) => {
+    const deleted = new Set(s.hits.filter((h) => h.kind === "homdel").flatMap((h) => h.ids));
+    if (!deleted.size) return;
+    s.hits = s.hits.filter((h) => {
+      if (h.kind !== "loh") return true;
+      const rest = h.ids.filter((id) => !deleted.has(id));
+      if (rest.length <= h.ids.length / 2) return false;
+      Object.assign(h, { ids: rest, n: rest.length, fraction: null });
+      return true;
     });
   });
   // allelic CN calls

@@ -38,8 +38,8 @@ const shortLabel = (e) => {
   const variant = e.Variant && e.Variant !== "None" ? e.Variant : "";
   // complex SVs (gGnome event classifier: DM = double minute / ecDNA, TIC, BFB ...) carry no gene
   if (!gene) return variant || cls || "event";
-  if (cls === "amp") return `${gene} amp`;
-  if (cls === "homdel") return `${gene} del`;
+  if (cls === "amp") return `${gene} ${e.cn_kind === "gain" ? "gain" : "amp"}`;
+  if (cls === "homdel") return `${gene} ${e.cn_kind === "loss" ? "loss" : "del"}`;
   if (cls === "fusion") return `${gene}`;
   return `${gene}${variant ? ` ${variant}` : ""}`;
 };
