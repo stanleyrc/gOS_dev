@@ -408,7 +408,7 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
           )}
           {shown.map((cellId) => {
             const clone = cellById.get(cellId)?.clone_id;
-            const notDrawn = deletionsNotDrawn(filteredEvents, cellId, perCell[cellId]?.total?.data);
+            const notDrawn = deletionsNotDrawn(filteredEvents, cellId, visibleTracks.includes("total") ? cellFiles[cellId]?.genome : null);
             return (
               <Col span={24} key={cellId}>
                 <div
