@@ -16,6 +16,13 @@ const Wrapper = styled.div`
   &.gos-compact-header .ant-home-content-container {
     margin-top: 0;
   }
+  /* the graph set note stands above the tabs, clear of the header */
+  .gos-graph-set-note {
+    margin-top: 54px !important;
+  }
+  &.gos-compact-header .gos-graph-set-note {
+    margin-top: 8px !important;
+  }
   .ant-panel-container {
     margin-top: 24px;
     margin-botton: 24px;

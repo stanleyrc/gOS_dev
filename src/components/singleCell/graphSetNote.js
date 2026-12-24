@@ -30,10 +30,10 @@ export default function GraphSetNote({ folder, tab = null }) {
   }, [on, dataset, folder]);
   const groups = useMemo(() => (tab == null ? [] : tabSources(state.set, tab)), [state.set, tab]);
   if (!on || state.status === "loading") return null;
-  if (!state.set) return <div data-testid="graph-set-note"><Text type="secondary">{`Graph set: not available (no ${GRAPH_SET_FILE} for this page)`}</Text></div>;
+  if (!state.set) return <div className="gos-graph-set-note" data-testid="graph-set-note"><Text type="secondary">{`Graph set: not available (no ${GRAPH_SET_FILE} for this page)`}</Text></div>;
   const { label, status, note, counts, sources, newName } = state.set;
   return (
-    <div data-testid="graph-set-note" style={{ margin: "4px 0 8px", padding: "6px 10px", border: "1px solid var(--sc-border, #d9d9d9)", borderRadius: 4, fontSize: 13 }}>
+    <div className="gos-graph-set-note" data-testid="graph-set-note" style={{ margin: "4px 0 8px", padding: "6px 10px", border: "1px solid var(--sc-border, #d9d9d9)", borderRadius: 4, fontSize: 13 }}>
       <Tooltip title={note}><Tag color="blue">{label}</Tag></Tooltip>
       {status ? <Text strong>{status}</Text> : null}
       {counts.map((c) => (

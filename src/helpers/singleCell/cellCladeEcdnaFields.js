@@ -22,7 +22,8 @@ export function ecdnaFieldsOf(doc) {
   if (!doc || !Array.isArray(doc.amplicons)) return [];
   return doc.amplicons
     .filter((a) => a.kind === "amplicon" && a.verdict && a.verdict !== "not enough")
-    .map((a) => ({ field: `${ECDNA_PREFIX}${a.label || a.amplicon}`, amplicon: a }));
+    .map((a) => ({ field: `${ECDNA_PREFIX}${a.label || a.amplicon}`, amplicon: a }))
+    .filter((f, i, all) => all.findIndex((g) => g.field === f.field) === i); // one strip per amplicon, also with several segments
 }
 
 /** Map cell_id -> call text for one amplicon, from the smallest non-ALL clade group containing the cell. */
