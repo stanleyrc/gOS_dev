@@ -1273,6 +1273,7 @@
         "open-cell": "Open cell report",
         "ymax": "Y-axis max (copy number) for this cell",
         "ymax-reset": "Reset y-axis to auto",
+        "homdel-not-drawn": "{{genes}}: homozygously deleted in this cell by read depth; the copy-number track below still shows at least one copy there.",
         "remove": "Remove from selection",
         "missing": "{{track}}: no file for this cell",
         "error": "{{track}} could not be loaded for this cell",

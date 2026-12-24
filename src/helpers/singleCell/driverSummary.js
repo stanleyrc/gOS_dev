@@ -129,6 +129,7 @@ export function alterationText(e = {}) {
       return `Extra copies of ${g}${cn != null ? ` (about ${Math.round(cn)} copies in carriers)` : ""}; more copies usually means more ${g} RNA and protein${role === "oncogene" ? " — a gain-of-function route for an oncogene" : ""}.`;
     }
     case "homdel":
+      if (e.cn_kind === "loss") return `At least one copy of ${g} is lost in the carriers (clinical assay call; not a homozygous deletion).`;
       return `Both copies of ${g} are deleted, so the carriers cannot make it${role === "tumor suppressor" ? " — complete loss of a tumor suppressor" : ""}.`;
     case "trunc":
       return `${variant ? `${variant}: a` : "A"} premature stop in ${g} — the protein is cut short and the RNA is often degraded (loss of function${role === "tumor suppressor" ? " of a tumor suppressor" : ""}).`;

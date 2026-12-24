@@ -25,6 +25,8 @@ const geneOf = (entry) => `${entry.event?.gene || entry.genes?.[0] || "?"}`;
 export function sharedKeyOf(entry) {
   if (entry.cls === "fusion") return `fusion|${[...(entry.genes || [])].sort().join("::") || geneOf(entry)}`;
   if (entry.cls === "complex") return `complex|${complexName(entry.event?.vartype)}|${entry.event?.gene || ""}`;
+  // a clinical one-copy loss never shares a column with homozygous deletions
+  if (entry.cls === "homdel" && entry.event?.cn_kind === "loss") return `loss|${geneOf(entry)}`;
   return `${entry.cls}|${geneOf(entry)}`;
 }
 
@@ -32,7 +34,7 @@ export function sharedKeyOf(entry) {
 export function sharedLabel(entry) {
   if (entry.cls === "snv") return entry.rescued && /promoter/i.test(`${entry.event?.type}`) ? `${geneOf(entry)} promoter (rescued)` : `${geneOf(entry)} SNV/indel`;
   if (entry.cls === "amp") return `${geneOf(entry)} amp`;
-  if (entry.cls === "homdel") return `${geneOf(entry)} del`;
+  if (entry.cls === "homdel") return `${geneOf(entry)} ${entry.event?.cn_kind === "loss" ? "loss" : "del"}`;
   if (entry.cls === "fusion") return [...(entry.genes || [])].join("::") || geneOf(entry);
   return `${complexName(entry.event?.vartype)}${entry.event?.gene ? ` ${entry.event.gene}` : ""}`.trim();
 }

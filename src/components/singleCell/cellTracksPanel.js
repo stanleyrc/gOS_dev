@@ -13,6 +13,7 @@ import singleCellActions, { SC_FETCHED_TRACKS, SC_MAX_TRACK_CELLS, datasetTracks
 import datasetsActions from "../../redux/datasets/actions";
 import { dataRanges, dataToGenome } from "../../helpers/utility";
 import { effectiveTracks, HET_MODES, storedTrack } from "../../helpers/singleCell/hetTracks";
+import { deletionsNotDrawn } from "../../helpers/singleCell/homdelNote";
 import { cellCnRange, coverageInView, effectiveRange, formatYMax, graphMaxInView, parseYMax } from "../../helpers/singleCell/cellYScale";
 import { readViewLink } from "../../helpers/singleCell/deepLink";
 import { Y_MODES, Y_MODE_LABELS, cellTrackRanges, formatYAxis, parseYAxis } from "../../helpers/singleCell/trackScale";
@@ -183,6 +184,7 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
   const cellLabels = useCellLabels();
   const dispatch = useDispatch();
   const sc = useSelector((state) => state.SingleCell);
+  const filteredEvents = useSelector((state) => state.FilteredEvents?.filteredEvents);
   const { chromoBins, domains, dataset: settingsDataset } = useSelector((state) => state.Settings);
   const { selectedCellIds, perCell, cellFiles, cells, cloneColors, patient, plotInsets } = sc;
   // Embedded (event popup): its own track choice, CN graph + coverage first.
@@ -409,6 +411,7 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
           )}
           {shown.map((cellId) => {
             const clone = cellById.get(cellId)?.clone_id;
+            const notDrawn = deletionsNotDrawn(filteredEvents, cellId, visibleTracks.includes("total") ? cellFiles[cellId]?.genome : null);
             return (
               <Col span={24} key={cellId}>
                 <div
@@ -440,6 +443,7 @@ export default function CellTracksPanel({ yScaleMode = "cell", cellIds = null, e
                       />
                     </Space>
                   </div>
+                  {notDrawn.length > 0 && <Text type="secondary" data-homdel-note>{t("components.single-cell.tracks.homdel-not-drawn", { genes: notDrawn.join(", ") })}</Text>}
                   <Row gutter={embedded ? [0, 2] : [16, 12]} style={trackPadding}>
                     {orderedTracks.map((track) => (
                       <Col span={24} key={track}>

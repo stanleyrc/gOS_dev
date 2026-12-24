@@ -186,3 +186,23 @@ describe("germline-like variants", () => {
     expect(twoHitCalls([p], { tumorIds: cells, loss: loh("BRCA1", cells.slice(0, 10)) })[0].state).toBe("biallelic");
   });
 });
+
+describe("clinical-assay loss rows", () => {
+  const ids = Array.from({ length: 20 }, (_, i) => `c${i}`);
+  const row = (o) => ({ cls: "homdel", key: o.k, event: { gene: "NF2", vartype: "HOMDEL", type: "SCNA", role: "Tumor Suppressor", cell_ids: ids.join(","), ...o } });
+  const call = (rows) => twoHitCalls(rows, { tumorIds: ids })[0];
+  test("a one-copy loss is one hit, not both copies", () => {
+    const c = call([row({ k: "a", cn_kind: "loss", source: "clinical assay" })]);
+    expect(c.state).toBe("monoallelic");
+    expect(c.homdelCells).toBe(0);
+  });
+  test("a deep deletion stays a homozygous deletion", () => {
+    expect(call([row({ k: "a", cn_kind: "deep", source: "clinical assay" })]).state).toBe("homdel");
+  });
+  test("loss and homozygous deletion of the same cells count once; other cells keep the loss", () => {
+    const same = call([row({ k: "a", cn_kind: "loss" }), row({ k: "b" })]);
+    expect(same.hits.map((h) => h.kind)).toEqual(["homdel"]);
+    const few = call([row({ k: "a", cn_kind: "loss" }), row({ k: "b", cell_ids: "c0,c1" })]);
+    expect(few.hits.map((h) => [h.kind, h.n])).toEqual([["loh", 18], ["homdel", 2]]);
+  });
+});
