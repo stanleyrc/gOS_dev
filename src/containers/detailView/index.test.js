@@ -36,6 +36,7 @@ jest.mock("../../tabs/singleCellEcdnaTab", () => "SingleCellEcdnaTab");
 jest.mock("../../tabs/singleCellEvidenceTab", () => "SingleCellEvidenceTab");
 jest.mock("../../tabs/singleCellCompareTreesTab", () => "SingleCellCompareTreesTab");
 jest.mock("../../components/singleCell/cellContextBanner", () => "CellContextBanner");
+jest.mock("../../components/singleCell/graphSetNote", () => "GraphSetNote");
 jest.mock("../../components/singleCell/vignette/vignetteActionRunner", () => "VignetteActionRunner");
 jest.mock("./index.style", () => "Wrapper");
 
