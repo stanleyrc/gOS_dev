@@ -20,10 +20,13 @@ export default function AbCellTracks({ cellId, name, record, files, layers, show
   const { chromoBins, domains } = useSelector((s) => s.Settings);
   const [boxRef, width] = useContainerWidth(1200);
   const [manualTop, setManualTop] = useState(0);
-  const cov = files?.coverage;
   const graphs = { A: files?.A?.status === "ok" ? files.A.data : null, B: files?.B?.status === "ok" ? files.B.data : null };
   const { scale } = record.B || { scale: 1 };
   const other = rescaled(record.B);
+  const fileCov = files?.coverage;
+  const covOnB = other && record.B.covOnB;
+  // `cov` is on the CN scale of graph A
+  const cov = useMemo(() => (covOnB && fileCov?.status === "ok" && fileCov.data.hasFit ? { ...fileCov, data: { ...fileCov.data, dataPointsY1: Array.from(fileCov.data.dataPointsY1, (v) => v / scale) } } : fileCov), [covOnB, fileCov, scale]);
 
   const range = useMemo(() => {
     const tops = [graphs.A, graphs.B].filter(Boolean).map((g) => graphMaxInView(toGenome(g, chromoBins).intervals, domains)).filter((v) => v != null);

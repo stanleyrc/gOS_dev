@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { Table, Tag, Tooltip, Typography } from "antd";
 import { casePath, tryGet } from "../../redux/singleCell/loaders";
-import { CALL_COLOR, RULE_TEXT, STATUS_FILE, VERDICT_COLOR, VERDICT_TEXT, cladeRows, varMeanOf, dotPlotLayout, statusForEvent, statusLines, isEcdnaEvent } from "../../helpers/singleCell/ecdnaStatus";
+import { CALL_COLOR, CLADE_CV, RULE_TEXT, STATUS_FILE, VERDICT_COLOR, VERDICT_TEXT, cladeRows, varMeanOf, dotPlotLayout, statusForEvent, statusLines, isEcdnaEvent } from "../../helpers/singleCell/ecdnaStatus";
 
 const { Text } = Typography;
 const cache = new Map();
@@ -45,7 +45,7 @@ export function EcdnaStatusChip({ status, missing = false, style }) {
           {lines.map((l, i) => (
             <div key={i} style={{ fontWeight: i === 0 ? 600 : 400 }}>{l}</div>
           ))}
-          <div style={{ marginTop: 4, opacity: 0.8 }}>{RULE_TEXT}</div>
+          <div style={{ marginTop: 4, opacity: 0.8 }}>{status.rule || RULE_TEXT}</div>
         </div>
       }
     >
@@ -102,7 +102,14 @@ export function EcdnaStatusBlock({ entry }) {
   if (st.status === "loading") return null;
   if (st.status !== "ok") return <div style={{ marginBottom: 8 }}><Text type="secondary">{`ecDNA status: not available (${STATUS_FILE} not loaded for this patient)`}</Text></div>;
   if (!status) return <div style={{ marginBottom: 8 }}><Text type="secondary">ecDNA status: not available (no focal amplicon at CN ≥ 5 in ≥ 5 cells overlaps this footprint)</Text></div>;
-  const columns = [
+  const byCv = status.method === CLADE_CV;
+  const columns = byCv ? [
+    { title: "Clade", dataIndex: "clade" },
+    { title: "Call", dataIndex: "call", render: (c) => <Text style={{ color: CALL_COLOR[c] }}>{c}</Text> },
+    { title: "Cells", dataIndex: "nGroup" },
+    { title: "Mean CN / ploidy", render: (_, r) => fmt(r.median, 3) },
+    { title: "CV (%)", render: (_, r) => fmt(r.cv, 3) },
+  ] : [
     { title: "Clade", dataIndex: "clade" },
     { title: "Call", dataIndex: "call", render: (c) => <Text style={{ color: CALL_COLOR[c] }}>{c}</Text> },
     { title: "Carriers", render: (_, r) => `${r.n}/${r.nGroup}` },
@@ -115,14 +122,14 @@ export function EcdnaStatusBlock({ entry }) {
   return (
     <div style={{ marginBottom: 10 }} data-ecdna-status-block>
       <div style={{ marginBottom: 4 }}>
-        <Text strong>ecDNA call (var/mean), D check by clade </Text>
+        <Text strong>{byCv ? "EC or CI, by clade " : "ecDNA call (var/mean), D check by clade "}</Text>
         <EcdnaStatusChip status={status} />
       </div>
-      <Text type="secondary" style={{ fontSize: 12 }}>{RULE_TEXT}</Text>
+      <Text type="secondary" style={{ fontSize: 12 }}>{status.rule || RULE_TEXT}</Text>
       {status.amplicons.slice(0, 3).map((a) => (
         <div key={a.id} style={{ marginTop: 8 }}>
           <Text>{`chr${a.chrom}:${(a.start / 1e6).toFixed(2)}-${(a.end / 1e6).toFixed(2)} Mb${a.label ? ` (${a.label})` : ""}: `}</Text>
-          {(() => {
+          {byCv ? null : (() => {
             const vm = varMeanOf(a);
             return vm.available ? (
               <Tag color={vm.color} data-ecdna-varmean-amplicon>{`var/mean ${fmt(vm.value, 3)}: ${vm.call}`}</Tag>
@@ -130,13 +137,13 @@ export function EcdnaStatusBlock({ entry }) {
               <Tooltip title={vm.reason}><Tag data-ecdna-varmean-amplicon>var/mean: not available</Tag></Tooltip>
             );
           })()}
-          <Text type="secondary">D check: </Text>
-          <Tag color={VERDICT_COLOR[a.verdict]}>{VERDICT_TEXT[a.verdict] || a.verdict}</Tag>
+          {byCv ? null : <><Text type="secondary">D check: </Text>
+          <Tag color={VERDICT_COLOR[a.verdict]}>{VERDICT_TEXT[a.verdict] || a.verdict}</Tag></>}
           {a.verdict_with_sphase && a.verdict_with_sphase !== a.verdict && <Text type="secondary">{`(with S-phase cells: ${a.verdict_with_sphase})`}</Text>}
           <Table size="small" pagination={false} rowKey="key" dataSource={cladeRows(a)} columns={columns} style={{ marginTop: 4 }} />
-          <div style={{ marginTop: 6 }}>
+          {byCv ? null : <div style={{ marginTop: 6 }}>
             <DotPlot doc={st.data} amplicon={a} />
-          </div>
+          </div>}
         </div>
       ))}
       {status.amplicons.length > 3 && <Text type="secondary">{`+${status.amplicons.length - 3} more amplicons in this footprint`}</Text>}

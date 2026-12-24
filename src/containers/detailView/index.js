@@ -8,6 +8,7 @@ import Wrapper from "./index.style";
 import VignetteActionRunner from "../../components/singleCell/vignette/vignetteActionRunner";
 import SiteUrlSync from "../../components/singleCell/siteUrlSync";
 import CellContextBanner from "../../components/singleCell/cellContextBanner";
+import GraphSetNote from "../../components/singleCell/graphSetNote";
 import { singleCellStillLoading } from "../../helpers/singleCell/deepLink";
 import { confirmReportOpened, markBackToResults, poppedOutOfReport } from "../../helpers/singleCell/homeTabReturn";
 import settingsActions from "../../redux/settings/actions";
@@ -183,6 +184,7 @@ export class DetailView extends Component {
           <div className="ant-home-content-container">
             <SiteUrlSync />
             <CellContextBanner />
+            <GraphSetNote folder={this.props.pair} tab={tab} />
             <VignetteActionRunner />
             <Tabs
               defaultActiveKey="1"

@@ -16,7 +16,20 @@ export const VERDICT_TEXT = {
   "not enough": "not enough",
 };
 export const VERDICT_COLOR = { "ecDNA-like": "magenta", "chromosomal / integrated": "blue", mixed: "gold", nested: "gold", indeterminate: "default", "not enough": "default" };
-export const CALL_COLOR = { unstable: "#c41d7f", "unstable (sister untested)": "#eb7bb5", stable: "#1d39c4", indeterminate: "#8c8c8c", "not enough": "#bfbfbf" };
+export const CALL_COLOR = { EC: "#c41d7f", CI: "#1d39c4", "not classified": "#8c8c8c", unstable: "#c41d7f", "unstable (sister untested)": "#eb7bb5", stable: "#1d39c4", indeterminate: "#8c8c8c", "not enough": "#bfbfbf" };
+// Files with method "clade_cv" carry the paper's call per clade (EC / CI / not classified: spread of CN over ploidy between the
+// cells of a clade) instead of var/mean and D; doc.rule states the rule.
+export const CLADE_CV = "clade_cv";
+const CV_COLOR = { EC: "magenta", CI: "blue", "EC and CI": "gold", "not classified": "default" };
+const cvCount = (a, call) => (a.groups || []).filter((g) => g.call === call).length;
+/** EC / CI / EC and CI / not classified over the clades of one or more amplicons. */
+export function cladeCvVerdict(amplicons = []) {
+  const has = (c) => amplicons.some((a) => cvCount(a, c) > 0);
+  if (has("EC") && has("CI")) return "EC and CI";
+  return has("EC") ? "EC" : has("CI") ? "CI" : "not classified";
+}
+const cvLine = (a) => `EC in ${cvCount(a, "EC")}, CI in ${cvCount(a, "CI")}, not classified in ${cvCount(a, "not classified")} clades`;
+
 const DECISIVE = new Set(["ecDNA-like", "chromosomal / integrated", "mixed", "nested"]);
 
 
@@ -86,6 +99,10 @@ export function statusForFootprint(doc, location) {
   if (!fp.length) return null;
   const amps = doc.amplicons.filter((a) => a.kind === "amplicon" && fp.some((f) => `${f.chromosome}` === `${a.chrom}` && f.start <= a.end && f.end >= a.start));
   if (!amps.length) return null;
+  if (doc.method === CLADE_CV) {
+    const v = cladeCvVerdict(amps);
+    return { verdict: v, text: v, color: CV_COLOR[v], amplicons: amps, vm: { available: false }, method: CLADE_CV, rule: doc.rule, chipText: v === "not classified" ? "EC/CI: not classified" : `${v} (by clade)`, chipColor: CV_COLOR[v] };
+  }
   const verdict = combineVerdicts(amps.map((a) => a.verdict));
   const vm = combineVarMean(amps);
   return { verdict, text: VERDICT_TEXT[verdict] || verdict, color: VERDICT_COLOR[verdict] || "default", amplicons: amps, vm, chipText: chipTextFor(vm, VERDICT_TEXT[verdict] || verdict), chipColor: vm.available ? vm.color : VERDICT_COLOR[verdict] || "default" };
@@ -142,6 +159,9 @@ export function cladeSummary(amplicon) {
 /** Tooltip lines for a status (per amplicon: label, verdict, clade summary, all-cell D). */
 export function statusLines(status, { maxAmplicons = 4 } = {}) {
   if (!status) return [];
+  if (status.method === CLADE_CV) {
+    return [`Call by clade: ${status.verdict}`, ...status.amplicons.slice(0, maxAmplicons).map((a) => `${a.label} (chr${a.chrom}:${(a.start / 1e6).toFixed(1)}-${(a.end / 1e6).toFixed(1)} Mb): ${cvLine(a)}`)];
+  }
   const vm = status.vm || combineVarMean(status.amplicons);
   const lines = [`ecDNA call (var/mean): ${vm.available ? `${vm.call}, var/mean ${fmt(vm.value, 3)}` : NA}; D check: ${status.text}`];
   status.amplicons.slice(0, maxAmplicons).forEach((a) => {

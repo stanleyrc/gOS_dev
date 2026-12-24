@@ -25,6 +25,7 @@ const cellLayer = (r) =>
         note: [r.ploidy_note, r.pending].filter((s) => typeof s === "string" && s).join("; "),
         pending: Boolean(r.pending), // a first solve: its verdict is provisional
         scale: num(r.scale_ratio) || 1, // CN scale of this graph relative to A (its ploidy changed): coverage dots x scale
+        covOnB: r.cov_on_b === true, // coverage.arrow of this dataset is already on the CN scale of B
       }
     : null;
 

@@ -1,4 +1,5 @@
 import CohortNotableSvs from "./cohort/cohortNotableSvs";
+import GraphSetNote from "./graphSetNote";
 import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
@@ -582,6 +583,7 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
     <Wrapper>
       <Row gutter={SC_GUTTER}>
         <Col span={24}>
+          <GraphSetNote folder="_cohort" />
           <div className="sc-cohort-bar">
             <Space size={12} wrap>
               <Tooltip title={scopeTip}><Text type="secondary" data-testid="cohort-scope">{scopeText}</Text></Tooltip>

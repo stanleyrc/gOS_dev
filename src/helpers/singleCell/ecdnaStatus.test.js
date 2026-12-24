@@ -125,3 +125,25 @@ describe("var/mean display", () => {
     expect(old.chipText).toBe("var/mean: not available (D: mixed)");
   });
 });
+
+describe("calls per clade (method clade_cv)", () => {
+  const { statusForEvent: forEvent, statusLines: linesOf, cladeCvVerdict } = require("./ecdnaStatus");
+  const doc = {
+    method: "clade_cv",
+    rule: "test rule",
+    amplicons: [
+      { id: "a", kind: "amplicon", label: "GENE1", chrom: "1", start: 100, end: 900, groups: [{ group: "P_B01", call: "EC" }, { group: "P_B02", call: "CI" }, { group: "P_B03", call: "not classified" }] },
+      { id: "b", kind: "amplicon", label: "GENE2", chrom: "2", start: 100, end: 900, groups: [{ group: "P_B01", call: "not classified" }] },
+    ],
+  };
+  it("names both calls and carries the rule of the file", () => {
+    const s = forEvent(doc, { vartype: "DM", Genome_Location: "1:200-300" });
+    expect(s.verdict).toBe("EC and CI");
+    expect(s.rule).toBe("test rule");
+    expect(linesOf(s)[1]).toContain("EC in 1, CI in 1, not classified in 1 clades");
+  });
+  it("says not classified when no clade has a call", () => {
+    expect(forEvent(doc, { vartype: "DM", Genome_Location: "2:200-300" }).chipText).toBe("EC/CI: not classified");
+    expect(cladeCvVerdict([])).toBe("not classified");
+  });
+});
