@@ -22,6 +22,7 @@ import { layoutEmbedding } from "../../helpers/singleCell/umapLayout";
 import useHideNa, { HideNaControl } from "./useHideNa";
 import { partitionNa } from "../../helpers/singleCell/hideNa";
 import { linkAppliesTo, readDeepLink } from "../../helpers/singleCell/deepLink";
+import { subscribeEvidence, takeEvidence } from "../../helpers/singleCell/evidenceFocus";
 import useCellLabels from "./useCellLabels";
 import useUmapZoom from "./useUmapZoom";
 import UmapViewControls from "./umapViewControls";
@@ -207,6 +208,17 @@ export default function UmapPanel() {
       setColorBy(field);
     }
   }, [summary, patientId, dispatch]);
+
+  // a story button can ask for a metadata field as the color (one-shot, see evidenceFocus)
+  useEffect(() => {
+    if (!summary || !patientId) return undefined;
+    const take = () => {
+      const req = takeEvidence("umap", patientId);
+      if (req && summary.fields.some((f) => f.name === req.field)) setColorBy(req.field);
+    };
+    take();
+    return subscribeEvidence(take);
+  }, [summary, patientId]);
 
   useEffect(() => {
     zoom.reset();

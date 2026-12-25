@@ -40,7 +40,7 @@ export default function PaperStoryRunner() {
       type="info"
       closable
       onClose={() => setOpened(null)}
-      style={{ marginBottom: 8 }}
+      style={{ position: "fixed", bottom: 12, left: 72, maxWidth: 900, zIndex: 20, boxShadow: "0 2px 10px rgba(0,0,0,0.25)" }} // stays in view: the page scrolls to the heatmap
       data-story-opened={opened.id}
       message={
         <>

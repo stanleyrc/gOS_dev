@@ -1,4 +1,4 @@
-import { buttonHref, buttonLabel, buttonSteps, hasPaperStory, italicRuns, linkedButton, normalizePaperStory, tumorHref } from "./paperStory";
+import { buttonHref, buttonLabel, buttonSteps, chapterHref, hasPaperStory, italicRuns, linkedButton, normalizePaperStory, tumorHref } from "./paperStory";
 
 // synthetic fixture
 const raw = {
@@ -26,7 +26,7 @@ describe("paper story", () => {
     expect(s.chapters[1].buttons.map((b) => b.id)).toEqual(["k1"]);
     expect(s.chapters[1].figure.src).toBe("x/1.png");
     expect(s.chapters[0].figure).toBeNull();
-    expect(s.figures.f2).toEqual({ id: "f2", src: null, label: "Fig. 2", title: "" }); // held back: a line, no picture
+    expect(s.figures.f2).toEqual({ id: "f2", src: null, label: "Fig. 2", title: "", ratio: null }); // held back: a line, no picture
     expect(s.tumors.P1_x.findings).toHaveLength(1);
     expect(s.tumors.P1_x.chapters).toEqual(["a"]);
     expect(normalizePaperStory({ format: "other" })).toBeNull();
@@ -38,6 +38,9 @@ describe("paper story", () => {
     expect(buttonHref(s.buttons.k3, "ds2", href)).toBe("https://x.org/app/?dataset=ds2&scview=aligned");
     expect(tumorHref("P1_x", "ds2", href)).toBe("https://x.org/app/?dataset=ds2&report=P1_x&tab=12");
   });
+  it("links to a chapter of the cohort story", () => {
+    expect(chapterHref("a", "ds2", "https://x.org/app/?dataset=old&report=P9")).toBe("https://x.org/app/?dataset=ds2&scview=story&chapter=a");
+  });
   it("finds the linked button only on its own tumor", () => {
     expect(linkedButton(s, "?story=k1", "P1_x").id).toBe("k1");
     expect(linkedButton(s, "?story=k1", "P2")).toBeNull();
@@ -45,7 +48,8 @@ describe("paper story", () => {
     expect(linkedButton(s, "", "P1_x")).toBeNull();
   });
   it("orders the steps, the tab last", () => {
-    expect(buttonSteps(s.buttons.k1).map((x) => x.type)).toEqual(["heatmap", "location", "select", "tab"]);
+    expect(buttonSteps(s.buttons.k1).map((x) => x.type)).toEqual(["heatmap", "location", "select", "tab", "show-heatmap"]);
+    expect(buttonSteps({ ...s.buttons.k2, color: "state" }).map((x) => x.type)).toEqual(["walks", "color", "tab"]);
     expect(buttonSteps(s.buttons.k2)).toEqual([{ type: "walks", value: ["w1"] }, { type: "tab", value: "14" }]);
     expect(buttonSteps(s.buttons.k3)).toEqual([]);
   });

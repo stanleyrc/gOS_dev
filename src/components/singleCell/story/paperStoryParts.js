@@ -27,6 +27,35 @@ export function StoryParagraphs({ text }) {
   ));
 }
 
+/** Room above the drawing for the pinned header, tabs and gene navigation and for the column labels (px). */
+const PINNED_ROOM = 360;
+
+/** Scrolls to an element once it is drawn (the tab may still be mounting); gives up after 20 s or when the reader scrolls. */
+export function scrollWhenReady(id, { tries = 80, toDrawing = false } = {}) {
+  let left = tries;
+  let stop = false;
+  const cancel = () => {
+    stop = true;
+  };
+  ["wheel", "touchstart", "keydown"].forEach((e) => window.addEventListener(e, cancel, { once: true, passive: true }));
+  const step = () => {
+    if (stop) return;
+    const el = document.getElementById(id);
+    // the drawing itself, below a card's title and controls: its first large canvas
+    const drawing = toDrawing && el ? [...el.querySelectorAll("canvas")].find((c) => c.getBoundingClientRect().height > 200) : null;
+    if (drawing) {
+      const toPlot = () => !stop && drawing.isConnected && window.scrollBy({ top: drawing.getBoundingClientRect().top - PINNED_ROOM, behavior: "auto" });
+      toPlot();
+      [500, 1500].forEach((ms) => setTimeout(toPlot, ms)); // the navigation shrinks while it is pinned, which moves the page
+    } else if (!toDrawing && el && el.getBoundingClientRect().height > 0) el.scrollIntoView({ behavior: "auto", block: "start" });
+    else if (left > 0) {
+      left -= 1;
+      setTimeout(step, 250);
+    }
+  };
+  setTimeout(step, 250);
+}
+
 /** Runs a button on the page of its own tumor. */
 export function useStoryButtonRunner() {
   const dispatch = useDispatch();
@@ -42,6 +71,8 @@ export function useStoryButtonRunner() {
         }
       } else if (type === "select") dispatch(singleCellActions.updateSelection(value));
       else if (type === "walks") requestEvidence({ kind: "walks", patient: button.report, walks: value });
+      else if (type === "color") requestEvidence({ kind: "umap", patient: button.report, field: value });
+      else if (type === "show-heatmap") scrollWhenReady(value, { toDrawing: true });
       else if (type === "genes") requestEvidence({ kind: "dosage", patient: button.report, genes: value });
       else dispatch(settingsActions.updateTab(value));
     });
@@ -88,7 +119,7 @@ export function StoryFigure({ dataset, figure, panels = "", width = 420 }) {
   return (
     <figure style={{ margin: 0, maxWidth: width }}>
       <button type="button" onClick={() => setOpen(true)} aria-label={`Enlarge ${figure.label}`} style={{ padding: 0, border: "1px solid rgba(128,128,128,0.35)", background: "#fff", cursor: "zoom-in", display: "block", width: "100%" }}>
-        <img src={src} alt={`${figure.label}. ${figure.title}`} loading="lazy" style={{ width: "100%", display: "block" }} />
+        <img src={src} alt={`${figure.label}. ${figure.title}`} loading="lazy" style={{ width: "100%", display: "block", aspectRatio: figure.ratio || undefined }} />
       </button>
       <figcaption>
         <Text type="secondary" style={{ fontSize: TYPE.label }}>

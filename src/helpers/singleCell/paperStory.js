@@ -6,6 +6,11 @@ export const PAPER_STORY_FORMAT = "gos-paper-story/1";
 /** URL parameter that carries a story button: ?report=<R>&tab=<n>&story=<button id>. */
 export const STORY_PARAM = "story";
 
+/** URL parameter that opens the cohort story at a chapter: ?scview=story&chapter=<id>. */
+export const CHAPTER_PARAM = "chapter";
+/** Element id around the phylogeny and heatmap of the Single-Cell tab. */
+export const HEATMAP_ANCHOR = "sc-phylogeny-heatmap";
+
 const asArray = (v) => (Array.isArray(v) ? v : []);
 const strings = (v) => asArray(v).filter((s) => typeof s === "string" && s);
 const HEATMAPS = ["cn", "snv", "junctions", "drivers"];
@@ -28,6 +33,7 @@ function normalizeButton(id, b) {
     select: strings(b.select),
     walks: strings(b.walks),
     genes: strings(b.genes),
+    color: typeof b.color === "string" && b.color ? b.color : null,
   };
 }
 
@@ -41,7 +47,7 @@ export function normalizePaperStory(raw) {
   });
   const figures = {};
   Object.entries(raw.figures || {}).forEach(([id, f]) => {
-    if (f?.label) figures[id] = { id, src: f.src ? `${f.src}` : null, label: `${f.label}`, title: `${f.title || ""}` };
+    if (f?.label) figures[id] = { id, src: f.src ? `${f.src}` : null, label: `${f.label}`, title: `${f.title || ""}`, ratio: f.width > 0 && f.height > 0 ? f.width / f.height : null };
   });
   const block = (c) => ({ text: strings(c.text), figure: figures[c.figure] || null, panels: `${c.panels || ""}`, buttons: strings(c.buttons).map((id) => buttons[id]).filter(Boolean) });
   const chapters = {};
@@ -101,6 +107,12 @@ export function tumorHref(report, datasetId, href) {
   return `${at.origin}${at.pathname}?${new URLSearchParams({ dataset: `${datasetId}`, report: `${report}`, tab: "12" }).toString()}`;
 }
 
+/** Link to a chapter of the cohort story. */
+export function chapterHref(chapterId, datasetId, href) {
+  const at = new URL(href);
+  return `${at.origin}${at.pathname}?${new URLSearchParams({ dataset: `${datasetId}`, scview: "story", [CHAPTER_PARAM]: `${chapterId}` }).toString()}`;
+}
+
 /** The button a page address asks for, when it belongs to the open tumor; else null. */
 export function linkedButton(story, search, report) {
   const id = new URLSearchParams(search || "").get(STORY_PARAM);
@@ -117,6 +129,8 @@ export function buttonSteps(button) {
   if (button.select.length) steps.push({ type: "select", value: button.select });
   if (button.walks.length) steps.push({ type: "walks", value: button.walks });
   if (button.genes.length) steps.push({ type: "genes", value: button.genes });
+  if (button.color) steps.push({ type: "color", value: button.color });
   steps.push({ type: "tab", value: button.tab });
+  if (button.heatmap || button.select.length) steps.push({ type: "show-heatmap", value: HEATMAP_ANCHOR });
   return steps;
 }

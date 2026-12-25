@@ -1,9 +1,9 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Col, Divider, Empty, Row, Skeleton, Space, Typography } from "antd";
 import usePaperStory from "./usePaperStory";
-import { StoryButtons, StoryFigure, StoryParagraphs, StoryText } from "./paperStoryParts";
-import { tumorHref } from "../../../helpers/singleCell/paperStory";
+import { StoryButtons, StoryFigure, StoryParagraphs, StoryText, scrollWhenReady } from "./paperStoryParts";
+import { CHAPTER_PARAM, tumorHref } from "../../../helpers/singleCell/paperStory";
 import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
 import { TYPE } from "../../../helpers/singleCell/plotTheme";
 
@@ -13,6 +13,11 @@ const { Title, Text, Link } = Typography;
 export default function PaperCohortStory({ dataset }) {
   const { t } = useTranslation("common");
   const { status, story } = usePaperStory(dataset);
+  const ready = Boolean(story);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get(CHAPTER_PARAM);
+    if (ready && id) scrollWhenReady(`story-${id}`);
+  }, [ready]);
   if (status === "loading") return <Skeleton active />;
   if (!story) return <Empty description={t("components.single-cell.story.none")} />;
   const target = getOpenInNewTab() ? "_blank" : undefined;

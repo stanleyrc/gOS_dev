@@ -1,6 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { Card, Col, Row, Space, Typography } from "antd";
+import { chapterHref } from "../../../helpers/singleCell/paperStory";
 import { StoryButtons, StoryFigure, StoryParagraphs, StoryText } from "./paperStoryParts";
 import { TYPE } from "../../../helpers/singleCell/plotTheme";
 
@@ -13,7 +14,6 @@ export default function PaperTumorStory({ dataset, story, report }) {
   if (!page) return null;
   const figures = page.findings.reduce((out, f) => (f.figure?.src && !out.some((x) => x.figure.id === f.figure.id) ? [...out, f] : out), []);
   const chapters = page.chapters.map((id) => story.chapters.find((c) => c.id === id)).filter(Boolean);
-  const cohort = `${window.location.origin}${window.location.pathname}?${new URLSearchParams({ dataset: `${dataset.id}`, scview: "story" }).toString()}`;
   return (
     <Card size="small" data-testid="paper-tumor-story" style={{ marginBottom: 12 }}>
       <Row gutter={[32, 16]}>
@@ -30,7 +30,7 @@ export default function PaperTumorStory({ dataset, story, report }) {
           {chapters.length > 0 && (
             <Space size={[12, 4]} wrap style={{ marginTop: 4 }}>
               <Text type="secondary" style={{ fontSize: TYPE.label }}>{t("components.single-cell.story.in-paper")}</Text>
-              {chapters.map((c) => <Link key={c.id} href={cohort} style={{ fontSize: TYPE.label }}><StoryText>{c.heading}</StoryText></Link>)}
+              {chapters.map((c) => <Link key={c.id} href={chapterHref(c.id, dataset.id, window.location.href)} style={{ fontSize: TYPE.label }}><StoryText>{c.heading}</StoryText></Link>)}
             </Space>
           )}
         </Col>

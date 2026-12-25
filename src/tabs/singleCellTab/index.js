@@ -29,6 +29,7 @@ import ScEventModal from "../../components/singleCell/scEventModal";
 import Wrapper from "./index.style";
 import { SC_GUTTER } from "../../components/singleCell/density";
 import { readViewLink } from "../../helpers/singleCell/deepLink";
+import { HEATMAP_ANCHOR } from "../../helpers/singleCell/paperStory";
 
 const { Text } = Typography;
 
@@ -213,7 +214,7 @@ export default function SingleCellTab() {
           </Col>
         )}
         {showHeatmap && (
-        <Col span={24}>
+        <Col span={24} id={HEATMAP_ANCHOR}>
           {spatialLayout.active && spatialLayout.mode === "beside" ? (
             <SpatialBeside heatmap={<CellHeatmapPanel />} map={<SpatialPanel bare />} />
           ) : (
