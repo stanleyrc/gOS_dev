@@ -2277,7 +2277,7 @@
         "cells-selected": "{{count}} cells are selected.",
         "not-in-paper": "Not in the paper",
         "not-in-paper-note": "The paper does not use what follows. Its numbers come from earlier genome graphs and can differ from the rest of this site.",
-        "subtitle": "Computed by the analysis/story scripts on {{date}}; every number in the text comes from those outputs.",
+        "subtitle": "Computed on {{date}}.",
         "patients": "Patient vignettes",
         "patient-title": "{{patient}}: the story so far",
         "in-cohort": "In the cohort chapters",
