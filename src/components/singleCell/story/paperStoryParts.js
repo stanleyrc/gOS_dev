@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useTranslation } from "react-i18next";
 import { Button, Modal, Space, Tooltip, Typography } from "antd";
 import { ArrowRightOutlined } from "@ant-design/icons";
 import settingsActions from "../../../redux/settings/actions";
