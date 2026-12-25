@@ -11,7 +11,7 @@ export default function PaperTumorStory({ dataset, story, report }) {
   const { t } = useTranslation("common");
   const page = story?.tumors[report];
   if (!page) return null;
-  const figures = page.findings.reduce((out, f) => (f.figure && !out.some((x) => x.figure.id === f.figure.id) ? [...out, f] : out), []);
+  const figures = page.findings.reduce((out, f) => (f.figure?.src && !out.some((x) => x.figure.id === f.figure.id) ? [...out, f] : out), []);
   const chapters = page.chapters.map((id) => story.chapters.find((c) => c.id === id)).filter(Boolean);
   const cohort = `${window.location.origin}${window.location.pathname}?${new URLSearchParams({ dataset: `${dataset.id}`, scview: "story" }).toString()}`;
   return (

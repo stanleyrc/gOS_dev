@@ -5,7 +5,7 @@ const raw = {
   format: "gos-paper-story/1",
   title: "Story",
   order: ["b", "a", "zz"],
-  figures: { f1: { src: "x/1.png", label: "Fig. 1" } },
+  figures: { f1: { src: "x/1.png", label: "Fig. 1" }, f2: { label: "Fig. 2" } },
   buttons: {
     k1: { label: "Cells", report: "P1_x", tab: 7, heatmap: "cn", location: "7:1-10|12:5-9", select: ["c1", "c2"] },
     k2: { label: "Walks", report: "P1_x", tab: 14, walks: ["w1"] },
@@ -26,6 +26,7 @@ describe("paper story", () => {
     expect(s.chapters[1].buttons.map((b) => b.id)).toEqual(["k1"]);
     expect(s.chapters[1].figure.src).toBe("x/1.png");
     expect(s.chapters[0].figure).toBeNull();
+    expect(s.figures.f2).toEqual({ id: "f2", src: null, label: "Fig. 2", title: "" }); // held back: a line, no picture
     expect(s.tumors.P1_x.findings).toHaveLength(1);
     expect(s.tumors.P1_x.chapters).toEqual(["a"]);
     expect(normalizePaperStory({ format: "other" })).toBeNull();

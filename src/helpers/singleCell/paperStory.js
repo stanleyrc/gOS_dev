@@ -41,7 +41,7 @@ export function normalizePaperStory(raw) {
   });
   const figures = {};
   Object.entries(raw.figures || {}).forEach(([id, f]) => {
-    if (f?.src && f.label) figures[id] = { id, src: `${f.src}`, label: `${f.label}`, title: `${f.title || ""}` };
+    if (f?.label) figures[id] = { id, src: f.src ? `${f.src}` : null, label: `${f.label}`, title: `${f.title || ""}` };
   });
   const block = (c) => ({ text: strings(c.text), figure: figures[c.figure] || null, panels: `${c.panels || ""}`, buttons: strings(c.buttons).map((id) => buttons[id]).filter(Boolean) });
   const chapters = {};

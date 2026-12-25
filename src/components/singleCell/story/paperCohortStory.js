@@ -29,7 +29,7 @@ export default function PaperCohortStory({ dataset }) {
         {Object.keys(story.tumors).map(tumorLink)}
       </Space>
       {story.chapters.map((c, i) => {
-        const above = c.figure && story.chapters.slice(0, i).some((x) => x.figure?.id === c.figure.id);
+        const above = c.figure?.src && story.chapters.slice(0, i).some((x) => x.figure?.id === c.figure.id);
         return (
           <section key={c.id} id={`story-${c.id}`} data-story-chapter={c.id}>
             <Divider style={{ margin: "20px 0 16px" }} />
@@ -39,9 +39,10 @@ export default function PaperCohortStory({ dataset }) {
                 {c.question && <Text type="secondary" style={{ display: "block", fontSize: TYPE.body, marginBottom: 8, maxWidth: 760 }}><StoryText>{c.question}</StoryText></Text>}
                 <StoryParagraphs text={c.text} />
                 <StoryButtons buttons={c.buttons} datasetId={dataset.id} />
+                {c.figure && !c.figure.src && <div style={{ marginTop: 8 }}><StoryFigure dataset={dataset} figure={c.figure} panels={c.panels} /></div>}
                 {above && <Text type="secondary" style={{ display: "block", fontSize: TYPE.label }}>{t("components.single-cell.story.figure-above", { figure: `${c.figure.label}${c.panels}` })}</Text>}
               </Col>
-              {c.figure && !above && (
+              {c.figure?.src && !above && (
                 <Col xs={24} xl={11}>
                   <StoryFigure dataset={dataset} figure={c.figure} panels={c.panels} width={560} />
                 </Col>

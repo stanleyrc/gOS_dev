@@ -75,11 +75,15 @@ export function StoryButtons({ buttons, datasetId, openReport = null, tumorName 
   );
 }
 
-/** A figure page of the paper; click for the full size. */
+/** A figure page of the paper; click for the full size. Without a picture: one line that says so. */
 export function StoryFigure({ dataset, figure, panels = "", width = 420 }) {
+  const { t } = useTranslation("common");
   const [open, setOpen] = useState(false);
-  const src = casePath(dataset, "_cohort", figure.src);
   const name = `${figure.label}${panels}`;
+  if (!figure.src) {
+    return <Text type="secondary" style={{ fontSize: TYPE.label }}>{t("components.single-cell.story.figure-pending", { figure: name })}</Text>;
+  }
+  const src = casePath(dataset, "_cohort", figure.src);
   return (
     <figure style={{ margin: 0, maxWidth: width }}>
       <button type="button" onClick={() => setOpen(true)} aria-label={`Enlarge ${figure.label}`} style={{ padding: 0, border: "1px solid rgba(128,128,128,0.35)", background: "#fff", cursor: "zoom-in", display: "block", width: "100%" }}>
