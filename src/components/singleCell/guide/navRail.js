@@ -64,7 +64,11 @@ export default function NavRail() {
     return () => document.body.classList.remove("sc-rail-on");
   }, [ctx, phone]);
 
-  const cohortGroups = useMemo(() => cohortRail(COHORT_VIEW_GROUPS, COHORT_VIEWS, (kind, key) => t(`components.single-cell.cohort.${kind}-${key}`)), [t]);
+  const paperStory = useSelector((s) => Boolean(s.Settings.dataset?.scDefaults?.paperStory));
+  const cohortGroups = useMemo(
+    () => cohortRail(COHORT_VIEW_GROUPS, COHORT_VIEWS.filter((v) => (paperStory ? v.key !== "reports" : !v.paperStoryOnly)), (kind, key) => t(`components.single-cell.cohort.${kind}-${key}`)),
+    [t, paperStory]
+  );
   if (!ctx) return null;
 
   const goCohort = (v) => {

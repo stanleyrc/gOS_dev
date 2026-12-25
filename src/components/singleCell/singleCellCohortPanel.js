@@ -3,7 +3,7 @@ import GraphSetNote from "./graphSetNote";
 import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
-import { Button, Card, Col, Empty, InputNumber, Progress, Row, Segmented, Slider, Space, Switch, Tabs, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Col, Empty, InputNumber, Progress, Row, Segmented, Slider, Space, Switch, Tabs, Tooltip, Typography } from "antd";
 import axios from "axios";
 import HeatmapCanvas from "./heatmapCanvas";
 import usePixelRatio from "./usePixelRatio";
@@ -22,6 +22,7 @@ import {
 } from "../../helpers/singleCell/cellFiles";
 import { cohortCardRecords, withoutCohortCards } from "../../helpers/singleCell/cohortCard";
 import { onePerPatientOn, onePerPatientRecords } from "../../helpers/singleCell/cohortOnePerPatient";
+import { hasPaperStory } from "../../helpers/singleCell/paperStory";
 import { maskChrX, CHRX_MASK_NOTE } from "../../helpers/singleCell/chrxMask";
 import {
   binLabel,
@@ -102,6 +103,7 @@ const CohortFiguresPanel = React.lazy(() => import("./figures/cohortFiguresPanel
 const CohortCnExpressionPanel = React.lazy(() => import("./cohort/cohortCnExpressionPanel"));
 const CohortRnaHighlights = React.lazy(() => import("./cohort/cohortRnaHighlights"));
 const CohortStory = React.lazy(() => import("./story/cohortStory"));
+const PaperCohortStory = React.lazy(() => import("./story/paperCohortStory"));
 const CohortPortraitPanel = React.lazy(() => import("./cohort/cohortPortraitPanel"));
 const CohortVignettes = React.lazy(() => import("./vignette/cohortVignettes"));
 const CohortCovariateDePanel = React.lazy(() => import("./cohort/cohortCovariateDePanel"));
@@ -637,7 +639,17 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
             />
           </Col>
         )}
-        {view === "story" && (
+        {view === "story" && hasPaperStory(geneDataset) && (
+          <Col span={24}>
+            <PaperCohortStory dataset={geneDataset} />
+          </Col>
+        )}
+        {view === "notinpaper" && (
+          <Col span={24}>
+            <Alert type="info" showIcon message={t("components.single-cell.story.not-in-paper-note")} />
+          </Col>
+        )}
+        {(view === "notinpaper" || (view === "story" && !hasPaperStory(geneDataset))) && (
           <Col span={24}>
             <CohortStory
               dataset={datasets.find((d) => `${d.id}` === `${summaries[0]?.record.datasetId}`) || null}
@@ -652,7 +664,7 @@ export default function SingleCellCohortPanel({ datafiles: allDatafiles = [] }) 
             <CohortSubclonalPanel dataset={geneDataset} />
           </Col>
         )}
-        {view === "reports" && (
+        {(view === "reports" || view === "notinpaper") && (
           <Col span={24}>
             <div style={{ marginBottom: 12 }}>
               <SubclonalHeadlineCard dataset={geneDataset} onView={setView} />

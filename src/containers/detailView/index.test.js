@@ -38,6 +38,7 @@ jest.mock("../../tabs/singleCellCompareTreesTab", () => "SingleCellCompareTreesT
 jest.mock("../../components/singleCell/cellContextBanner", () => "CellContextBanner");
 jest.mock("../../components/singleCell/graphSetNote", () => "GraphSetNote");
 jest.mock("../../components/singleCell/vignette/vignetteActionRunner", () => "VignetteActionRunner");
+jest.mock("../../components/singleCell/story/paperStoryRunner", () => "PaperStoryRunner");
 jest.mock("./index.style", () => "Wrapper");
 
 import { DetailView } from "./index";

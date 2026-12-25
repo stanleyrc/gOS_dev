@@ -25,6 +25,13 @@ describe("cohort views", () => {
     expect(tabs).not.toContain("paperfigV1");
     expect(resolveCohortView("paperfigV1")).toBe("paperfigV1");
   });
+  it("leads the findings with the paper's story when the dataset has one, and keeps the earlier findings in one tab", () => {
+    const { viewsInGroup } = require("./cohortViews");
+    const plain = viewsInGroup("findings").map((v) => v.key);
+    expect(plain).toEqual(["overview", "portrait", "reports", "story", "samples"]);
+    expect(viewsInGroup("findings", { paperStory: true }).map((v) => v.key)).toEqual(["story", "overview", "portrait", "samples", "notinpaper"]);
+    expect(resolveCohortView("reports")).toBe("reports");
+  });
   it("derives the figure tabs from the manifest (current figures only, variants folded)", () => {
     const { paperTabsOf } = require("./cohortViews");
     const figs = [{ label: "Fig 1", group: "main" }, { label: "Fig 2", group: "main" }, { label: "Fig S10", group: "supplementary" }, { label: "Fig S10 method", group: "supplementary" },

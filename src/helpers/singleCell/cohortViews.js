@@ -17,6 +17,7 @@ export const COHORT_VIEWS = [
   { key: "portrait", group: "findings" },
   { key: "reports", group: "findings" },
   { key: "story", group: "findings" },
+  { key: "notinpaper", group: "findings", paperStoryOnly: true }, // earlier story text and findings; datasets with scDefaults.paperStory
   { key: "samples", group: "findings" },
   { key: "drivers", group: "genome" },
   { key: "subclonal", group: "genome" },
@@ -85,8 +86,17 @@ export function startsGroup(key) {
   return k > 0 && COHORT_VIEWS[k - 1].group !== COHORT_VIEWS[k].group;
 }
 
-/** Views of one group, in tab order. */
-export const viewsInGroup = (group) => COHORT_VIEWS.filter((v) => v.group === group && !v.legacy); // legacy views: links only, no tab
+/**
+ * Views of one group, in tab order. With the paper's story (scDefaults.paperStory) the findings group leads with it, and the
+ * earlier story and key findings share one tab, "Not in the paper"; without it that tab does not exist.
+ */
+export function viewsInGroup(group, { paperStory = false } = {}) {
+  const views = COHORT_VIEWS.filter((v) => v.group === group && !v.legacy); // legacy views: links only, no tab
+  if (!paperStory) return views.filter((v) => !v.paperStoryOnly);
+  if (group !== "findings") return views;
+  const rest = views.filter((v) => !["story", "reports", "notinpaper"].includes(v.key));
+  return [...["story"].map((k) => views.find((v) => v.key === k)), ...rest, views.find((v) => v.key === "notinpaper")];
+}
 
 /** Figure label ("Fig 4") of a paper-figure tab key ("paperfig4"), else null. */
 export function paperFigureLabel(key) {
@@ -139,18 +149,19 @@ export function cohortTabLayout(dataset, view, paperTabs = PAPER_FIGURE_TABS, { 
 
 function cohortTabLayoutAll(dataset, view, paperTabs) {
   const figureOf = (key) => PAPER_KEY.exec(`${key ?? ""}`)?.[1] ?? null;
+  const opts = { paperStory: Boolean(dataset?.scDefaults?.paperStory) };
   if (!hasDatasetViewList(dataset)) {
     const activeGroup = cohortView(view)?.group || COHORT_VIEW_GROUPS[0];
     const views =
       activeGroup === "paper"
         ? (paperTabs?.length ? paperTabs : PAPER_FIGURE_TABS).map((n) => ({ key: `paperfig${n}`, figure: n }))
-        : viewsInGroup(activeGroup).map((v) => ({ key: v.key, figure: null }));
-    return { groups: COHORT_VIEW_GROUPS, activeGroup, views, firstView: (g) => viewsInGroup(g)[0]?.key };
+        : viewsInGroup(activeGroup, opts).map((v) => ({ key: v.key, figure: null }));
+    return { groups: COHORT_VIEW_GROUPS, activeGroup, views, firstView: (g) => viewsInGroup(g, opts)[0]?.key };
   }
   const shown = datasetCohortViews(dataset);
   const groups = groupsOfViews(shown);
   const activeGroup = shown.find((v) => v.key === view)?.group || groups[0];
   const inGroup = (g) => shown.filter((v) => v.group === g);
   const views = inGroup(activeGroup).map((v) => ({ key: v.key, figure: figureOf(v.key) }));
-  return { groups, activeGroup, views, firstView: (g) => (inGroup(g)[0] || viewsInGroup(g)[0])?.key };
+  return { groups, activeGroup, views, firstView: (g) => (inGroup(g)[0] || viewsInGroup(g, opts)[0])?.key };
 }

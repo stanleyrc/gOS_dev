@@ -6,6 +6,7 @@ import { Skeleton, Affix, Tabs } from "antd";
 import HeaderPanel from "../../components/headerPanel";
 import Wrapper from "./index.style";
 import VignetteActionRunner from "../../components/singleCell/vignette/vignetteActionRunner";
+import PaperStoryRunner from "../../components/singleCell/story/paperStoryRunner";
 import SiteUrlSync from "../../components/singleCell/siteUrlSync";
 import CellContextBanner from "../../components/singleCell/cellContextBanner";
 import GraphSetNote from "../../components/singleCell/graphSetNote";
@@ -186,6 +187,7 @@ export class DetailView extends Component {
             <CellContextBanner />
             <GraphSetNote folder={this.props.pair} tab={tab} />
             <VignetteActionRunner />
+            <PaperStoryRunner />
             <Tabs
               defaultActiveKey="1"
               activeKey={tab.toString()}

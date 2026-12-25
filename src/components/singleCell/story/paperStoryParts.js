@@ -1,0 +1,99 @@
+import React, { useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { Button, Modal, Space, Tooltip, Typography } from "antd";
+import { ArrowRightOutlined } from "@ant-design/icons";
+import settingsActions from "../../../redux/settings/actions";
+import singleCellActions from "../../../redux/singleCell/actions";
+import { locationToDomains } from "../../../helpers/utility";
+import { requestEvidence } from "../../../helpers/singleCell/evidenceFocus";
+import { buttonHref, buttonLabel, buttonSteps, italicRuns } from "../../../helpers/singleCell/paperStory";
+import { getOpenInNewTab } from "../../../helpers/singleCell/openInNewTab";
+import { casePath } from "../../../redux/singleCell/loaders";
+import { TYPE } from "../../../helpers/singleCell/plotTheme";
+
+const { Paragraph, Text } = Typography;
+
+/** Text with gene names in italics. */
+export function StoryText({ children }) {
+  return italicRuns(children).map((r, i) => (r.italic ? <em key={i}>{r.text}</em> : <React.Fragment key={i}>{r.text}</React.Fragment>));
+}
+
+export function StoryParagraphs({ text }) {
+  return text.map((p, i) => (
+    <Paragraph key={i} style={{ fontSize: TYPE.body, lineHeight: 1.6, marginBottom: 8, maxWidth: 760 }}>
+      <StoryText>{p}</StoryText>
+    </Paragraph>
+  ));
+}
+
+/** Runs a button on the page of its own tumor. */
+export function useStoryButtonRunner() {
+  const dispatch = useDispatch();
+  const chromoBins = useSelector((s) => s.Settings.chromoBins);
+  return (button) =>
+    buttonSteps(button).forEach(({ type, value }) => {
+      if (type === "heatmap") dispatch(singleCellActions.updateHeatmapType(value));
+      else if (type === "location") {
+        try {
+          dispatch(settingsActions.updateDomains(locationToDomains(chromoBins, value, { clampRanges: true })));
+        } catch (e) {
+          // unknown place in this reference: keep the current window
+        }
+      } else if (type === "select") dispatch(singleCellActions.updateSelection(value));
+      else if (type === "walks") requestEvidence({ kind: "walks", patient: button.report, walks: value });
+      else if (type === "genes") requestEvidence({ kind: "dosage", patient: button.report, genes: value });
+      else dispatch(settingsActions.updateTab(value));
+    });
+}
+
+/** Buttons that open the cells and places a statement rests on. Each is a plain link, so it can be copied or opened in a tab. */
+export function StoryButtons({ buttons, datasetId, openReport = null, tumorName = null }) {
+  const run = useStoryButtonRunner();
+  if (!buttons.length) return null;
+  return (
+    <Space size={[8, 8]} wrap style={{ margin: "2px 0 10px" }}>
+      {buttons.map((b) => {
+        const here = !b.view && openReport != null && `${openReport}` === b.report;
+        const newTab = !here && getOpenInNewTab();
+        const onClick = here
+          ? (e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+              e.preventDefault();
+              run(b);
+            }
+          : undefined;
+        return (
+          <Tooltip key={b.id} title={b.help ? <StoryText>{b.help}</StoryText> : null}>
+            <Button size="small" data-story-button={b.id} href={buttonHref(b, datasetId, window.location.href)} target={newTab ? "_blank" : undefined} rel="noopener" onClick={onClick}>
+              <span><StoryText>{buttonLabel(b, tumorName)}</StoryText></span>
+              <ArrowRightOutlined />
+            </Button>
+          </Tooltip>
+        );
+      })}
+    </Space>
+  );
+}
+
+/** A figure page of the paper; click for the full size. */
+export function StoryFigure({ dataset, figure, panels = "", width = 420 }) {
+  const [open, setOpen] = useState(false);
+  const src = casePath(dataset, "_cohort", figure.src);
+  const name = `${figure.label}${panels}`;
+  return (
+    <figure style={{ margin: 0, maxWidth: width }}>
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Enlarge ${figure.label}`} style={{ padding: 0, border: "1px solid rgba(128,128,128,0.35)", background: "#fff", cursor: "zoom-in", display: "block", width: "100%" }}>
+        <img src={src} alt={`${figure.label}. ${figure.title}`} loading="lazy" style={{ width: "100%", display: "block" }} />
+      </button>
+      <figcaption>
+        <Text type="secondary" style={{ fontSize: TYPE.label }}>
+          {name}
+          {figure.title ? <>. <StoryText>{figure.title}</StoryText></> : null}
+        </Text>
+      </figcaption>
+      <Modal open={open} onCancel={() => setOpen(false)} footer={null} width="min(1200px, 96vw)" title={figure.label} destroyOnClose>
+        <img src={src} alt={`${figure.label}. ${figure.title}`} style={{ width: "100%", background: "#fff" }} />
+      </Modal>
+    </figure>
+  );
+}

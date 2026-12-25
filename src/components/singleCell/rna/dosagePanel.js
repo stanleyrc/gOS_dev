@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { subscribeEvidence, takeEvidence } from "../../../helpers/singleCell/evidenceFocus";
 import { useDispatch, useSelector } from "react-redux";
 import { useTranslation } from "react-i18next";
 import * as d3 from "d3";
@@ -166,6 +167,16 @@ export default function DosagePanel({ summary, matrix, rowOfId }) {
   const [genes, setGenes] = useState(null);
   const shownGenes = genes ?? (driverGenes.length ? driverGenes.slice(0, 6) : FALLBACK_GENES.filter((g) => summary?.geneIndex.has(g)).slice(0, 6));
   const [query, setQuery] = useState("");
+  // a story button opens its genes here
+  const report = useSelector((s) => s.SingleCell.patient?.caseReportId);
+  useEffect(() => {
+    const take = () => {
+      const req = takeEvidence("dosage", report);
+      if (req?.genes?.length) setGenes(req.genes);
+    };
+    take();
+    return subscribeEvidence(take);
+  }, [report]);
   const [options, setOptions] = useState([]);
   const [ranking, setRanking] = useState(null);
   const [progress, setProgress] = useState(null);
