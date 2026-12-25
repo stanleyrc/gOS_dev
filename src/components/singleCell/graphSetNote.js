@@ -28,7 +28,7 @@ export default function GraphSetNote({ folder, tab = null }) {
       alive = false;
     };
   }, [on, dataset, folder]);
-  const groups = useMemo(() => (tab == null ? [] : tabSources(state.set, tab)), [state.set, tab]);
+  const groups = useMemo(() => tabSources(state.set, tab), [state.set, tab]);
   if (!on || state.status === "loading") return null;
   if (!state.set) return <div className="gos-graph-set-note" data-testid="graph-set-note"><Text type="secondary">{`Graph set: not available (no ${GRAPH_SET_FILE} for this page)`}</Text></div>;
   const { label, status, note, counts, sources, newName } = state.set;
@@ -41,7 +41,7 @@ export default function GraphSetNote({ folder, tab = null }) {
       ))}
       <Link style={{ marginLeft: 14 }} onClick={() => setOpen(!open)} data-testid="graph-set-more">{open ? "Hide sources" : "All sources"}</Link>
       {groups.map((g) => (
-        <div key={g.from} style={{ marginTop: 3 }}><Text type="secondary">{`This tab, ${kindText(g.from, newName)}: `}</Text>{g.items.join("; ")}</div>
+        <div key={g.from} style={{ marginTop: 3 }}><Text type="secondary">{`${tab == null ? "Here" : "This tab"}, ${kindText(g.from, newName)}: `}</Text>{g.items.join("; ")}</div>
       ))}
       {open ? (
         <>

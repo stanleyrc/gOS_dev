@@ -1,3 +1,4 @@
+import GraphSetNote from "../../components/singleCell/graphSetNote";
 import { cardName, homeTabLabel } from "../../helpers/homeTabLabel";
 import React, { Component } from "react";
 import { filtersSidebarVisible, filtersSidebarSpans } from "../../helpers/singleCell/filtersSidebar";
@@ -1299,6 +1300,7 @@ export class ListView extends Component {
                             </Row>
                           )}
 
+                          <GraphSetNote folder="_cohort" />
                           <Row gutter={[16, 16]}>
                             {records.map((d) => isPatientRecord(d) ? (
                               <Col
